@@ -3,7 +3,7 @@
 
 [简体中文](README.md)
 
-Track the four corners of a square through a complete fold. The first model is a traditional paper crane. The longer-term goal is to explore automated folding with 3D-printed mechanisms. This version covers paper kinematics only. The tutorial UI is in Chinese.
+Track the four corners of a square through a complete fold. The first model is a traditional paper crane. The longer-term goal is to explore automated folding with 3D-printed mechanisms. This version includes an ideal tutorial and a separate thickness experiment. The tutorial UI is in Chinese.
 
 ## Run locally
 
@@ -17,6 +17,12 @@ npm run dev
 ```
 
 Open the printed URL. The finished crane appears first. Select **重新开始** to return to the square. Step with the arrow keys, pause, resume, replay, or drag the timeline to inspect an intermediate pose. Drag to orbit, scroll or pinch to zoom. Reset to restore the guided camera. Append `?step=8.67` to inspect the petal fold or `?step=16.7` to see the beak tuck between the two sides of the raised neck.
+
+## Thickness experiment
+
+Open `?mode=sheet&step=9` or `?mode=sheet&step=17` on localhost or HTTPS. Inspect strain on the sheet and the unfolded map. Select the highlighted cross section to vary the radius of a single bend.
+
+**This path is not ready for hardware.** At a nominal thickness of 0.071 mm, continuous non-incident vertex/face and edge/edge checks cleared 1,204 segments. Local sections at both folds still have insufficient clearance near shared creases. Excessive membrane strain starts at step 11. See the [numeric audit](specs/THICKNESS.md) and [passive test fixture](specs/PROBE.md). No physical test has been performed.
 
 ## Verify and extend
 

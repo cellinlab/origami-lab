@@ -7,7 +7,11 @@
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
     "preview": "vite preview",
-    "pose": "node scripts/pose.ts"
+    "pose": "node scripts/pose.ts",
+    "physics:check": "node physics/run.ts",
+    "physics:solve": "node physics/run.ts --solve",
+    "physics:accept": "node physics/run.ts --accept",
+    "physics:bends": "node physics/bend-audit.ts"
   },
   "author": "cell",
   "license": "MIT",

@@ -16,6 +16,7 @@ import {
   RotateCw,
   X,
 } from 'lucide-react'
+import { Inspector } from './physics/Inspector.tsx'
 import { makeScene, views } from './scene.ts'
 import { usePlayback } from './usePlayback.ts'
 import type { Lesson } from './lesson.ts'
@@ -43,6 +44,7 @@ export function App({ lesson }: { lesson: Lesson }) {
   const [heading, detail] = steps[step - 1]
   const dragStart = useRef(0)
   const [view, setView] = useState(0)
+  const [heat, setHeat] = useState(!!lesson.strain)
   const [menu, setMenu] = useState(false)
   const [full, setFull] = useState(false)
   const [error, setError] = useState(false)
@@ -61,7 +63,7 @@ export function App({ lesson }: { lesson: Lesson }) {
     }
     return () => scene.current?.dispose()
   }, [lesson])
-  useEffect(() => scene.current?.frame(progress), [progress])
+  useEffect(() => scene.current?.frame(progress, heat), [progress, heat])
   function choose(i: number) {
     setMenu(false)
     setView(i)
@@ -77,7 +79,7 @@ export function App({ lesson }: { lesson: Lesson }) {
   useEffect(() => {
     const changed = () => setFull(!!document.fullscreenElement)
     function key(e: KeyboardEvent) {
-      if (drawer.current?.open || e.metaKey || e.ctrlKey || e.altKey) return
+      if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'Escape') {
         setMenu(false)
         setFull(false)
@@ -114,6 +116,12 @@ export function App({ lesson }: { lesson: Lesson }) {
           折纸实验室
         </h1>
         <span className="model">{lesson.name}</span>
+        <a
+          className="mode"
+          href={'?step=' + progress.toFixed(6) + (lesson.strain ? '' : '&mode=sheet')}
+        >
+          {lesson.strain ? '返回教程' : '纸厚实验'}
+        </a>
         <button
           className="list"
           onClick={() => {
@@ -163,10 +171,23 @@ export function App({ lesson }: { lesson: Lesson }) {
             {full ? <Minimize /> : <Maximize />}
           </button>
         </aside>
-        <div className="hint">
-          <Mouse size={22} />
-          <span>拖动旋转 · 滚轮缩放</span>
-        </div>
+        {lesson.strain && (
+          <Inspector
+            lesson={lesson}
+            t={progress}
+            jump={jump}
+            heat={heat}
+            toggle={() => setHeat(!heat)}
+          />
+        )}
+        {lesson.strain ? (
+          <div className="hint warning">实验轨迹 · 实物未验证</div>
+        ) : (
+          <div className="hint">
+            <Mouse size={22} />
+            <span>拖动旋转 · 滚轮缩放</span>
+          </div>
+        )}
       </section>
       <footer>
         <div className="timeline">
@@ -277,7 +298,7 @@ export function App({ lesson }: { lesson: Lesson }) {
             </button>
           ))}
           <p>
-            150 × 150 mm 方纸 · 零厚度刚性折纸模型
+            150 × 150 mm 方纸 · {lesson.strain ? '0.071 mm 中面接触实验' : '零厚度刚性折纸模型'}
             <br />
             用方向键逐步查看，空格暂停或重播。拖动进度条可停在两步之间。
           </p>

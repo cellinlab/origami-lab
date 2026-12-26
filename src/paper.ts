@@ -3,16 +3,17 @@ import type { Lesson } from './lesson.ts'
 const vertexShader = `
 attribute vec3 bary;
 attribute vec3 seam;
-attribute vec2 shade;
+attribute vec3 shade;
 varying vec3 vBary, vSeam, vNormal;
 varying vec2 vUv;
-varying float light;
+varying float light, strain;
 void main(){
   vUv=uv;
   vBary=bary;
   vSeam=seam;
   vNormal=normalMatrix*normal;
   light=shade.x;
+  strain=shade.z;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   // Only break depth ties in the display. No offsets in the model.
   gl_Position.z-=shade.y*0.00000065;
@@ -20,7 +21,7 @@ void main(){
 const fragmentShader = `
 varying vec3 vBary, vSeam, vNormal;
 varying vec2 vUv;
-varying float light;
+varying float light, strain;
 float grain(vec2 p) {
   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
@@ -33,6 +34,11 @@ void main(){
   vec3 red=vec3(.94,.151,.094);
   if(!gl_FrontFacing) red=vec3(1.,.26,.18);
   vec3 color=red*factor+vec3(.26,.45,.42)*max(0.,factor-1.);
+  if(strain>=0.){
+    vec3 map=strain>.1?vec3(.54,.067,.17):strain>.02?vec3(.898,.247,.114):
+      strain>.005?vec3(1.,.698,.212):vec3(.90,.882,.843);
+    color=map*clamp(factor,.62,1.08);
+  }
   vec3 d=vBary/max(fwidth(vBary),vec3(.00001));
   vec3 line=vSeam*(.36*exp(-1.1*d)-.17*exp(-.21*d));
   color+=vec3(.7,.5,.4)*(line.x+line.y+line.z);
@@ -67,7 +73,7 @@ export function makePaper(lesson: Lesson) {
     uv = attr('uv', 2),
     bary = attr('bary'),
     seam = attr('seam'),
-    shade = attr('shade', 2)
+    shade = attr('shade')
   triangles.forEach(({ ids }, i) =>
     ids.forEach((id, j) => {
       const k = 3 * i + j
@@ -81,7 +87,8 @@ export function makePaper(lesson: Lesson) {
   )
   mesh.frustumCulled = false
   const normals = triangles.map(() => new Vector3())
-  function update(p: Vector3[], step: number, eye: Vector3) {
+  function update(p: Vector3[], step: number, eye: Vector3, heat = false) {
+    const strain = heat ? lesson.strain?.(p) : undefined
     triangles.forEach(({ ids }, i) =>
       ids.forEach((id, j) => pos.setXYZ(3 * i + j, ...p[id].toArray())),
     )
@@ -99,7 +106,7 @@ export function makePaper(lesson: Lesson) {
       const [tone, depth] = lesson.surface(i, step, eye, n)
       for (let j = 0; j < 3; j++) {
         seam.setXYZ(i * 3 + j, edges[0], edges[1], edges[2])
-        shade.setXY(i * 3 + j, tone, depth)
+        shade.setXYZ(i * 3 + j, tone, depth, strain?.[i] ?? -1)
       }
     })
     seam.needsUpdate = shade.needsUpdate = true

@@ -13,5 +13,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "scripts/pose.ts", "vite.config.ts"]
+  "include": ["src", "physics", "tests", "scripts/pose.ts", "vite.config.ts"]
 }

@@ -26,11 +26,12 @@ export function makeScene(lesson: Lesson, canvas: HTMLCanvasElement, onOrbit: ()
     width = 0,
     height = 0
   const lastEye = new Vector3()
-  let request = 0
+  let request = 0,
+    heat = false
   function render() {
     if (!width || !height || updating) return
     const eye = camera.position.clone().normalize()
-    paper.update(points, t, eye)
+    paper.update(points, t, eye, heat)
     renderer.render(scene, camera)
   }
   function layout() {
@@ -96,7 +97,8 @@ export function makeScene(lesson: Lesson, canvas: HTMLCanvasElement, onOrbit: ()
   observer.observe(canvas)
   resize()
   return {
-    frame(step: number) {
+    frame(step: number, field = false) {
+      heat = field
       t = step
       points = simulate(t)
       layout()

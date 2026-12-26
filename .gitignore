@@ -151,3 +151,6 @@ __pycache__/
 
 # Local pose export
 /pose.json
+
+# Local shell solver builds and scratch trajectories
+/.work/

@@ -87,13 +87,23 @@ function slim(n: Node, face: Panel, t: number) {
 // A symmetric pair of pages opens by ±a about the spine. The common
 // leg, beak or wing ray must project equally onto both crease axes.
 // The nontrivial solution is a reflection in their bisector plane.
-function finish(n: Node, face: Panel, t: number) {
+export type FoldGuide = { base: number; opening: number }
+const pressed = { base: 1, opening: 0 }
+export const assisted: FoldGuide = { base: 0.22, opening: 0.51 }
+function finish(n: Node, face: Panel, t: number, pre: FoldGuide) {
   const { s, f, facet } = face,
     { x, y } = n.local
   const right = s > 0
   const open = right ? 13 : 15
-  const spread = span * ease(t - 17)
-  const a = (PI / 2) * (ease(t - open + 1) - ease(t - open)) + spread
+  // On a pre-marked sheet allow both halves to stay apart through the
+  // inside reverses. Close before deploying the wings (separate branch).
+  const gap = pre.opening
+  const spread = span * (gap ? ease((t - 17.4) / 0.6) : ease(t - 17))
+  const a =
+    (PI / 2) * (ease(t - open + 1) - ease(t - open)) +
+    gap * (ease(t - open) + (right ? 0 : ease(t - 12) - ease(t - 14))) -
+    gap * ease((t - 17) / 0.4) +
+    spread
   const r = xyz(s * cos(a), 0, f * sin(a))
   const p = r.clone().multiplyScalar(x).addScaledVector(Y, y)
   if (facet === 1 || facet === 2) {
@@ -114,7 +124,7 @@ function finish(n: Node, face: Panel, t: number) {
   if (t < 17) {
     const e = xyz(s * cos(theta), -sin(theta))
     const crease = e.clone().addScaledVector(d, billSlope).normalize()
-    if (t <= beakStart) {
+    if (!gap && t <= beakStart) {
       // Press both layers together, then return to the straight neck.
       if (reach <= 0) return p
       const pivot = xyz(0, H).addScaledVector(d, H + 1 - bill)
@@ -124,12 +134,31 @@ function finish(n: Node, face: Panel, t: number) {
     // bend about a transverse line T perpendicular to the beak crease.
     // Only the beak sector and the small strip between T and the crease move.
     const beta = atan2(1, billSlope)
-    const gamma = 2 * beta * ease((t - beakStart) / (17 - beakStart))
-    const projection = cos(beta) / cos(beta - gamma)
-    const lift = Math.sqrt(Math.max(0, 1 - projection * projection))
+    const progress = gap ? ease(t - 16) : ease((t - beakStart) / (17 - beakStart))
+    const gamma = 2 * atan2(cos(a), billSlope) * progress
     const along = reach > 0 ? x / sin(beta) : reliefSide(n.local) * cos(beta)
-    p.addScaledVector(crease, (projection - 1) * along)
-    p.z += f * lift * along
+    if (gap) {
+      // U is the shared crease in the opened page, N its normal.
+      // Its rotated image U cos(delta)+N sin(delta) must have dot
+      // product cos(beta) with the moving, common beak direction.
+      const A = sin(beta) * cos(a) * sin(gamma) + cos(beta) * cos(gamma)
+      const J = -sin(a) * sin(gamma)
+      const delta = atan2(J, A) + Math.acos(Math.min(1, cos(beta) / Math.hypot(A, J)))
+      const N = e.clone().multiplyScalar(-sin(a))
+      N.z = f * cos(a)
+      const U = e
+        .clone()
+        .multiplyScalar(cos(a) * sin(beta))
+        .addScaledVector(d, cos(beta))
+      U.z = f * sin(a) * sin(beta)
+      p.addScaledVector(U, (cos(delta) - 1) * along)
+      p.addScaledVector(N, sin(delta) * along)
+    } else {
+      const projection = cos(beta) / cos(beta - gamma)
+      const lift = Math.sqrt(Math.max(0, 1 - projection * projection))
+      p.addScaledVector(crease, (projection - 1) * along)
+      p.z += f * lift * along
+    }
     if (reach > 0)
       p.addScaledVector(e, reach * sin(gamma)).addScaledVector(d, reach * (cos(gamma) - 1))
   } else if (reach > 0) {
@@ -140,27 +169,27 @@ function finish(n: Node, face: Panel, t: number) {
   return p
 }
 
-export function locate(n: Node, face: Panel, t: number) {
+export function locate(n: Node, face: Panel, t: number, pre = pressed) {
   if (t <= 5) return flatSheet(n, t)
   if (t <= 6) return squash(n, face, ease(t - 5))
   if (t <= 10) {
     const front = face.f > 0
     const kite = front ? ease(t - 6) - ease((t - 8) * 3) : pulse((t - 9) * 2)
     const lift = front ? ease((t - 8 - 1 / 3) * 1.5) : ease((t - 9.5) * 2)
-    const p = petal(n, face, lift, kite)
-    if (t > 7 && t < 8 && p.y > H) turn(p, xyz(0, H), X, PI * pulse(t - 7))
+    const p = petal(n, face, lift, kite * pre.base)
+    if (t > 7 && t < 8 && p.y > H) turn(p, xyz(0, H), X, PI * pulse(t - 7) * pre.base)
     return p
   }
   if (t <= 12) return slim(n, face, t)
-  return finish(n, face, t)
+  return finish(n, face, t, pre)
 }
 
-export function simulate(t: number, check = false): Pose {
+export function simulate(t: number, check = false, pre = pressed): Pose {
   if (!Number.isFinite(t) || t < 1 || t > 18) throw new RangeError('step outside [1,18]')
   const points: Pose = new Array(material.length)
   for (const { vertex, point, face } of copies) {
     if (!check && points[vertex]) continue
-    const p = locate(point, face, t).multiplyScalar(mm)
+    const p = locate(point, face, t, pre).multiplyScalar(mm)
     if (points[vertex] && points[vertex].distanceTo(p) > 1e-7)
       throw Error(
         'seam ' +
