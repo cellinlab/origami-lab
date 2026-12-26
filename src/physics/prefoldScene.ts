@@ -1,5 +1,7 @@
 import {
   AmbientLight,
+  MeshBasicMaterial,
+  CylinderGeometry,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -12,6 +14,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { microscope, scaleMax } from './spacing.ts'
 import type { SquareState } from './square.ts'
 import { squareStart, startSheet } from './squareStart.ts'
 import { bodyMotion } from './body.ts'
@@ -36,6 +39,12 @@ export function prefoldScene(host: HTMLElement) {
   })
   const paper = new Mesh(geometry, material)
   paper.frustumCulled = false
+  const ruler = new Mesh(
+    new CylinderGeometry(0.004, 0.004, 1, 12),
+    new MeshBasicMaterial({ color: 0x0880de }),
+  )
+  ruler.visible = false
+  scene.add(ruler)
   const light = new DirectionalLight(0xfffcf2, 2.1)
   light.position.set(-100, 160, 230)
   const back = new DirectionalLight(0xfffbf2, 1.7)
@@ -59,7 +68,18 @@ export function prefoldScene(host: HTMLElement) {
   observer.observe(host)
   let follow = false,
     square = false
+  let zoom: ReturnType<typeof microscope> | undefined
   function reset() {
+    if (zoom) {
+      camera.up.copy(zoom.up)
+      controls.target.copy(zoom.origin)
+      camera.position.copy(zoom.origin).addScaledVector(zoom.view, 320)
+      camera.zoom = 218
+      camera.updateProjectionMatrix()
+      controls.update()
+      draw()
+      return
+    }
     follow = false
     controls.target.set(0, 0, 0)
     if (square) {
@@ -107,16 +127,24 @@ export function prefoldScene(host: HTMLElement) {
   const cool = new Color('#116662'),
     warm = new Color('#f4c56c'),
     hot = new Color('#bd2615')
-  function paint(p: Bend, t: number, field?: SquareState, heat = false) {
-    if (t > 5 !== square) {
+  function paint(p: Bend, t: number, field?: SquareState, heat = false, detail = false) {
+    const previous = !!zoom
+    zoom = field && detail ? microscope(field) : undefined
+    ruler.visible = !!zoom
+    if (zoom) {
+      ruler.position.copy(zoom.origin)
+      ruler.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), zoom.up)
+      ruler.scale.y = zoom.left.distanceTo(zoom.right)
+    }
+    if (t > 5 !== square || !!zoom !== previous) {
       square = t > 5
       reset()
     }
-    const s = field ? field.grid(96) : square ? startSheet(t, 96) : sheetAt(p)
-    const ref = field && heat ? squareStart(t, 0) : null
+    const s = zoom?.sheet ?? (field ? field.grid(96) : square ? startSheet(t, 96) : sheetAt(p))
+    const ref = field && heat && !zoom ? squareStart(t, 0) : null
     const deviation = ref
       ? s.u.map((u, i) => {
-          const v = Math.min(1, ref.map(u).distanceTo(s.x[i]) / 14)
+          const v = Math.min(1, ref.map(u).distanceTo(s.x[i]) / scaleMax)
           return v < 0.5 ? cool.clone().lerp(warm, 2 * v) : warm.clone().lerp(hot, 2 * v - 1)
         })
       : null
@@ -162,6 +190,8 @@ export function prefoldScene(host: HTMLElement) {
     controls.removeEventListener('change', draw)
     controls.dispose()
     geometry.dispose()
+    ruler.material.dispose()
+    ruler.geometry.dispose()
     material.dispose()
     renderer.dispose()
     canvas.remove()

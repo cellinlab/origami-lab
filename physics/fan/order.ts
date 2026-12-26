@@ -8,6 +8,7 @@ import { refine, type Plan } from '../../src/physics/round.ts'
 import plans from '../../src/physics/patches.json' with { type: 'json' }
 import fan from '../../src/physics/fan.json' with { type: 'json' }
 import beak from '../../src/physics/beak.json' with { type: 'json' }
+import { identity } from './identity.ts'
 import { compareLayers } from './layers.ts'
 
 const joined = process.argv.includes('--join')
@@ -25,7 +26,28 @@ const data = ([9, 17] as const).map((step) => {
   const plan = plans[step] as Plan
   assert.equal(hash(JSON.stringify(plan)), check.refinement.planHash)
   const track = refine(adjust(base, step, patch(prefix + step, check.fan.hash)), plan)
-  const result = { step, mid: compareLayers(step, track), skin: compareLayers(step, track, true) }
+  const probe = joined ? identity(step, track) : undefined
+  const mid = compareLayers(step, track, false, probe?.observe)
+  const result = {
+    step,
+    mid,
+    skin: compareLayers(step, track, true),
+    ...(probe ? { regions: probe.report() } : {}),
+  }
+  if (result.regions) {
+    const { windows, repeated, reversed, opposed, unknown, end } = result.regions
+    console.log({
+      step,
+      windows,
+      repeated,
+      reversed,
+      opposed,
+      unknown,
+      end: { ...end, center: null, example: end.example?.x },
+    })
+    assert.equal(windows, mid.windows)
+    assert.equal(unknown + reversed + end.inversions, 0)
+  }
   for (const { center, ...row } of [result.mid, result.skin]) {
     console.log(JSON.stringify(row), center.length)
     assert.ok(row.witness)

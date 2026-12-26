@@ -152,6 +152,7 @@ const startTime = (last: number) => {
 export function PrefoldView({ field }: { field?: Square }) {
   const last = field?.end ?? stop
   const [time, setTime] = useState(() => startTime(last))
+  const [magnified, setMagnified] = useState(false)
   const [heat, setHeat] = useState(false)
   const [play, setPlay] = useState(false)
   const [radius, setRadius] = useState(2)
@@ -161,6 +162,7 @@ export function PrefoldView({ field }: { field?: Square }) {
   const baseline = radius === audit.radius && h === audit.gauge
   const end = limit(radius, h).contact?.[0] ?? (baseline ? last : 5)
   const t = Math.min(time, end)
+  const detail = magnified && !!field && t === last && !play
   const surface = useMemo(() => (t > 5 ? field?.at(t) : undefined), [t, field])
   const p = useMemo(() => bend(Math.min(t, 5), radius, h), [t, radius, h])
   const { angle, flip, bound, i } = p
@@ -175,8 +177,8 @@ export function PrefoldView({ field }: { field?: Square }) {
     }
   }, [])
   useEffect(() => {
-    view.current?.paint(p, t, surface, heat)
-  }, [p, t, surface, heat])
+    view.current?.paint(p, t, surface, heat, detail)
+  }, [p, t, surface, heat, detail])
   useEffect(() => {
     if (!play) return
     let last = performance.now(),
@@ -195,6 +197,7 @@ export function PrefoldView({ field }: { field?: Square }) {
   }, [end, t])
   function seek(v: number) {
     setPlay(false)
+    setMagnified(false)
     setTime(Math.min(v, end))
   }
   function change(r: number, thickness: number) {
@@ -204,7 +207,7 @@ export function PrefoldView({ field }: { field?: Square }) {
   }
   const state =
     t === last
-      ? '验证终点'
+      ? '几何止点'
       : t > 5
         ? '收拢中'
         : stopped
@@ -261,13 +264,16 @@ export function PrefoldView({ field }: { field?: Square }) {
           </div>
           <div className="body-tool views-body">
             <button
-              aria-label={t > 5 ? '侧看收拢' : '沿折线放大'}
-              onClick={() => view.current?.focus()}
+              aria-label={detail ? '恢复全纸视角' : t > 5 ? '侧看收拢' : '沿折线放大'}
+              onClick={() => (detail ? setMagnified(false) : view.current?.focus())}
             >
               <Focus size={16} />
-              侧看
+              {detail ? '全纸' : '侧看'}
             </button>
-            <button aria-label="恢复全纸视角" onClick={() => view.current?.reset()}>
+            <button
+              aria-label={detail ? '重置局部视角' : '恢复全纸视角'}
+              onClick={() => view.current?.reset()}
+            >
               <RotateCcw size={16} />
             </button>
           </div>
@@ -278,6 +284,7 @@ export function PrefoldView({ field }: { field?: Square }) {
                 <>
                   <button
                     onClick={() => {
+                      setMagnified(false)
                       setTime(5)
                       setPlay(true)
                     }}
@@ -302,6 +309,7 @@ export function PrefoldView({ field }: { field?: Square }) {
               <button
                 aria-label={play ? '暂停' : '播放预折'}
                 onClick={() => {
+                  setMagnified(false)
                   if (t >= end) setTime(1)
                   setPlay(!play)
                 }}
@@ -327,7 +335,15 @@ export function PrefoldView({ field }: { field?: Square }) {
               t={t}
               state={surface}
               heat={heat}
-              toggle={() => setHeat(!heat)}
+              detail={detail}
+              magnify={() => {
+                seek(last)
+                setMagnified(!detail)
+              }}
+              toggle={() => {
+                setMagnified(false)
+                setHeat(!heat)
+              }}
               seek={seek}
             />
           ) : t > 5 ? (

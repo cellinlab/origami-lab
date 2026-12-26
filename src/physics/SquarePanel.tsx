@@ -3,7 +3,8 @@ import { HistoryView } from './HistoryView.tsx'
 import { Vector3 } from 'three'
 import { squareStart, timeOf } from './squareStart.ts'
 import { gauge } from './prefold.ts'
-import { decodeSquare, type SquareState } from './square.ts'
+import { scaleMax } from './spacing.ts'
+import { decodeSquare, skinPair, type SquareState } from './square.ts'
 import { verifyHash } from './playback.ts'
 import report from './square.json' with { type: 'json' }
 
@@ -31,11 +32,15 @@ export function SquarePanel({
   heat,
   toggle,
   seek,
+  detail,
+  magnify,
 }: {
   t: number
   state: SquareState
   heat: boolean
   toggle: () => void
+  detail: boolean
+  magnify: () => void
   seek: (t: number) => void
 }) {
   const [vertical, setVertical] = useState(false)
@@ -66,6 +71,8 @@ export function SquarePanel({
   const earlier = report.spans.slice(0, state.index + 1)
   const lower = Math.min(...earlier.map((s) => s.lower)),
     upper = Math.max(...earlier.map((s) => s.upper))
+  const gap = report.spacing
+  const pair = skinPair(state, gap.uv, gap.sides)
   const old = squareStart(t)
   const v = state.frame(cut[96])
   const centerChange = v.du.add(v.dv).length() / Math.SQRT2 - 1
@@ -75,7 +82,7 @@ export function SquarePanel({
         收成双正方形<span>第 6 步</span>
       </h2>
       <div className="body-line">
-        本步进度 <b>{pct(t - 5)}</b>
+        教程进度 <b>{pct(t - 5)}</b>
       </div>
       <div className="preset axes">
         <button aria-pressed={!vertical} onClick={() => setVertical(false)}>
@@ -120,17 +127,43 @@ export function SquarePanel({
         上下纸角间距 <b>{y1.distanceTo(y2).toFixed(2)} mm</b>
       </div>
       <div className="body-line">
+        本区间末整纸高度上界 <b>{(Math.ceil(span.extent * 100) / 100).toFixed(2)} mm</b>
+      </div>
+      <small>沿收拢方向量整张纸，包含中部拱起和纸厚。到止点仍未压平。</small>
+      <div className="body-line">
         四角最大偏差 <b>{cornerError.toFixed(2)} mm</b>
       </div>
       <div className="body-line">
         纸心偏差 <b>{centerError.toFixed(2)} mm</b>
       </div>
-      <button className="chart-toggle" aria-pressed={heat} onClick={toggle}>
-        {heat ? '恢复纸张颜色' : '查看全纸位置偏差'}
+      <h3>纸层最窄间隙</h3>
+      <div className="body-line">
+        整段范围
+        <b>
+          {gap.minimum} – {(Math.ceil(gap.separation * 1e5) / 1e5).toFixed(5)} mm
+        </b>
+      </div>
+      <div className="body-line">
+        同一对点此刻相距<b>{pair.separation.toFixed(5)} mm</b>
+      </div>
+      <small>
+        只比较原纸上相距至少 {gap.cutoff} mm 的区域。取样两点在平纸上相距 {gap.rest.toFixed(2)}{' '}
+        mm，止点的距离给出上界。
+      </small>
+      <button className="chart-toggle" aria-pressed={detail} onClick={magnify}>
+        {detail ? '返回整张纸' : '放大止点间隙'}
       </button>
-      {heat && (
+      {detail && (
+        <small>
+          仅显示两处宽 0.64 mm 的局部。蓝线连接相对的纸面，纸厚和间隙按同一比例显示。拖动可旋转。
+        </small>
+      )}
+      <button className="chart-toggle" aria-pressed={heat && !detail} onClick={toggle}>
+        {heat && !detail ? '恢复纸张颜色' : '查看全纸位置偏差'}
+      </button>
+      {heat && !detail && (
         <div className="square-scale">
-          <div />0 mm <span>14 mm</span>
+          <div />0 mm <span>{scaleMax} mm</span>
         </div>
       )}
       <div className="preset axes">
@@ -153,7 +186,7 @@ export function SquarePanel({
         </b>
       </div>
       <div className="square-compare">
-        <button onClick={() => seek(timeOf(1.0875))}>对照上次止点</button>
+        <button onClick={() => seek(timeOf(1.225))}>回到 68.91%</button>
         <button onClick={() => seek(report.end)}>到本次止点</button>
       </div>
       <h3>连续曲面检查</h3>
@@ -181,7 +214,7 @@ export function SquarePanel({
         个区间末尾的整个纸体。厚度沿曲面法向量取。
       </small>
       <p className="body-note">
-        <b>只到本步的 {pct(report.end - 5)}</b>　这段未发现自交。纸角还没合拢，不能接到花瓣折。2%
+        <b>教程进度 {pct(report.end - 5)}</b>　这段未发现自交。纸角还没合拢，不能接到花瓣折。2%
         是几何筛查线，尚无实纸力学标定。
       </p>
       <details className="junction">

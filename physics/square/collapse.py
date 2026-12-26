@@ -8,16 +8,26 @@ import struct
 from pathlib import Path
 
 import numpy as np
+from closing import continue_fold, separation
 from fit import chart, refine, shape, sqrt2
 from projection import restore
 from scipy import sparse as sp
 from scipy.sparse.linalg import spsolve
 
 
-def solver(n, size=None, *, carry=False):
+def solver(n, size=None, *, carry=False, band=None):
     x0, y0, maps, P, sample, pos, project = chart(n, size)
-    x, y, (S, U, V, E, G, H) = sample(2)
-    _, _, (_, U2, V2, E2, G2, H2) = sample(4 if carry else 3)
+    x, y, (S, U, V, E, G, H) = sample(1 if band else 2)
+    _, _, (_, U2, V2, E2, G2, H2) = sample(band.samples if band else 4 if carry else 3)
+    if band:
+        # Extra quadrature around the intersection of the four creases.
+        *_, dense, _, _ = chart(n, band.window)
+        a, b, matrices = dense(band.density)
+        inside = (a < band.radius) & (b < band.radius)
+        U2, V2, E2, G2, H2 = [
+            sp.vstack([base, extra[inside]], format="csr")
+            for base, extra in zip([U2, V2, E2, G2, H2], matrices[1:], strict=True)
+        ]
     activeids = None
     if size is not None:
         # The center has the highest curvature. Preserve the rest of
@@ -25,7 +35,7 @@ def solver(n, size=None, *, carry=False):
         free = np.maximum(np.abs(x0), np.abs(y0)) < (150 / n * size * sqrt2)
         activeids = np.nonzero(np.asarray(abs(P.T) @ np.tile(free, 3)) > 0)[0]
 
-    def optimize(w, target, guide, reg, limit, k0, it):
+    def optimize(w, target, guide, reg, limit, k0, it, previous=None):
         def linear(m):
             return sp.block_diag([m] * 3, format="csr") @ P
 
@@ -34,6 +44,10 @@ def solver(n, size=None, *, carry=False):
         )
         if carry:
             weights = guide * (1 + 1 * (x + y > 104))
+        if band:
+            weights = guide * (1 + (x + y > 104) + band.tip * ((x > 103) | (y > 103)))
+            base = project(previous)
+            gap = separation(previous, maps, S, U, V, x, y, band.sep)
         weights = np.tile(weights, 3)
         fit = linear(S).multiply(weights[:, None]).tocsr()
         curv = reg * linear(sp.vstack([E, G * sqrt2, H]))
@@ -49,7 +63,7 @@ def solver(n, size=None, *, carry=False):
             a = 0.5 * (np.sum(u * u, axis=1) - 1)
             b = 0.5 * (np.sum(v * v, axis=1) - 1)
             c = np.sum(u * v, axis=1) / sqrt2
-            bend = (curv @ w).reshape(9, -1)
+            bend = (curv @ (w - base if band else w)).reshape(9, -1)
             s2 = a * a + b * b + c * c + (bend * bend).sum(0)
             F = s2.sum() + np.sum((fit @ w - weights * target.T.ravel()) ** 2)
             # A denser quadrature penalizes excess principal Green strain
@@ -84,7 +98,8 @@ def solver(n, size=None, *, carry=False):
                             # sixth power to match the quadratic slope at 1.9%.
                             unit = 0.019 - limit
                             fraction = over[ids] / unit
-                            F += k0 * unit**2 * (fraction**6).sum() * (2 / 6)
+                            power = 2 if band else 6
+                            F += k0 * unit**2 * (fraction**power).sum() * (2 / power)
                         else:
                             F += k0 * (over[ids] @ over[ids])
                         if grad:
@@ -104,6 +119,9 @@ def solver(n, size=None, *, carry=False):
                                 )
                             )
 
+            if band:
+                slack = np.minimum(0, gap @ w - band.sep)
+                F += 0.1 * (slack @ slack)
             if not grad:
                 return F
             un, vn = u, v
@@ -129,6 +147,10 @@ def solver(n, size=None, *, carry=False):
             r = np.vstack([a, b, c, bend])
             grad = jac.T @ r.ravel() + K @ w - fit.T @ (weights * target.T.ravel())
             B = jac.T @ jac + K
+            if band:
+                activegap = gap[slack < 0]
+                grad += 0.1 * (gap.T @ slack)
+                B += 0.1 * (activegap.T @ activegap)
             u, v = un, vn
             a, b, c = an, bn, cn
             if active:
@@ -144,7 +166,7 @@ def solver(n, size=None, *, carry=False):
                 if carry:
                     # The principal direction can turn quickly. Include the
                     # transverse term in the Hessian of the radial penalty.
-                    weight = (np.abs(res) / unit) ** 4
+                    weight = (np.abs(res) / unit) ** (power - 2)
                     nact = len(I)
                     I = np.tile(I, 2)
                     sign = np.tile(sign, 2)
@@ -183,7 +205,9 @@ def solver(n, size=None, *, carry=False):
                 if carry:
                     grad += k0 * (A[:nact].T @ (res * weight))
                     A = A.multiply(
-                        np.sqrt(np.r_[weight * 5, weight * transverse])[:, None]
+                        np.sqrt(np.r_[weight * (power - 1), weight * transverse])[
+                            :, None
+                        ]
                     ).tocsr()
                 else:
                     grad += k0 * (A.T @ res)
@@ -205,7 +229,7 @@ def solver(n, size=None, *, carry=False):
                         -g[activeids],
                     )
                 if carry:
-                    step *= 0.62
+                    step *= 0.84 if band else 0.62
                 f = energy(w + step)
                 if f < F:
                     gain = (F - f) / (-step @ g + damp * (step @ step))
@@ -220,15 +244,16 @@ def solver(n, size=None, *, carry=False):
                 break
         return w
 
-    def fit_local(anchor, guide, limit, k0, it):
+    def fit_local(anchor, guide, limit, k0, it, *, desired=None, previous=None):
         w = optimize(
             project(anchor),
-            S @ anchor,
+            S @ (anchor if desired is None else desired),
             guide,
-            0.016 if carry else 0.0355,
+            0.22 if band else 0.016 if carry else 0.0355,
             limit,
             k0,
             it,
+            previous,
         )
         return pos(w)
 
@@ -310,4 +335,4 @@ def save(Q):
 
 
 if __name__ == "__main__":
-    save(run())
+    save(continue_fold(run(), solver))

@@ -443,3 +443,46 @@
   align-items: center;
   gap: 6px;
 }
+
+.region-order small {
+  display: block;
+  margin: 7px 0 12px;
+}
+.region-order p {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.region-strip {
+  display: flex;
+  margin: 8px 0;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.region-strip b {
+  display: inline-block;
+  color: #115e58;
+  background: #dbeee8;
+  font-size: 13px;
+  border-radius: 4px;
+  padding: 4px;
+}
+.region-strip b.revisit {
+  color: #92331e;
+  background: #f7dfd5;
+}
+.region-order button[aria-pressed='true'] {
+  color: white;
+  background: #242321;
+}
+.region-buttons {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.region-buttons button {
+  flex: 1;
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 8px;
+  background: #f5f3ef;
+}

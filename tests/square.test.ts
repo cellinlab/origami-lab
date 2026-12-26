@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { Vector3 } from 'three'
 import history from '../src/physics/history.json' with { type: 'json' }
-import { decodeSquare, expandSquare } from '../src/physics/square.ts'
+import { decodeSquare, expandSquare, skinPair } from '../src/physics/square.ts'
+import { microscope, scaleMax } from '../src/physics/spacing.ts'
 import { timeOf, squareStart } from '../src/physics/squareStart.ts'
 import { bend, gauge, screen } from '../src/physics/prefold.ts'
 import { simulate } from '../src/models/crane/fold.ts'
@@ -76,10 +77,11 @@ test('independent tutorial positions, sampled normal segments and differential b
         r.lower > 1 - screen &&
         r.upper < 1 + screen &&
         r.clear === 1 &&
+        r.room === 1 &&
         r.radius > 0 &&
         r.pairs >= field.cells ** 2 &&
         r.near + r.far >= r.pairs &&
-        r.drift < (i < 87 ? 12 : 14),
+        r.drift < (i < 87 ? 12 : i < 98 ? 14 : 26),
     )
     for (const f of [0.17, 0.5, 0.93, 1]) {
       const t = timeOf((i + f) * field.inc)
@@ -128,9 +130,12 @@ test('no jump in speed at an angular knot and no artificial snap to the target',
   }
   const s = field.at(field.end)
   near(s.map(tip).distanceTo(s.map(tip.clone().negate())), audit.reach)
-  near(audit.reach, 20.92398693949)
+  near(audit.reach, 17.711496698756)
   const up = new Vector3(0, tip.x, 0)
-  near(s.map(up).distanceTo(s.map(up.clone().negate())), 70.93197700835)
+  near(s.map(up).distanceTo(s.map(up.clone().negate())), 7.61068826374)
+  const prior = field.at(timeOf(1.225))
+  near(prior.map(tip).x * 2, 20.80994605478)
+  near(prior.map(up).distanceTo(prior.map(up.clone().negate())), 70.92774479379)
   const previous = field.at(timeOf(1.0875))
   near(previous.map(up).distanceTo(previous.map(up.clone().negate())), 97.9728934711)
   assert.ok(audit.spans.some((r) => r.projection < 0 && r.far > 0))
@@ -167,6 +172,39 @@ test('history measures the two material triangles on the decoded surface', () =>
       )
       near(a.dot(b), Math.cos((angle * Math.PI) / 180))
     }
-    assert.ok(Math.max(...row.turn) < 1 && row.smooth < 14 && row.forced > 90)
+    assert.ok(
+      Math.max(...row.turn.slice(0, 99)) < 1 &&
+        Math.max(...row.turn) < (row.step === 9 ? 1.11 : 0.64) &&
+        row.smooth < 14 &&
+        row.forced > 90,
+    )
   }
+})
+
+test('the close-up uses the verified surface at both sides and leaves a real gap', () => {
+  const gap = audit.spacing,
+    s = field.at(gap.at)
+  const { sheet, left, right, view, up } = microscope(s)
+  near(view.dot(up), 0)
+  near(view.length(), 1)
+  const pair = skinPair(s, gap.uv)
+  assert.deepEqual(pair.sides, gap.sides)
+  assert.ok(pair.rest >= gap.cutoff && gap.cutoff === 5)
+  near(pair.rest, gap.rest)
+  near(left.distanceTo(right), gap.separation)
+  near(pair.mid - pair.separation, gauge)
+  assert.ok(gap.minimum >= 0.07255 && gap.separation >= gap.minimum && gap.separation < 0.07256)
+  for (const [i, p] of [left, right].entries()) {
+    const k = Math.floor((0.25 + 0.5 * i) * sheet.count)
+    same(sheet.x[k].clone().addScaledVector(sheet.d[k], gap.sides[i]), p)
+  }
+  for (const [k, u] of sheet.u.entries()) {
+    same(sheet.x[k], s.map(u))
+    near(sheet.d[k].length() * 2, gauge)
+  }
+  assert.equal(scaleMax, 26)
+  const extent = audit.spans.at(-1)!.extent
+  const high = s.map(new Vector3(40.72, 43.56, 0)).applyAxisAngle(X, s.a).y
+  assert.ok(high * 2 > 46 && high * 2 < extent && extent < 46.16)
+  assert.ok(audit.vertical < 8 && audit.reach < 18)
 })

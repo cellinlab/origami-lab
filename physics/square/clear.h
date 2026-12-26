@@ -24,7 +24,8 @@ struct Clearance {
   double local = 0;
   long pairs = 0, near = 0, far = 0;
   int depth = 0;
-  static constexpr double gap = 2 * half + 1e-8;
+  bool margin = false;
+  double gap = 2 * half + 1e-8;
   bool pair(const Patch &a, const Patch &b, int level = 0) {
     depth = max(depth, level);
     double dx = std::abs(a.x - b.x) + a.r + b.r,
@@ -36,28 +37,40 @@ struct Clearance {
     V axis;
     for (int j = 0; j < 64; j++)
       axis = axis + (a.b[j] - b.b[j]);
-    if (axis.sq() > 1e-10) {
+    // Independent spatial coordinates but the same time basis weights.
+    // A normal only proposes an axis. All control pairs must separate.
+    auto separates = [&](V axis) {
+      if (axis.sq() < 1e-10)
+        return false;
       axis = axis.unit();
-      // The TWO spatial parameter pairs are independent. The time
-      // parameter and hence the time basis weights must be shared.
-      bool apart = true;
       for (int t = 0; t < 4; t++) {
         double lo = 1e9, hi = -1e9;
         for (int j = 16 * t; j < 16 * (t + 1); j++) {
           lo = min(lo, axis.dot(a.b[j]));
           hi = max(hi, axis.dot(b.b[j]));
         }
-        if (lo - hi <= gap) {
-          apart = false;
-          break;
-        }
+        if (lo - hi <= gap)
+          return false;
       }
-      if (apart) {
-        far++;
-        return true;
+      return true;
+    };
+    auto normal = [&](const Patch &p) {
+      V u, v;
+      for (int j = 0; j < 64; j++) {
+        if (index(j, 4) == 0)
+          u = u + (p.b[j + 12] - p.b[j]);
+        if (j % 4 == 0)
+          v = v + (p.b[j + 3] - p.b[j]);
       }
+      V z = cross(u, v);
+      return z.dot(axis) < 0 ? z * (-1) : z;
+    };
+    if (separates(axis) ||
+        (margin && (separates(normal(a)) || separates(normal(b))))) {
+      far++;
+      return true;
     }
-    if (level >= 20)
+    if (level >= (margin ? 47 : 20))
       return false;
     // The center difference can turn over a time interval. First try
     // separating smaller patches, then subdivide time synchronously.
@@ -90,6 +103,21 @@ struct Clearance {
     // projection on the first tangent plane must coincide as well:
     // L*d - K*d*d/2 <= half*K*d/L. Use 95% of the strict radius.
     local = .95 * (2 * L / K - 2 * half / L);
+    return coverPairs(patches);
+  }
+  // Separate check of the residual space between remote parts of the
+  // sheet. Do not replace the curvature-based near test above with this.
+  bool spacing(const std::vector<Patch> &patches, double residual,
+               double cutoff) {
+    margin = true;
+    gap = 2 * half + residual + 1e-8;
+    local = cutoff - 1e-8;
+    if (!(residual > 0 && cutoff > 0))
+      return false;
+    return coverPairs(patches);
+  }
+  bool coverPairs(const std::vector<Patch> &patches) {
+
     if (!(local > 0))
       return false;
     std::vector<Box> boxes;
@@ -132,6 +160,11 @@ void regression() {
   auto test = [&](double z, double dz) {
     return Clearance{}.cover({a, sheet(50, z, dz)}, .99, .3);
   };
+  auto remote = [&](double z, double dz) {
+    return Clearance{}.spacing({a, sheet(5, z, dz)}, .07255, 5.);
+  };
+  if (!remote(.14356, 1) || remote(.14354, 1) || remote(.5, 0))
+    throw std::runtime_error("residual spacing regression");
   if (!test(.072, 1) || test(.07, 1) || test(.5, 0))
     throw std::runtime_error("clearance regression");
 }

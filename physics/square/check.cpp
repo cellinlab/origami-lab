@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <stdexcept>
 #include <vector>
@@ -74,8 +75,9 @@ double upper(V a, V b) { return sqrt(-small(-a.sq(), a.dot(b), -b.sq())); }
 struct Block {
   Net u, v, uu, uv, vv;
 };
-#include "clear.h"
 #include "metric.h"
+
+#include "clear.h"
 struct Result {
   double lo = 1, hi = 1, mid = 1, proj = 1, K = 0, corner = 0, center = 0,
          drift = 0;
@@ -200,9 +202,11 @@ struct Result {
   }
 };
 int main(int argc, char **argv) {
-  if (argc != 2)
+  if (argc != 2 && argc != 4)
     return 2;
   regression();
+  const double residual = argc == 4 ? std::atof(argv[2]) : 0;
+  const double cutoff = argc == 4 ? std::atof(argv[3]) : 0;
   std::ifstream in(argv[1], std::ios::binary);
   auto read = [&](auto &x) {
     if (!in.read(reinterpret_cast<char *>(&x), sizeof(x)))
@@ -246,6 +250,7 @@ int main(int argc, char **argv) {
   bool pass = true;
   for (int t = 0; t < count; t++) {
     Result r;
+    double extent = 0;
     std::vector<Patch> patches;
     patches.reserve(n * n);
     for (int i = 0; i < n; i++)
@@ -257,6 +262,10 @@ int main(int argc, char **argv) {
           b = bezier(b, stride);
         patches.push_back(
             {b, (i + .5) * width, (j + .5) * width, width * .5, width * .5});
+        // At the right endpoint the last temporal slice is exact.
+        // Bound the entire skin envelope along the unrotated Y axis.
+        for (int k = 48; k < 64; k++)
+          extent = max(extent, 2 * (fabs(b[k].y) + half + pad));
         r.deviation(b, i, j, n, t * inc, inc);
         if ((i == 0 || i == n - 1) && (j == 0 || j == n - 1))
           r.track(b, i ? n : 0, j ? n : 0, n, t * inc, inc);
@@ -268,19 +277,22 @@ int main(int argc, char **argv) {
       }
     Clearance c;
     bool clear = !r.bad && c.cover(patches, r.mid, r.K);
+    Clearance margin;
+    bool room = argc == 4 && clear && margin.spacing(patches, residual, cutoff);
     double sep = r.proj > 0 && r.mid > 0
                      ? r.mid - half * r.K * (1 / r.proj + 1 / r.mid)
                      : -1.;
-    printf("{\"i\":%d,\"cells\":%d,\"depth\":%d,\"unresolved\":%d,\"lower\":%."
-           "12g,\"upper\":%.12g,\"projection\":%.12g,\"curvatureBound\":%.12g,"
-           "\"tangentMargin\":%.12g,\"corner\":%.12g,\"center\":%.12g,"
-           "\"drift\":%.12g,\"clear\":%d,\"radius\":%.12g,\"pairs\":%ld,"
-           "\"near\":%ld,\"far\":%ld,\"sub\":%d}\n",
-           t, r.leaves, r.depth, r.bad, r.lo, r.hi, r.proj, r.K, sep, r.corner,
-           r.center, r.drift, int(clear), c.local, c.pairs, c.near, c.far,
-           c.depth);
+    printf(
+        "{\"i\":%d,\"cells\":%d,\"depth\":%d,\"unresolved\":%d,\"lower\":%."
+        "12g,\"upper\":%.12g,\"projection\":%.12g,\"curvatureBound\":%.12g,"
+        "\"tangentMargin\":%.12g,\"corner\":%.12g,\"center\":%.12g,"
+        "\"drift\":%.12g,\"clear\":%d,\"radius\":%.12g,\"pairs\":%ld,"
+        "\"near\":%ld,\"far\":%ld,\"sub\":%d,\"room\":%d,\"extent\":%.12g}\n",
+        t, r.leaves, r.depth, r.bad, r.lo, r.hi, r.proj, r.K, sep, r.corner,
+        r.center, r.drift, int(clear), c.local, c.pairs, c.near, c.far, c.depth,
+        int(room), extent);
     fflush(stdout);
-    pass = pass && clear;
+    pass = pass && clear && (argc == 2 || room);
   }
   return pass ? 0 : 1;
 }

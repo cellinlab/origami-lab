@@ -5,7 +5,7 @@ import { station, type Sheet, type Step } from '../../src/physics/body.ts'
 // The seed positions at the *end* predate relaxation. Refinement only
 // subdivides the original panels. Recover a unique parent from all three
 // vertices and reject ambiguity rather than guessing from the final pose.
-export function layerTag(b: Sheet) {
+export function parentTriangle(b: Sheet) {
   const coarse = triangles.map(
     ({ ids }) => new Triangle(b.seed[ids[0]], b.seed[ids[1]], b.seed[ids[2]]),
   )
@@ -21,13 +21,19 @@ export function layerTag(b: Sheet) {
         : [],
     )
     if (found.length !== 1) throw Error('ambiguous parent ' + index + ' ' + found)
-    const face = triangles[found[0]].face
-    const tip = face.facet >= 3 && face.points.some((n) => beakSide(n.local) > 1e-8)
-    const value = face.f * (tip ? 2 : 1)
-    tags.set(index, value)
-    return value
+    tags.set(index, found[0])
+    return found[0]
   }
   return tag
+}
+
+export function layerTag(b: Sheet) {
+  const parent = parentTriangle(b)
+  return (index: number) => {
+    const face = triangles[parent(index)].face
+    const tip = face.facet >= 3 && face.points.some((n) => beakSide(n.local) > 1e-8)
+    return face.f * (tip ? 2 : 1)
+  }
 }
 
 export function layerScanner(b: Sheet, step: Step) {

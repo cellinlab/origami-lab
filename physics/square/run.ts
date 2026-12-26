@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { endianness } from 'node:os'
 import { createHash } from 'node:crypto'
 import { Vector3 } from 'three'
-import { decodeSquare, expandSquare } from '../../src/physics/square.ts'
+import { decodeSquare, expandSquare, skinPair } from '../../src/physics/square.ts'
 import { timeOf, squareStart } from '../../src/physics/squareStart.ts'
 import { bodyMotion } from '../../src/physics/body.ts'
 import { makeTrack } from '../../src/physics/path.ts'
@@ -33,7 +33,11 @@ execFileSync('c++', [
   '-o',
   cmd,
 ])
-const check = execFileSync(cmd, [source], { encoding: 'utf8' })
+// For the lower bound, cover every pair >= 5 mm apart in the original
+// sheet. For the upper bound a single witness suffices (spacing.py).
+const cutoff = 5,
+  minimum = 0.07255
+const check = execFileSync(cmd, [source, String(minimum), String(cutoff)], { encoding: 'utf8' })
 const spans = check
   .trim()
   .split('\n')
@@ -44,6 +48,7 @@ for (const [i, r] of spans.entries()) {
   assert.ok(r.cells >= cells * cells && r.unresolved === 0)
   assert.ok(r.lower > 1 - screen && r.upper < 1 + screen)
   assert.equal(r.clear, 1)
+  assert.equal(r.room, 1)
   assert.ok(r.radius > 0 && r.pairs >= cells * cells && r.near + r.far >= r.pairs)
 }
 // Negative control. Both ends stay unchanged. One interior temporal
@@ -75,6 +80,11 @@ const frames = Array.from({ length: count + 1 }, (_, i) => {
   for (const [j, u] of sheet.u.entries()) {
     const v = sheet.x[j]
     assert.ok(Math.abs(sheet.d[j].length() - gauge / 2) < 1e-10)
+    if (i)
+      assert.ok(
+        2 * Math.abs(v.clone().applyAxisAngle(new Vector3(1, 0, 0), state.a).y) + gauge <=
+          spans[i - 1].extent + 1e-9,
+      )
     const e = v.distanceTo(ref.map(u))
     error = Math.max(error, e)
     if (j === 0 || j === n || j === sheet.count - 1 || j === sheet.count - 1 - n)
@@ -144,7 +154,20 @@ assert.ok(polys.at(-1)!.min > 1 - screen && polys.at(-1)!.max < 1 + screen)
 const terminal = field.at(end)
 const tip = new Vector3(150 / Math.SQRT2, 0, 0)
 const reach = terminal.map(tip).x * 2
+const uv = [
+  [130.936830918679, 64.150193423434],
+  [133.807472594918, 88.374560243579],
+]
+const { sides, rest, separation } = skinPair(terminal, uv)
+assert.ok(rest >= cutoff && sides.every((s) => Math.abs(s) === 1))
+assert.ok(separation >= minimum && separation < minimum + 0.00001)
+const spacing = { minimum, cutoff, uv, sides, rest, separation, at: end }
+const vertical = terminal
+  .map(new Vector3(0, tip.x, 0))
+  .distanceTo(terminal.map(new Vector3(0, -tip.x, 0)))
 const data = {
+  spacing,
+  vertical,
   hash: hash(bytes),
   expandedHash: hash(full),
   gauge,
@@ -174,6 +197,11 @@ if (record) {
   for (const key of ['hash', 'expandedHash', 'gauge', 'screen', 'count', 'cells', 'inc'] as const)
     assert.equal(data[key], saved[key])
   assert.ok(Math.abs(saved.end - end) < 1e-12 && Math.abs(saved.reach - reach) < 1e-9)
+  assert.deepEqual(saved.spacing.uv, uv)
+  assert.deepEqual(saved.spacing.sides, sides)
+  for (const key of ['minimum', 'cutoff', 'separation', 'rest', 'at'] as const)
+    assert.ok(Math.abs(saved.spacing[key] - spacing[key]) < 1e-9)
+  assert.ok(Math.abs(saved.vertical - vertical) < 1e-9)
   assert.equal(saved.mesh.n, n)
   assert.equal(saved.mesh.triangles, geometry.skin.length)
   assert.deepEqual(saved.polys.map(tag), sizes)

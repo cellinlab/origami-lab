@@ -54,6 +54,7 @@ import { JoinView } from './JoinView.tsx'
 import joined from './join.json' with { type: 'json' }
 import fan from './fan.json' with { type: 'json' }
 import { adjust } from './fan.ts'
+import { RegionOrder, repeatedLine } from './RegionOrder.tsx'
 import { LayerOrder, example } from './LayerOrder.tsx'
 import { HistoryView } from './HistoryView.tsx'
 import { FiberView } from './FiberView.tsx'
@@ -401,11 +402,12 @@ function Viewer({
   const sample = useMemo(() => motion.sample(t), [motion, t])
   const [fixed, setFixed] = useState(false)
   const [offset, setOffset] = useState(false)
+  const [repeat, setRepeat] = useState(false)
   const line = useMemo(() => {
     const [x, y] = track && !fixed ? follow(track, step, t) : station[step]
-    const w = offset ? example(step, joint) : undefined
+    const w = repeat ? repeatedLine(step) : offset ? example(step, joint) : undefined
     return [x + (w?.x ?? 0), y + (w?.y ?? 0)] as const
-  }, [track, step, t, fixed, offset, joint])
+  }, [track, step, t, fixed, offset, joint, repeat])
   const { cuts, gaps, path, ambiguous } = useMemo(
     () => section(motion, sample, line),
     [motion, sample, line],
@@ -611,7 +613,7 @@ function Viewer({
             <p className="path-info">
               {step === 9
                 ? '观察上层纸角沿弧线翻起，底层留在下方。'
-                : '观察喙尖如何翻入颈部。点「原试动终点」可对照修正前的位置。'}
+                : '从已弯曲的颈尖开始内翻，省略预折与展开。夹角仍小于教程，材料变形超限。'}
             </p>
             {'fan' in row ? (
               <>
@@ -717,6 +719,7 @@ function Viewer({
             <button
               className="measure-toggle"
               onClick={() => {
+                setRepeat(false)
                 setOffset(false)
                 setFixed(!fixed)
               }}
@@ -764,11 +767,27 @@ function Viewer({
             index={index}
             select={(k) => {
               setFixed(false)
+              setRepeat(false)
               setOffset(k !== null)
               if (k !== null) {
                 seek(k)
                 view.current?.focus(true)
               }
+            }}
+          />
+        )}
+        {joint && (
+          <RegionOrder
+            step={step}
+            index={index}
+            center={!offset && !fixed && !repeat}
+            repeat={repeat}
+            select={(v) => {
+              setFixed(false)
+              setOffset(false)
+              setRepeat(v)
+              seek(spans)
+              view.current?.focus(true)
             }}
           />
         )}

@@ -194,3 +194,23 @@ export function decodeSquare(bytes: ArrayBuffer) {
 }
 export type Square = ReturnType<typeof decodeSquare>
 export type SquareState = ReturnType<Square['at']>
+
+// Revisit two specific surface points, including the side of the paper.
+// UV are distances from two edges of the original square in mm.
+export function skinPair(state: SquareState, uv: number[][], signs?: number[]) {
+  const [p, q] = uv.map(([u, v]) => new Vector3((u - v) / root, (u + v - 150) / root, 0))
+  const a = state.frame(p),
+    b = state.frame(q)
+  const delta = b.center.clone().sub(a.center)
+  const sides = signs ?? [Math.sign(delta.dot(a.normal)), -Math.sign(delta.dot(b.normal))]
+  const left = state.map(p.clone().setZ((sides[0] * gauge) / 2))
+  const right = state.map(q.clone().setZ((sides[1] * gauge) / 2))
+  return {
+    sides,
+    left,
+    right,
+    separation: left.distanceTo(right),
+    rest: p.distanceTo(q),
+    mid: delta.length(),
+  }
+}

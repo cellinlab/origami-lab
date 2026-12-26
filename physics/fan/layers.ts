@@ -105,7 +105,13 @@ function spans(vertices: V[], hits: Hit[], id: number, tag: (i: number) => numbe
   }
 }
 
-export function compareLayers(step: Step, track: Track, solid = false) {
+export type Observe = (
+  line: number,
+  l: number,
+  r: number,
+  hits: ReadonlyArray<Pick<Hit, 'id' | 'dir'>>,
+) => void
+export function compareLayers(step: Step, track: Track, solid = false, observe?: Observe) {
   const sheet = track.frame(track.pivot)
   const tag = solid ? () => 0 : layerTag(sheet)
   const mesh = solid ? bodyMotion(sheet, sheet).skin : sheet.faces
@@ -208,6 +214,7 @@ export function compareLayers(step: Step, track: Track, solid = false) {
           }
           compared++
         }
+        observe?.(line, k + l, k + r, active)
         const tags = active.map((h) => h.tag),
           faces = active.map((h) => h.dir)
         const ids = tags.map((tag) => order.indexOf(tag))
