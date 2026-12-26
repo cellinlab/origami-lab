@@ -22,7 +22,11 @@ Open the printed URL. The finished crane appears first. Select **重新开始** 
 
 Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Switch between fixed and moving creases and select 步末截面 to compare two thickness maps. Select a point or inspect the tightest sampled line. The unfolded sheet below highlights overlaps across the whole mesh. The fixed model also includes a local bend radius study.
 
-**Both steps retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
+**Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
+
+### Closed solid sections
+
+Inspect `?mode=body&step=9` or `?mode=body&step=17`. Select **剖开测线** to cut through the six or eight layers. This separate experiment covers one short motion near the end of each step, with fixed material coordinates. Continuous checks detected no boundary crossings or inverted tetrahedra in these two segments. Excessive shear and stretch remain inside the solid. Neither full step has been validated for physical paper. Run `npm run physics:body` to check the data or see the [method and results](specs/BODY.md).
 
 ## Verify and extend
 

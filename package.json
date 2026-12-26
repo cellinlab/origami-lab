@@ -12,7 +12,8 @@
     "physics:solve": "node physics/run.ts --solve",
     "physics:accept": "node physics/run.ts --accept",
     "physics:rolling": "node physics/rolling/audit.ts",
-    "physics:bends": "node physics/bend-audit.ts"
+    "physics:bends": "node physics/bend-audit.ts",
+    "physics:body": "node physics/body/run.ts"
   },
   "author": "cell",
   "license": "MIT",

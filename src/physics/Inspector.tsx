@@ -62,6 +62,11 @@ export function Inspector({
               允许移动
             </a>
           </div>
+          {lesson.grid && (
+            <a className="body-link" href={'?mode=body&step=' + (step >= 13 ? 17 : 9)}>
+              查看第 {step >= 13 ? 17 : 9} 步厚纸实体与截面 →
+            </a>
+          )}
           <div className="field">
             <svg viewBox="-1.44 -1.44 2.88 2.88" aria-label="原纸各面的主应变绝对值分布">
               <g aria-hidden="true" transform="rotate(45) scale(1 -1)">

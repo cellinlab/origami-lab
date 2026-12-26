@@ -466,3 +466,12 @@ header .mode {
 .inset-pair b {
   color: #a33118;
 }
+
+.inspector .body-link {
+  display: flex;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 9px 0 0;
+}
