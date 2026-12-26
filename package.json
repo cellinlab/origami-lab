@@ -25,6 +25,7 @@
     "physics:prefold:check": "node physics/prefold/check.ts",
     "physics:order": "node physics/fan/order.ts",
     "physics:thickness": "node physics/fan/thickness.ts",
+    "physics:history": "node physics/fan/history.ts",
     "physics:square": "node physics/square/run.ts"
   },
   "author": "cell",

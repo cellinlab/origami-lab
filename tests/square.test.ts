@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { Vector3 } from 'three'
-import { decodeSquare } from '../src/physics/square.ts'
+import history from '../src/physics/history.json' with { type: 'json' }
+import { decodeSquare, expandSquare } from '../src/physics/square.ts'
 import { timeOf, squareStart } from '../src/physics/squareStart.ts'
 import { bend, gauge, screen } from '../src/physics/prefold.ts'
 import { simulate } from '../src/models/crane/fold.ts'
@@ -23,6 +24,17 @@ const normalized = (a: Vector3, b: Vector3) => a.clone().add(b).divideScalar(Mat
 
 test('square report binds a bounded, complete control net', () => {
   assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'), audit.hash)
+  assert.equal(
+    createHash('sha256')
+      .update(new Uint8Array(expandSquare(bytes)))
+      .digest('hex'),
+    audit.expandedHash,
+  )
+  for (const offset of [20, 24]) {
+    const bad = bytes.slice(0)
+    new DataView(bad).setInt32(offset, 1, true)
+    assert.throws(() => expandSquare(bad), /reflection/)
+  }
   assert.equal(field.count, audit.spans.length)
   assert.equal(field.end, audit.end)
   assert.equal(gauge, audit.gauge)
@@ -63,8 +75,11 @@ test('independent tutorial positions, sampled normal segments and differential b
       r.unresolved === 0 &&
         r.lower > 1 - screen &&
         r.upper < 1 + screen &&
-        r.projection > 0 &&
-        r.tangentMargin > 0,
+        r.clear === 1 &&
+        r.radius > 0 &&
+        r.pairs >= field.cells ** 2 &&
+        r.near + r.far >= r.pairs &&
+        r.drift < 12,
     )
     for (const f of [0.17, 0.5, 0.93, 1]) {
       const t = timeOf((i + f) * field.inc)
@@ -113,9 +128,43 @@ test('no jump in speed at an angular knot and no artificial snap to the target',
   }
   const s = field.at(field.end)
   near(s.map(tip).distanceTo(s.map(tip.clone().negate())), audit.reach)
-  assert.ok(audit.reach > 110)
+  assert.ok(audit.reach > 30 && audit.reach < 32)
+  const up = new Vector3(0, tip.x, 0)
+  near(s.map(up).distanceTo(s.map(up.clone().negate())), 97.9728934512)
+  assert.ok(audit.spans.some((r) => r.projection < 0 && r.far > 0))
   const v = s.frame(origin)
   const strain = normalized(v.du, v.dv).length() - 1
-  assert.ok(Math.abs(strain) < screen && 1 - Math.cos(s.a) > 0.17)
+  assert.ok(Math.abs(strain) < screen && 1 - Math.cos(s.a) > 0.53)
   assert.ok(audit.polys[1].min < 0.9 && audit.polys.at(-1)!.min > 0.98)
+})
+
+test('reflection across either material axis preserves both skins in the unrotated frame', () => {
+  for (let i = 0; i <= field.count; i++) {
+    const s = field.at(timeOf(i * field.inc))
+    const at = (p: Vector3) => s.map(p).applyAxisAngle(X, s.a)
+    for (const z of [-gauge / 2, 0, gauge / 2]) {
+      const p = new Vector3(23.8, 57.2, z),
+        q = at(p)
+      same(at(p.clone().setX(-p.x)), q.clone().setX(-q.x))
+      same(at(p.clone().setY(-p.y)), q.clone().setY(-q.y))
+    }
+  }
+})
+
+test('history measures the two material triangles on the decoded surface', () => {
+  for (const row of history) {
+    assert.equal(row.turn.length, field.count + 1)
+    for (const [k, angle] of row.turn.entries()) {
+      const s = field.at(timeOf(k * field.inc))
+      const at = (id: number) => s.map(new Vector3(...row.xy[row.ids.indexOf(id)]))
+      const [a, b] = row.faces.map(([i, j, l]) =>
+        at(j)
+          .sub(at(i))
+          .cross(at(l).sub(at(i)))
+          .normalize(),
+      )
+      near(a.dot(b), Math.cos((angle * Math.PI) / 180))
+    }
+    assert.ok(Math.max(...row.turn) < 1 && row.smooth < 13 && row.forced > 90)
+  }
 })

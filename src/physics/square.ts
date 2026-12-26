@@ -26,8 +26,64 @@ function span(x: number, n: number) {
   return { i, w: basis(u), d: db(u) }
 }
 type Span = ReturnType<typeof span>
-export function decodeSquare(bytes: ArrayBuffer) {
+// SQB2 stores only the x>=0,y>=0 displacement controls. Reflection
+// across x=0 swaps i,j. Across y=0 it swaps and reverses both indices.
+// The audit and the browser use exactly the same expanded integers.
+export function expandSquare(bytes: ArrayBuffer) {
   const data = new DataView(bytes)
+  const n = data.getUint32(4, true),
+    count = data.getUint32(8, true),
+    inc = data.getFloat64(12, true)
+  if (
+    data.getUint32(0, true) !== 0x32425153 ||
+    n < 4 ||
+    n > 128 ||
+    n % 2 ||
+    count < 2 ||
+    count > 200 ||
+    !(inc > 0 && inc * count < Math.PI / 2)
+  )
+    throw Error('invalid quadrant')
+  const m = n + 3,
+    end = m - 1
+  const quarter = ((m + 1) / 2) ** 2
+  if (data.byteLength !== 20 + 12 * count * quarter) throw Error('quadrant length')
+  const out = new ArrayBuffer(20 + 12 * count * m * m)
+  const full = new DataView(out)
+  new Uint8Array(out, 0, 20).set(new Uint8Array(bytes, 0, 20))
+  full.setUint32(0, 0x31425153, true)
+  let at = 20
+  for (let k = 0; k < count; k++) {
+    for (let i = end / 2; i < m; i++)
+      for (let j = end - i; j <= i; j++) {
+        const x = data.getInt32(at, true),
+          y = data.getInt32(at + 4, true),
+          z = data.getInt32(at + 8, true)
+        at += 12
+        if (
+          (i === j && x !== 0) ||
+          (i + j === end && y !== 0) ||
+          x === -2147483648 ||
+          y === -2147483648
+        )
+          throw Error('invalid reflection')
+        function set(i: number, j: number, a: number, b: number) {
+          const pos = 20 + 12 * ((k * m + i) * m + j)
+          full.setInt32(pos, a, true)
+          full.setInt32(pos + 4, b, true)
+          full.setInt32(pos + 8, z, true)
+        }
+        set(i, j, x, y)
+        set(j, i, -x, y)
+        set(end - j, end - i, x, -y)
+        set(end - i, end - j, -x, -y)
+      }
+  }
+  return out
+}
+
+export function decodeSquare(bytes: ArrayBuffer) {
+  const data = new DataView(expandSquare(bytes))
   const cells = data.getUint32(4, true),
     count = data.getUint32(8, true),
     inc = data.getFloat64(12, true)
@@ -36,12 +92,12 @@ export function decodeSquare(bytes: ArrayBuffer) {
   if (
     data.getUint32(0, true) !== 0x31425153 ||
     cells < 4 ||
-    cells > 96 ||
+    cells > 128 ||
     cells % 2 ||
     count < 2 ||
     count > 200 ||
     !(inc > 0 && inc * count < Math.PI / 2) ||
-    bytes.byteLength !== 20 + 4 * count * stride
+    data.byteLength !== 20 + 4 * count * stride
   )
     throw Error('square control file')
   const controls = Array.from({ length: count + 1 }, (_, k) =>

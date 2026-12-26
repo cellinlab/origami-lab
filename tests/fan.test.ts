@@ -7,6 +7,9 @@ import { hash, load } from '../physics/round/files.ts'
 import { obstruction, envelope } from '../physics/fan/bounds.ts'
 import { progress } from '../physics/beak/check.ts'
 import { correct } from '../src/physics/beak.ts'
+import { rigidPatch } from '../src/physics/panel.ts'
+import { diskLimit, smoothLimit } from '../physics/fan/smooth.ts'
+import history from '../src/physics/history.json' with { type: 'json' }
 import order from '../src/physics/order.json' with { type: 'json' }
 import { events, signOver } from '../physics/fan/layers.ts'
 import { fibers } from '../src/physics/fibers.ts'
@@ -117,6 +120,15 @@ for (const step of [9, 17] as const) {
     const p = result.frame(0)
     const faces = p.faces.filter((f) => fixed.edge.every((i) => f.includes(i)))
     assert.equal(faces.length, 2)
+    const trace = history.find((h) => h.step === step)!
+    assert.deepEqual(trace.edge, fixed.edge)
+    assert.deepEqual(trace.faces, faces)
+    assert.equal(trace.later.length, result.count)
+    assert.deepEqual(
+      trace.xy,
+      trace.ids.map((i) => [p.u[i].x, p.u[i].y]),
+    )
+    assert.ok(Math.abs(Math.cos((trace.forced * Math.PI) / 180) - fixed.dot) < 1e-10)
     const vec = (k: number, i: number) => new Vector3().fromArray(result.series[k], i * 3)
     for (let k = 1; k < result.count; k++) {
       for (const t of [0, 0.25, 0.5, 0.75, 1]) {
@@ -128,8 +140,46 @@ for (const step of [9, 17] as const) {
             .normalize(),
         )
         assert.ok(a.dot(b) <= fixed.dot)
+        if (t === 0 || t === 1)
+          assert.ok(Math.abs(Math.cos((trace.later[k - 1 + t] * Math.PI) / 180) - a.dot(b)) < 1e-10)
       }
     }
+  })
+  test('step ' + step + ' rigid repair bounds use the same midpoints during the sweep', () => {
+    const result = refine(track, plan)
+    const row = history.find((h) => h.step === step)!
+    const sheet = result.frame(0)
+    const u = row.ids.map((i) => sheet.u[i])
+    const frames = result.series.map((frame) =>
+      row.ids.map((i) => new Vector3().fromArray(frame, 3 * i)),
+    )
+    const disk = diskLimit(u, frames),
+      tet = smoothLimit(u, frames)!
+    assert.ok(
+      Math.abs(tet.move - row.limit.move) < 1e-10 && Math.abs(disk.move - row.disk.move) < 1e-10,
+    )
+    const lower = Math.max(disk.move, tet.move)
+    assert.ok(lower > (step === 9 ? 0.0218 : 0.0875))
+    let floor = 0
+    for (let i = 1; i < frames.length; i++) {
+      for (const t of [0, 0.121, 0.5, 0.74, 1]) {
+        const q = frames[i - 1].map((p, j) => p.clone().lerp(frames[i][j], t))
+        const fit = rigidPatch(u, q, row.weights)
+        assert.ok(fit.move >= lower && fit.move <= row.repair.peak)
+        if (t === 0 || t === 1) floor = Math.max(floor, fit.rms)
+        const { x, y, n } = fit
+        assert.ok(
+          Math.abs(x.length() - 1) < 1e-10 &&
+            Math.abs(y.length() - 1) < 1e-10 &&
+            Math.abs(n.length() - 1) < 1e-10 &&
+            Math.abs(x.dot(y)) < 1e-10,
+        )
+        const [a, b] = row.disk.pair
+        assert.ok(q[a].distanceTo(q[b]) <= disk.actual + 1e-10)
+        assert.ok(Math.abs(fit.fitted[a].distanceTo(fit.fitted[b]) - disk.length) < 1e-10)
+      }
+    }
+    assert.ok(floor >= row.repair.minimum && row.repair.peak - floor < 0.0004)
   })
   test('step ' + step + ' has a transient solid section missing at both keyframes', () => {
     const result = refine(track, plan)

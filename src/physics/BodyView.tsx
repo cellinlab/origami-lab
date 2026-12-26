@@ -53,6 +53,7 @@ import { correct } from './beak.ts'
 import fan from './fan.json' with { type: 'json' }
 import { adjust } from './fan.ts'
 import { LayerOrder, example } from './LayerOrder.tsx'
+import { HistoryView } from './HistoryView.tsx'
 import { FiberView } from './FiberView.tsx'
 import { TraceView } from './TraceView.tsx'
 import { FanMotion } from './FanMotion.tsx'
@@ -613,6 +614,15 @@ function Viewer({
                     }}
                   />
                 )}
+                <HistoryView
+                  step={step}
+                  mid={(i) => sample.p[i].clone().lerp(sample.p[i + motion.n], 0.5)}
+                  locate={(edge) => {
+                    setPlay(false)
+                    setMode('paper')
+                    view.current?.locate(edge, sample.p)
+                  }}
+                />
                 <TraceView motion={motion} step={step} locate={sharpest} peak={peak} />
               </>
             ) : (

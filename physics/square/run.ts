@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { endianness } from 'node:os'
 import { createHash } from 'node:crypto'
 import { Vector3 } from 'three'
-import { decodeSquare } from '../../src/physics/square.ts'
+import { decodeSquare, expandSquare } from '../../src/physics/square.ts'
 import { timeOf, squareStart } from '../../src/physics/squareStart.ts'
 import { bodyMotion } from '../../src/physics/body.ts'
 import { makeTrack } from '../../src/physics/path.ts'
@@ -17,8 +17,11 @@ mkdirSync(root, { recursive: true })
 assert.equal(endianness(), 'LE')
 const record = process.argv.includes('--record')
 const candidate = process.argv.includes('--candidate')
-const source = candidate ? root + '/candidate.bin' : 'public/physics/square.bin'
-const bytes = readFileSync(source)
+const packed = candidate ? root + '/candidate.bin' : 'public/physics/square.bin'
+const bytes = readFileSync(packed)
+const source = root + '/expanded.bin'
+const full = Buffer.from(expandSquare(Uint8Array.from(bytes).buffer))
+writeFileSync(source, full)
 const field = decodeSquare(Uint8Array.from(bytes).buffer)
 const { count, cells, inc, end } = field
 const cmd = root + '/check'
@@ -40,11 +43,12 @@ for (const [i, r] of spans.entries()) {
   assert.equal(i, r.i)
   assert.ok(r.cells >= cells * cells && r.unresolved === 0)
   assert.ok(r.lower > 1 - screen && r.upper < 1 + screen)
-  assert.ok(r.projection > 0 && r.tangentMargin > 0)
+  assert.equal(r.clear, 1)
+  assert.ok(r.radius > 0 && r.pairs >= cells * cells && r.near + r.far >= r.pairs)
 }
 // Negative control. Both ends stay unchanged. One interior temporal
 // coefficient moves a single control in the middle of the paper.
-const bad = Buffer.from(bytes)
+const bad = Buffer.from(full)
 const stride = (cells + 3) ** 2
 bad.writeInt32LE(3 * 2 ** 22, 20 + 12 * (Math.floor(count / 2) * stride + Math.floor(stride / 2)))
 writeFileSync(root + '/counterexample.bin', bad)
@@ -93,8 +97,24 @@ execFileSync('c++', [
   '-o',
   refine,
 ])
-const sizes = [48, 96, 192, 384, 768, 1536, 3072]
-const polys: { n: number; min: number; max: number }[] = execFileSync(
+const sizes = [
+  '48',
+  '96',
+  '192',
+  '384',
+  '768',
+  '1536',
+  '3072',
+  '6144',
+  '1536x4',
+  '3072x4',
+  '6144x4',
+  '6144x8',
+  '8192x8',
+]
+const tag = ({ n, layers }: { n: number; layers: number }) =>
+  layers === 1 ? String(n) : n + 'x' + layers
+const polys: { n: number; layers: number; min: number; max: number }[] = execFileSync(
   refine,
   [source, ...sizes.map(String)],
   { encoding: 'utf8' },
@@ -102,10 +122,7 @@ const polys: { n: number; min: number; max: number }[] = execFileSync(
   .trim()
   .split('\n')
   .map((row) => JSON.parse(row))
-assert.deepEqual(
-  polys.map((row) => row.n),
-  sizes,
-)
+assert.deepEqual(polys.map(tag), sizes)
 for (const row of polys.slice(0, 4)) {
   const { n } = row
   const s = field.at(end).grid(n)
@@ -118,6 +135,7 @@ const tip = new Vector3(150 / Math.SQRT2, 0, 0)
 const reach = terminal.map(tip).x * 2
 const data = {
   hash: hash(bytes),
+  expandedHash: hash(full),
   gauge,
   screen,
   count,
@@ -129,7 +147,11 @@ const data = {
   polys,
   mesh: { n, triangles: geometry.skin.length, hash: digest.digest('hex') },
 }
-const serialized = JSON.stringify(data, null, 2) + '\n'
+const serialized =
+  JSON.stringify(data, null, 2).replace(
+    /    \{\n[^{}]*?\n    \}/g,
+    (block) => '    ' + JSON.stringify(JSON.parse(block)),
+  ) + '\n'
 writeFileSync(root + '/result.json', serialized)
 console.log({ end, count, reach, polys, mesh: data.mesh, last: spans.at(-1) })
 const report = 'src/physics/square.json'
@@ -138,20 +160,19 @@ if (record) {
   writeFileSync(report, serialized)
 } else if (!candidate) {
   const saved = JSON.parse(readFileSync(report, 'utf8'))
-  for (const key of ['hash', 'gauge', 'screen', 'count', 'cells', 'inc'] as const)
+  for (const key of ['hash', 'expandedHash', 'gauge', 'screen', 'count', 'cells', 'inc'] as const)
     assert.equal(data[key], saved[key])
   assert.ok(Math.abs(saved.end - end) < 1e-12 && Math.abs(saved.reach - reach) < 1e-9)
   assert.equal(saved.mesh.n, n)
   assert.equal(saved.mesh.triangles, geometry.skin.length)
-  assert.deepEqual(
-    saved.polys.map((p: { n: number }) => p.n),
-    sizes,
-  )
+  assert.deepEqual(saved.polys.map(tag), sizes)
   assert.equal(saved.spans.length, count)
   for (const [i, r] of data.spans.entries())
     for (const k of Object.keys(r)) assert.ok(Math.abs(r[k] - saved.spans[i][k]) < 1e-8)
-  for (const { n, min, max } of polys) {
-    const ref = saved.polys.find((row: { n: number }) => row.n === n)
+  for (const { n, layers, min, max } of polys) {
+    const ref = saved.polys.find(
+      (row: { n: number; layers: number }) => row.n === n && row.layers === layers,
+    )
     assert.ok(Math.abs(min - ref.min) < 1e-8 && Math.abs(max - ref.max) < 1e-8)
   }
 }

@@ -28,7 +28,9 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 Open `?mode=prefold&step=1` for the [four pre-folds](specs/PREFOLD.md). Try different paper thicknesses and inspect the cross-section at first collapse. A 2 mm bend radius leaves a 3.929 mm gap at 180°. Permanent creasing remains unmodeled.
 
-Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from the tutorial. **Continuous geometric checks now cover 42.41% of step 6**, up from 16.25%. The two side corners are still 118.24 mm apart. See the [continuous surface, collision checks and mesh errors](specs/SQUARE.md).
+Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from the tutorial. **Continuous geometric checks now cover 62.57% of step 6**, up from 42.41%. The two side corners are still 31.32 mm apart. See the [continuous surface, collision checks and mesh errors](specs/SQUARE.md).
+
+Track the same four material points into the independent trials for steps 9 and 17. The [local rigid patch](specs/FIBERS.md) preserves thickness and lengths. Its perimeter has yet to be joined to the surrounding sheet.
 
 ### Local bends in a full sheet
 

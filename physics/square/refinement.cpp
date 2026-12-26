@@ -43,6 +43,7 @@ struct Sample {
 };
 struct Summary {
   double lo = 1, hi = 1;
+  int layers = 1;
   // Eigenvalues of the symmetric Gram matrix (squared stretches).
   void inspect(V u, V v, V n) {
     double a = u.sq(), b = v.sq(), c = n.sq(), d = u.dot(v), e = u.dot(n),
@@ -70,14 +71,17 @@ struct Summary {
       int j = (i + 1) % 3, k = (i + 2) % 3;
       auto &q = *row[j];
       auto &r = *row[k];
-      auto edge = [&](int t) {
-        auto &s = *row[t];
-        return s.a - p.a + (s.n - p.n) * (t < i ? .0355 : -.0355);
-      };
-      V x = edge(j), y = edge(k);
-      int du = q.i - p.i, dv = q.j - p.j, eu = r.i - p.i, ev = r.j - p.j;
-      double inv = scale / (du * ev - eu * dv);
-      inspect((x * ev - y * dv) * inv, (y * du - x * eu) * inv, p.n);
+      for (int layer = 0; layer < layers; layer++) {
+        auto edge = [&](int t) {
+          auto &s = *row[t];
+          return s.a - p.a +
+                 (s.n - p.n) * (-.0355 + .071 * (layer + int(t < i)) / layers);
+        };
+        V x = edge(j), y = edge(k);
+        int du = q.i - p.i, dv = q.j - p.j, eu = r.i - p.i, ev = r.j - p.j;
+        double inv = scale / (du * ev - eu * dv);
+        inspect((x * ev - y * dv) * inv, (y * du - x * eu) * inv, p.n);
+      }
     }
   }
 };
@@ -94,7 +98,7 @@ int main(int argc, char **argv) {
   if (read() != 0x31425153)
     return 2;
   int n = read(), count = read(), m = n + 3;
-  if (n < 4 || n > 96 || count < 2 || count > 200)
+  if (n < 4 || n > 128 || count < 2 || count > 200)
     return 2;
   f.seekg(20 + 12 * (count - 1) * m * m);
   std::vector<V> poles(m * m);
@@ -116,6 +120,11 @@ int main(int argc, char **argv) {
       B.emplace_back(double(i) * n / N, n);
     std::vector<Sample> prev(N + 1), curr(N + 1);
     Summary stats;
+    std::string arg = argv[a];
+    if (arg.find('x') != std::string::npos)
+      stats.layers = std::stoi(arg.substr(arg.find('x') + 1));
+    if (stats.layers <= 0 || stats.layers > 64)
+      return 2;
     for (int j = 0; j <= N; j++) {
       for (int i = 0; i <= N; i++) {
         V x, u, v;
@@ -146,8 +155,8 @@ int main(int argc, char **argv) {
       }
       prev.swap(curr);
     }
-    printf("{\"n\":%d,\"min\":%.12g,\"max\":%.12g}\n", N, sqrt(stats.lo),
-           sqrt(stats.hi));
+    printf("{\"n\":%d,\"layers\":%d,\"min\":%.12g,\"max\":%.12g}\n", N,
+           stats.layers, sqrt(stats.lo), sqrt(stats.hi));
     fflush(stdout);
   }
 }

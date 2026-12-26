@@ -74,6 +74,8 @@ double upper(V a, V b) { return sqrt(-small(-a.sq(), a.dot(b), -b.sq())); }
 struct Block {
   Net u, v, uu, uv, vv;
 };
+#include "clear.h"
+#include "metric.h"
 struct Result {
   double lo = 1, hi = 1, mid = 1, proj = 1, K = 0, corner = 0, center = 0,
          drift = 0;
@@ -86,6 +88,7 @@ struct Result {
       x = x + z.u[i];
       y = y + z.v[i];
     }
+    V u = x * (1. / 64), v = y * (1. / 64);
     x = x.unit();
     y = (y - x * y.dot(x)).unit();
     double l = 1, h = 1, m = 1, k2 = 0;
@@ -102,19 +105,18 @@ struct Result {
     m -= pad;
     double k = sqrt(k2) + pad;
     double delta = l > 0 ? half * k / l : 1.;
-    bool ok = l - delta >= .98 && h + delta <= 1.02 && m > .02;
-    if (!ok && level < 18) {
-      // Reject a failing corner immediately. Otherwise refine along the
-      // parameter with the largest spread in the tangent field.
+    Limit range{l - delta, h + delta};
+    if (range.l < .98 || range.h > 1.02) {
+      auto r = metric(z, cross(x, y), u, v, l, k);
+      range.l = max(range.l, r.l);
+      range.h = min(range.h, r.h);
+    }
+    bool ok = range.l >= .98 && range.h <= 1.02 && l > 0;
+    if (!ok && level < 22 && bad < 20) {
       bool fail = false;
-      for (int i : {0, 3, 12, 15, 48, 51, 60, 63}) {
-        V a = z.u[i], b = z.v[i];
-        double low = sqrt(max(0., small(a.sq(), a.dot(b), b.sq())));
-        double d = half * sqrt(z.uu[i].sq() + 2 * z.uv[i].sq() + z.vv[i].sq()) /
-                   max(low, 1e-6);
-        if (low - d < .98 || upper(a, b) + d > 1.02)
+      for (int i : {0, 3, 12, 15, 48, 51, 60, 63})
+        if (violates(z, i))
           fail = true;
-      }
       double maxChange = -1;
       int dir = 0;
       for (int stride : axes)
@@ -127,7 +129,7 @@ struct Result {
               dir = stride;
             }
           }
-      if (!fail && maxChange > 1.e-15 && m > -.005) {
+      if (!fail && maxChange > 1.e-15) {
         Block left, right;
         for (auto ptr :
              {&Block::u, &Block::v, &Block::uu, &Block::uv, &Block::vv})
@@ -141,8 +143,8 @@ struct Result {
     depth = max(depth, level);
     if (!ok)
       bad++;
-    lo = min(lo, l - delta);
-    hi = max(hi, h + delta);
+    lo = min(lo, range.l);
+    hi = max(hi, range.h);
     proj = min(proj, m);
     K = max(K, k);
     mid = min(mid, l);
@@ -200,6 +202,7 @@ struct Result {
 int main(int argc, char **argv) {
   if (argc != 2)
     return 2;
+  regression();
   std::ifstream in(argv[1], std::ios::binary);
   auto read = [&](auto &x) {
     if (!in.read(reinterpret_cast<char *>(&x), sizeof(x)))
@@ -211,7 +214,7 @@ int main(int argc, char **argv) {
   read(n);
   read(count);
   read(inc);
-  if (magic != 0x31425153 || n < 4 || n > 96 || n % 2 || count < 2 ||
+  if (magic != 0x31425153 || n < 4 || n > 128 || n % 2 || count < 2 ||
       count > 200 || !(inc > 0 && inc * count < 1.571))
     throw std::runtime_error("bad control header");
   int m = n + 3;
@@ -243,6 +246,8 @@ int main(int argc, char **argv) {
   bool pass = true;
   for (int t = 0; t < count; t++) {
     Result r;
+    std::vector<Patch> patches;
+    patches.reserve(n * n);
     for (int i = 0; i < n; i++)
       for (int j = 0; j < n; j++) {
         Net b;
@@ -250,6 +255,8 @@ int main(int argc, char **argv) {
           b[k] = point(t + k / 16 - 1, i + index(k, 4), j + k % 4);
         for (int stride : axes)
           b = bezier(b, stride);
+        patches.push_back(
+            {b, (i + .5) * width, (j + .5) * width, width * .5, width * .5});
         r.deviation(b, i, j, n, t * inc, inc);
         if ((i == 0 || i == n - 1) && (j == 0 || j == n - 1))
           r.track(b, i ? n : 0, j ? n : 0, n, t * inc, inc);
@@ -259,17 +266,21 @@ int main(int argc, char **argv) {
         r.visit(
             {u, v, diff(u, 4, width), diff(u, 1, width), diff(v, 1, width)});
       }
+    Clearance c;
+    bool clear = !r.bad && c.cover(patches, r.mid, r.K);
     double sep = r.proj > 0 && r.mid > 0
                      ? r.mid - half * r.K * (1 / r.proj + 1 / r.mid)
                      : -1.;
     printf("{\"i\":%d,\"cells\":%d,\"depth\":%d,\"unresolved\":%d,\"lower\":%."
            "12g,\"upper\":%.12g,\"projection\":%.12g,\"curvatureBound\":%.12g,"
            "\"tangentMargin\":%.12g,\"corner\":%.12g,\"center\":%.12g,"
-           "\"drift\":%.12g}\n",
+           "\"drift\":%.12g,\"clear\":%d,\"radius\":%.12g,\"pairs\":%ld,"
+           "\"near\":%ld,\"far\":%ld,\"sub\":%d}\n",
            t, r.leaves, r.depth, r.bad, r.lo, r.hi, r.proj, r.K, sep, r.corner,
-           r.center, r.drift);
+           r.center, r.drift, int(clear), c.local, c.pairs, c.near, c.far,
+           c.depth);
     fflush(stdout);
-    pass = pass && !r.bad && sep > 0;
+    pass = pass && clear;
   }
   return pass ? 0 : 1;
 }

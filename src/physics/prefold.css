@@ -151,3 +151,8 @@
 .prefold .body-note + .junction {
   margin-top: 15px;
 }
+
+.prefold .axes {
+  grid-template-columns: repeat(2, 1fr);
+  margin: 12px 0;
+}

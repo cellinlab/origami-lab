@@ -45,7 +45,7 @@ def refine(C):
     return split(split(C).transpose(1, 0, 2)).transpose(1, 0, 2).reshape(-1, 3)
 
 
-def fit(n, q, coarse=None):
+def chart(n, size=None):
     h = 150 / n
 
     def basis(u):
@@ -81,6 +81,9 @@ def fit(n, q, coarse=None):
     def sample(q):
         a, b = square(n * q + 1)
         z = (a >= b) & (a + b >= n * q)
+        if size is not None:
+            cut = q * (2 * size + 6)
+            z &= (a - b <= cut) & (a + b - n * q <= cut)
         a, b = a[z], b[z]
         x, y = xy(a / q, b / q, n)
         i, j = np.minimum(n - 1, a // q), np.minimum(n - 1, b // q)
@@ -97,13 +100,18 @@ def fit(n, q, coarse=None):
 
         return x, y, [mat(0, 0), mat(1, 0), mat(0, 1), mat(2, 0), mat(1, 1), mat(0, 2)]
 
-    x, y, (S, U, V, E, G, H) = sample(q)
-
     def pos(w):
         return (P @ w).reshape(3, -1).T
 
     def project(Q):
         return np.asarray(P.T @ Q.T.ravel()) / np.asarray(P.multiply(P).sum(0)).ravel()
+
+    return x0, y0, maps, P, sample, pos, project
+
+
+def fit(n, q, coarse=None):
+    x0, y0, maps, P, sample, pos, project = chart(n)
+    x, y, (S, U, V, E, G, H) = sample(q)
 
     def optimize(w, a, guide, limit, it):
         target = shape(x, y, a)

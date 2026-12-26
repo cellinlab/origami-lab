@@ -1,5 +1,7 @@
+import { useState } from 'react'
+import { HistoryView } from './HistoryView.tsx'
 import { Vector3 } from 'three'
-import { squareStart, stop } from './squareStart.ts'
+import { squareStart, timeOf } from './squareStart.ts'
 import { gauge } from './prefold.ts'
 import { decodeSquare, type SquareState } from './square.ts'
 import { verifyHash } from './playback.ts'
@@ -36,19 +38,29 @@ export function SquarePanel({
   toggle: () => void
   seek: (t: number) => void
 }) {
+  const [vertical, setVertical] = useState(false)
+  const [step, setStep] = useState<9 | 17>(() =>
+    new URLSearchParams(location.search).get('trace') === '17' ? 17 : 9,
+  )
   const guide = squareStart(t, 0)
-  const cut = Array.from({ length: 193 }, (_, i) => new Vector3((i / 96 - 1) * radius, 0, 0))
+  const cut = Array.from(
+    { length: 193 },
+    (_, i) =>
+      new Vector3(vertical ? 0 : (i / 96 - 1) * radius, vertical ? (i / 96 - 1) * radius : 0, 0),
+  )
   const point = (p: Vector3) => {
     const q = p.applyAxisAngle(X, state.a)
-    return [q.x, -q.z].join(',')
+    return [vertical ? q.y : q.x, -q.z].join(',')
   }
-  const tip = state.map(cut[192])
+  const tips = [
+    new Vector3(radius, 0, 0),
+    new Vector3(-radius, 0, 0),
+    new Vector3(0, radius, 0),
+    new Vector3(0, -radius, 0),
+  ]
+  const [x1, x2, y1, y2] = tips.map((p) => state.map(p))
   const center = state.map(cut[96])
-  const cornerError = Math.max(
-    ...[cut[192], cut[0], new Vector3(0, radius, 0), new Vector3(0, -radius, 0)].map((u) =>
-      state.map(u).distanceTo(guide.map(u)),
-    ),
-  )
+  const cornerError = Math.max(...tips.map((u) => state.map(u).distanceTo(guide.map(u))))
   const centerError = center.distanceTo(guide.map(cut[96]))
   const span = report.spans[state.index]
   const earlier = report.spans.slice(0, state.index + 1)
@@ -65,12 +77,20 @@ export function SquarePanel({
       <div className="body-line">
         本步进度 <b>{pct(t - 5)}</b>
       </div>
+      <div className="preset axes">
+        <button aria-pressed={!vertical} onClick={() => setVertical(false)}>
+          左右角截线
+        </button>
+        <button aria-pressed={vertical} onClick={() => setVertical(true)}>
+          上下角截线
+        </button>
+      </div>
       <svg
-        viewBox="-116 -40 232 118"
+        viewBox="-116 -60 232 130"
         role="img"
-        aria-label="从左角到右角的纸心截线，虚线为理想教程，实线为厚纸"
+        aria-label={(vertical ? '上下纸角' : '左右纸角') + '的纸心截线，虚线为理想教程，实线为厚纸'}
       >
-        <path d="M-106 0H106 M0 -32V70" stroke="#dbd5ca" strokeWidth=".6" />
+        <path d="M-106 0H106 M0 -55V65" stroke="#dbd5ca" strokeWidth=".6" />
         <polyline
           fill="none"
           points={cut.map((u) => point(guide.map(u))).join(' ')}
@@ -86,7 +106,7 @@ export function SquarePanel({
         />
         {[0, 96, 192].map((i) => {
           const v = state.map(cut[i]).applyAxisAngle(X, state.a)
-          return <circle key={i} cx={v.x} cy={-v.z} r="2.3" fill="#cf3120" />
+          return <circle key={i} cx={vertical ? v.y : v.x} cy={-v.z} r="2.3" fill="#cf3120" />
         })}
       </svg>
       <div className="square-key">
@@ -94,7 +114,10 @@ export function SquarePanel({
         <span>教程目标</span>
       </div>
       <div className="body-line">
-        左右纸角间距 <b>{(2 * tip.x).toFixed(2)} mm</b>
+        左右纸角间距 <b>{x1.distanceTo(x2).toFixed(2)} mm</b>
+      </div>
+      <div className="body-line">
+        上下纸角间距 <b>{y1.distanceTo(y2).toFixed(2)} mm</b>
       </div>
       <div className="body-line">
         四角最大偏差 <b>{cornerError.toFixed(2)} mm</b>
@@ -107,9 +130,17 @@ export function SquarePanel({
       </button>
       {heat && (
         <div className="square-scale">
-          <div />0 mm <span>7 mm</span>
+          <div />0 mm <span>12 mm</span>
         </div>
       )}
+      <div className="preset axes">
+        {([9, 17] as const).map((i) => (
+          <button key={i} aria-pressed={step === i} onClick={() => setStep(i)}>
+            追踪第 {i} 步
+          </button>
+        ))}
+      </div>
+      <HistoryView step={step} surface={state} />
       <h3>纸心纵向伸缩</h3>
       <div className="body-line">
         原曲面 · 同角度推算 <b className={1 - old.c > 0.02 ? 'body-risk' : ''}>−{pct(1 - old.c)}</b>
@@ -122,8 +153,8 @@ export function SquarePanel({
         </b>
       </div>
       <div className="square-compare">
-        <button onClick={() => seek(stop)}>到原验证终点</button>
-        <button onClick={() => seek(report.end)}>到新验证终点</button>
+        <button onClick={() => seek(timeOf(0.6))}>对照上次止点</button>
+        <button onClick={() => seek(report.end)}>到本次止点</button>
       </div>
       <h3>连续曲面检查</h3>
       <div className="body-line">
@@ -139,24 +170,35 @@ export function SquarePanel({
       <div className="body-line">
         本区间全纸偏差上界<b>{(Math.ceil(span.drift * 100) / 100).toFixed(2)} mm</b>
       </div>
-      <small>伸长比覆盖从展开至第 {span.i + 1} 个区间末尾的整个纸体。厚度沿曲面法向量取。</small>
+      <div className="body-line">
+        本区间近邻判定半径<b>{(Math.floor(span.radius * 100) / 100).toFixed(2)} mm</b>
+      </div>
+      <div className="body-line">
+        远处曲面分离检查<b>{span.far.toLocaleString('en')} 对</b>
+      </div>
+      <small>
+        近处用曲率限制检查，远处比较同一时刻的空间距离。伸长比覆盖从展开至第 {span.i + 1}{' '}
+        个区间末尾的整个纸体。厚度沿曲面法向量取。
+      </small>
       <p className="body-note">
         <b>只到本步的 {pct(report.end - 5)}</b>　这段未发现自交。纸角还没合拢，不能接到花瓣折。2%
         是几何筛查线，尚无实纸力学标定。
       </p>
       <details className="junction">
         <summary>粗网格会怎样影响读数？</summary>
-        <p>以下把同一终点曲面拆成直边四面体。左侧为每条边的网格数，右侧为内部主伸长比。</p>
+        <p>以下把同一终点曲面拆成直边四面体。左侧为纸边格数和厚度层数，右侧为内部主伸长比。</p>
         {report.polys.map((r) => (
-          <div key={r.n} className="body-line">
-            <small>{r.n} 格</small>
+          <div key={r.n + '-' + r.layers} className="body-line">
+            <small>
+              {r.n} 格 × {r.layers} 层
+            </small>
             <b>
               {r.min.toFixed(4)} – {r.max.toFixed(4)}
             </b>
           </div>
         ))}
         <p>
-          浏览器用 96 格绘制，截线和上方伸长比用连续曲面计算。另对绘制网格的 24
+          浏览器用 96 格绘制，截线和上方伸长比用连续曲面计算。另对绘制网格的 {report.count}
           段直线插值复查，未检出外壳穿透。
         </p>
         <a href="?mode=prefold&step=6&baseline=1">查看原曲面</a>
