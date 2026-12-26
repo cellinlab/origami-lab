@@ -40,7 +40,7 @@ import {
 import { verifyHash } from './playback.ts'
 import report from './body.json' with { type: 'json' }
 import paths from './paths.json' with { type: 'json' }
-import { trajectory, unpack, follow, type Track } from './path.ts'
+import { trajectory, unpack, follow, supports, type Track } from './path.ts'
 import { StripView } from './StripView.tsx'
 import './body.css'
 
@@ -269,6 +269,7 @@ function Viewer({
     setT(Math.min(1, Math.max(0, k / spans)))
   }
   const route = 'sample' in row ? row : undefined
+  const support = useMemo(() => (track ? supports(track, step) : undefined), [track, step])
   const error = route
     ? sample.p[route.tip]
         .clone()
@@ -539,6 +540,18 @@ function Viewer({
         </div>
         {route && (
           <>
+            {support && (
+              <>
+                <h3>其余三个纸角是否固定</h3>
+                <div className="body-line">
+                  最大位移<b className="body-risk">{Math.max(...support.travel).toFixed(2)} mm</b>
+                </div>
+                <p>
+                  教程中这三个纸角应留在原处。按纸角间距变化推算，即使整张纸重新对齐，至少一个角也会偏离起点{' '}
+                  {support.lower.toFixed(2)} mm 以上。当前轨迹允许滑移。
+                </p>
+              </>
+            )}
             <h3>急折处的厚度误差</h3>
             <p>
               第 {route.crease.frame + 1} 帧的两片相邻纸面转过 {route.crease.angle.toFixed(1)}

@@ -106,3 +106,33 @@ export function follow(track: Track, step: Step, t: number) {
   const get = (k: number) => new Vector3().fromArray(track.series[k], anchor * 3)
   return stationAt(step, get(j).lerp(get(j + 1), i - j), get(track.pivot))
 }
+
+// Three other corners should stay still in the tutorial frame. The
+// inter-corner distances are invariant under camera / rigid placement.
+export function supports(track: Track, step: Step) {
+  const ids = [10, 126, step === 9 ? 30 : 64]
+  const point = (k: number, i: number) => new Vector3().fromArray(track.series[k], 3 * i)
+  const travel = ids.map((i) => {
+    const p = point(0, i)
+    return Math.max(...track.series.map((_, k) => p.distanceTo(point(k, i))))
+  })
+  const spans = ids.map((i, j) => {
+    const other = ids[(j + 1) % ids.length]
+    const diff = (k: number) => point(k, i).sub(point(k, other))
+    const start = diff(0).length()
+    let min = start,
+      max = start
+    for (let k = 1; k < track.count; k++) {
+      const a = diff(k - 1),
+        b = diff(k),
+        v = b.clone().sub(a)
+      const t = v.lengthSq() === 0 ? 0 : Math.min(1, Math.max(0, -a.dot(v) / v.lengthSq()))
+      min = Math.min(min, a.addScaledVector(v, t).length())
+      max = Math.max(max, b.length())
+    }
+    return { pair: [i, other], min, max, start, change: Math.max(max - start, start - min) }
+  })
+  // If each point stays within r of its position in the initial pose,
+  // the distance between a pair can change by at most 2r.
+  return { ids, travel, spans, lower: Math.max(...spans.map((s) => s.change)) / 2 }
+}

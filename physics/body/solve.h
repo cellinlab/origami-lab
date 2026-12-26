@@ -31,7 +31,14 @@ struct Fit {
            maxStep = .037;
     double gain = 1;
     int tip = -1;
-    bool adaptive = false;
+    bool adaptive = false, corners = false;
+    double weight(int i) const {
+      if (i >= 176)
+        return tether;
+      bool priority =
+          corners ? (i == 10 || i == 126 || i == 30 || i == 64) : i == tip;
+      return priority ? control * gain : control;
+    }
   } drive;
   bool sliding = false, solid = false, project = false, local = false;
   double smallArea = .68, bigArea = 1.65, areaWeight = .035, areaFloor = .075;
@@ -159,11 +166,7 @@ struct Fit {
   double energy(const Pose &x, System *sys = nullptr) {
     s = {};
     for (int i = 0; i < 2 * g.n; i++) {
-      const double track =
-          origin.empty()
-              ? this->track
-              : (i < 176 ? drive.control * (i == drive.tip ? drive.gain : 1.)
-                         : drive.tether);
+      const double track = origin.empty() ? this->track : drive.weight(i);
       auto d =
           i < g.n ? x[i] - g.seed[i] : proj(i - g.n, x[i] - g.rest[i - g.n]);
       s.tether += .5 * track * d.sq();

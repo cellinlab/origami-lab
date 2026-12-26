@@ -3,7 +3,7 @@
 int main(int argc, char **argv) {
   // input grid, binary targets, output prefix, iterations, profile, tracking,
   // tether, damping, prediction. Each invocation resets the predictor.
-  if (argc != 10)
+  if (argc != 10 && argc != 11)
     return 1;
   auto t0 = std::chrono::steady_clock::now();
   Grid g(argv[1]);
@@ -77,6 +77,20 @@ int main(int argc, char **argv) {
     f.limit = .48;
   } else if (profile != "lift" && profile != "turn")
     return 2;
+  // Separate diagnostic. Pull all four corners with equal weights while
+  // holding the active tip near its starting position.
+  if (argc == 11) {
+    if (profile != "lift")
+      return 2;
+    driveParams.corners = true;
+    driveParams.gain = std::stod(argv[10]);
+    f.stiff = 1.5;
+    f.power = 4000000;
+    f.target = 1.036;
+    f.upperWeight = .000045;
+    f.lengthWeight = .000075;
+    f.volumeWeight = .00003;
+  }
   if (!drive.is_open() || driveParams.control <= 0 || pred < 0)
     return 2;
   Pose prev;

@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib'
 import { Vector3 } from 'three'
 import paths from '../src/physics/paths.json' with { type: 'json' }
 import { decode, measure, station } from '../src/physics/body.ts'
-import { follow, trajectory, unpack } from '../src/physics/path.ts'
+import { follow, trajectory, unpack, supports } from '../src/physics/path.ts'
 import { minimumRatio } from '../physics/path/witness.ts'
 test('two incident faces require the same vertical fibre to project onto both normals', () => {
   assert.equal(minimumRatio(1), 1)
@@ -25,6 +25,27 @@ for (const step of [9, 17] as const) {
   const track = unpack(payload, base, step)
   const motion = trajectory(track)
   const spans = track.count - 1
+  test('stationary corner error is not explained by a rigid placement in step ' + step, () => {
+    const r = supports(track, step)
+    assert.equal(Math.max(...r.travel).toFixed(2), step === 9 ? '9.71' : '7.22')
+    assert.equal(r.lower.toFixed(2), step === 9 ? '1.94' : '2.34')
+    for (const {
+      pair: [i, j],
+      min,
+      max,
+    } of r.spans) {
+      for (let k = 0; k < spans; k++) {
+        for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+          const pos = (index: number) =>
+            new Vector3()
+              .fromArray(track.series[k], 3 * index)
+              .lerp(new Vector3().fromArray(track.series[k + 1], 3 * index), t)
+          const length = pos(i).distanceTo(pos(j))
+          assert(length >= min - 1e-10 && length <= max + 1e-10)
+        }
+      }
+    }
+  })
   test(
     'trajectory ' + step + ' preserves the end specimen and material identity in both directions',
     () => {
