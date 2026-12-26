@@ -50,6 +50,8 @@ import corrected from './beak.json' with { type: 'json' }
 import { correct } from './beak.ts'
 import fan from './fan.json' with { type: 'json' }
 import { adjust } from './fan.ts'
+import { LayerOrder, example } from './LayerOrder.tsx'
+import { TraceView } from './TraceView.tsx'
 import { FanMotion } from './FanMotion.tsx'
 import { BeakMotion } from './BeakMotion.tsx'
 import { Refinement } from './Refinement.tsx'
@@ -220,7 +222,13 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
       const mid = (i: number) => pose[i].clone().lerp(pose[i + motion.n], 0.5)
       const length = mid(indices[0]).distanceTo(mid(indices[1]))
       camera.zoom = Math.min(controls.maxZoom, span / Math.max(0.85, 3 * length))
-    } else camera.zoom = Math.min(115, span / (indices.length === 1 ? 2.6 : 3.5))
+    } else if (indices.length === 3) {
+      const r = Math.max(...indices.map((i) => pose[i].distanceTo(controls.target)))
+      const depth = Math.max(2, r * 1.2)
+      camera.near = 200 - depth
+      camera.far = 200 + depth
+      camera.zoom = Math.min(controls.maxZoom, span / Math.max(0.8, 2.6 * r))
+    } else camera.zoom = Math.min(115, span / 2.6)
     camera.updateProjectionMatrix()
     host.classList.add('tracking')
     controls.update()
@@ -330,10 +338,12 @@ function Viewer({
     [mode, setMode] = useState<Mode>('paper')
   const sample = useMemo(() => motion.sample(t), [motion, t])
   const [fixed, setFixed] = useState(false)
-  const line = useMemo(
-    () => (track && !fixed ? follow(track, step, t) : station[step]),
-    [track, step, t, fixed],
-  )
+  const [offset, setOffset] = useState(false)
+  const line = useMemo(() => {
+    const [x, y] = track && !fixed ? follow(track, step, t) : station[step]
+    const w = offset ? example(step) : undefined
+    return [x + (w?.x ?? 0), y + (w?.y ?? 0)] as const
+  }, [track, step, t, fixed, offset])
   const { cuts, gaps, path, ambiguous } = useMemo(
     () => section(motion, sample, line),
     [motion, sample, line],
@@ -352,6 +362,16 @@ function Viewer({
     seek(route.crease.frame)
     setMode('surface')
     view.current?.locate(route.crease.edge, motion.sample(route.crease.frame / spans).p)
+  }
+  function peak() {
+    if (!route) return
+    const frame = route.bulk.peakFrame
+    seek(frame)
+    setMode('surface')
+    view.current?.locate(
+      motion.faces[Math.floor(route.bulk.peakTet / 3)],
+      motion.sample(frame / spans).p,
+    )
   }
   const refinement = 'refinement' in row ? row.refinement : undefined
   const wedge =
@@ -501,7 +521,10 @@ function Viewer({
                   <ChevronRight size={17} />
                 </button>
                 <span>
-                  {Math.round(index) + 1} / {track.count}
+                  {offset && Math.abs(index - Math.round(index)) > 1e-6
+                    ? (index + 1).toFixed(3)
+                    : Math.round(index) + 1}{' '}
+                  / {track.count}
                 </span>
               </>
             ) : (
@@ -523,7 +546,10 @@ function Viewer({
                 : '观察喙尖如何翻入颈部。点「原试动终点」可对照修正前的位置。'}
             </p>
             {'fan' in row ? (
-              <FanMotion step={step} index={index} seek={seek} locate={sharpest} />
+              <>
+                <FanMotion step={step} index={index} seek={seek} locate={sharpest} />
+                <TraceView motion={motion} step={step} locate={sharpest} peak={peak} />
+              </>
             ) : (
               refinement && (
                 <a className="measure-toggle" href={'?mode=round&step=' + step}>
@@ -587,9 +613,15 @@ function Viewer({
           </p>
         )}
         <h3>
-          {ambiguous ? '测线相切，暂不计数' : '测线穿过 ' + cuts.length / 2 + ' 层纸'}
+          {ambiguous ? '测线相切，暂不计数' : '测线穿过 ' + cuts.length / 2 + ' 段纸体'}
           {track && step === 17 && (
-            <button className="measure-toggle" onClick={() => setFixed(!fixed)}>
+            <button
+              className="measure-toggle"
+              onClick={() => {
+                setOffset(false)
+                setFixed(!fixed)
+              }}
+            >
               {fixed ? '切换跟随' : '切换固定'}
             </button>
           )}
@@ -625,6 +657,21 @@ function Viewer({
           {track && step === 17 ? (fixed ? '固定 · ' : '跟随 · ') : ''}X {x.toFixed(2)} · Y{' '}
           {y.toFixed(2)} mm　沿 −Z 量取
         </small>
+        {'fan' in row && (
+          <LayerOrder
+            step={step}
+            active={offset}
+            index={index}
+            select={(k) => {
+              setFixed(false)
+              setOffset(k !== null)
+              if (k !== null) {
+                seek(k)
+                view.current?.focus(true)
+              }
+            }}
+          />
+        )}
         {route ? (
           <div className="body-line">
             层序抽查 {route.count} 帧
@@ -675,18 +722,7 @@ function Viewer({
         </div>
         {route && (
           <>
-            <button
-              className="measure-toggle"
-              onClick={() => {
-                const frame = route.bulk.peakFrame
-                seek(frame)
-                setMode('surface')
-                view.current?.locate(
-                  motion.faces[Math.floor(route.bulk.peakTet / 3)],
-                  motion.sample(frame / spans).p,
-                )
-              }}
-            >
+            <button className="measure-toggle" onClick={peak}>
               定位四面体伸长峰值 · 第 {route.bulk.peakFrame + 1} 帧
             </button>
             {wedge && (
@@ -805,6 +841,7 @@ export function BodyView() {
           折纸实验室
         </h1>
         <nav>
+          <a href="?mode=prefold">预折</a>
           {[9, 17].map((s) => (
             <a
               key={s}

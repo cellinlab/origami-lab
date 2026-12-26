@@ -1,0 +1,158 @@
+import {
+  AmbientLight,
+  BufferGeometry,
+  Color,
+  DirectionalLight,
+  Float32BufferAttribute,
+  Mesh,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { startSheet } from './squareStart.ts'
+import { bodyMotion } from './body.ts'
+import { sheetAt, type Bend } from './prefold.ts'
+
+export function prefoldScene(host: HTMLElement) {
+  const scene = new Scene(),
+    renderer = new WebGLRenderer({ alpha: true, antialias: true })
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 800)
+  const canvas = renderer.domElement
+  canvas.setAttribute('aria-label', '厚纸预折模型，可拖动旋转、滚轮缩放')
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+  host.append(canvas)
+  const controls = new OrbitControls(camera, canvas)
+  controls.minZoom = 0.6
+  controls.maxZoom = 1200
+  const geometry = new BufferGeometry()
+  const material = new MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.93,
+  })
+  const paper = new Mesh(geometry, material)
+  paper.frustumCulled = false
+  const light = new DirectionalLight(0xfffcf2, 2.1)
+  light.position.set(-100, 160, 230)
+  const back = new DirectionalLight(0xfffbf2, 1.7)
+  back.position.set(60, -100, -130)
+  scene.add(paper, new AmbientLight(0xffffff, 1.64), light, back)
+
+  function draw() {
+    renderer.render(scene, camera)
+  }
+  controls.addEventListener('change', draw)
+  const observer = new ResizeObserver(() => {
+    const w = host.clientWidth,
+      h = host.clientHeight
+    if (!(w * h)) return
+    const size = 120 / Math.min(w, h)
+    Object.assign(camera, { left: -w * size, right: w * size, top: h * size, bottom: -h * size })
+    camera.updateProjectionMatrix()
+    renderer.setSize(w, h)
+    draw()
+  })
+  observer.observe(host)
+  let follow = false
+  function reset() {
+    follow = false
+    controls.target.set(0, 0, 0)
+    camera.position.set(143, 127, 316)
+    camera.up.set(0, 1, 0)
+    camera.zoom = 1
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
+  reset()
+  const front = new Color(0xda3526),
+    reverse = new Color(0xede2cf),
+    rim = new Color(0x743324)
+  let active: Bend
+  function focus() {
+    if (square) {
+      camera.position.set(0, -345, 0)
+      camera.up.set(0, 0, 1)
+      controls.target.set(0, 0, 0)
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
+      controls.update()
+      draw()
+      return
+    }
+    follow = true
+    const { axis, flip, w } = active
+    const up = new Vector3(0, 1, 0)
+    const d = axis.clone().applyAxisAngle(up, flip)
+    const normal = new Vector3(0, 0, 1).applyAxisAngle(up, flip)
+    controls.target.copy(active.map(new Vector3()))
+    camera.position.copy(controls.target).addScaledVector(d, 340)
+    camera.up.copy(normal)
+    camera.zoom = 240 / (6 * w + 0.2)
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
+  let square = false
+  let cached: ReturnType<typeof bodyMotion> | undefined
+  function paint(p: Bend, t: number) {
+    if (t > 5 !== square) {
+      square = t > 5
+      reset()
+      if (square) {
+        camera.position.set(60, -315, 92)
+        camera.up.set(0, 0, 1)
+        controls.update()
+      }
+    }
+    const s = square ? startSheet(t, 96) : sheetAt(p)
+    if (!cached || cached.n !== s.count) cached = bodyMotion(s, s)
+    const { skin, n } = cached
+    const vertices = [
+      ...s.x.map((v, i) => v.clone().add(s.d[i])),
+      ...s.x.map((v, i) => v.clone().sub(s.d[i])),
+    ]
+    if (geometry.getAttribute('position')?.count !== skin.length * 3) {
+      geometry.dispose()
+      for (const key of ['position', 'color'])
+        geometry.setAttribute(key, new Float32BufferAttribute(skin.length * 9, 3))
+    }
+    const positions = geometry.getAttribute('position'),
+      colors = geometry.getAttribute('color')
+    let j = 0
+    for (const [k, tri] of skin.entries()) {
+      const c = k >= 2 * s.faces.length ? rim : tri[0] < n ? front : reverse
+      for (const id of tri) {
+        const v = vertices[id]
+        positions.setXYZ(j, v.x, v.y, v.z)
+        colors.setXYZ(j++, c.r, c.g, c.b)
+      }
+    }
+    positions.needsUpdate = colors.needsUpdate = true
+    const prev = active
+    active = p
+    if (follow) {
+      if (prev.i !== p.i || prev.w !== p.w || prev.flip !== p.flip) focus()
+      else {
+        const shift = p.map(new Vector3()).sub(controls.target)
+        camera.position.add(shift)
+        controls.target.add(shift)
+        controls.update()
+      }
+    }
+    draw()
+  }
+  function dispose() {
+    observer.disconnect()
+    controls.removeEventListener('change', draw)
+    controls.dispose()
+    geometry.dispose()
+    material.dispose()
+    renderer.dispose()
+    canvas.remove()
+  }
+  return { paint, focus, reset, dispose }
+}

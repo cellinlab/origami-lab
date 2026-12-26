@@ -29,16 +29,23 @@ export const clamp = (t: number) => Math.min(1, Math.max(0, t))
 const ease = (t: number) => 0.5 - 0.5 * cos(PI * clamp(t))
 const pulse = (t: number) => ease(1 - Math.abs(2 * t - 1))
 
+const axes = [X, Y, xyz(1, 1).normalize(), xyz(-1, 1).normalize()]
+export function preFoldPose(t: number, i = Math.min(3, Math.floor(t - 1))) {
+  if (!Number.isInteger(i) || !axes[i] || !(t >= i + 1 && t <= i + 2))
+    throw RangeError('pre-fold stage')
+  const u = i === 2 ? (t - 3.25) / 0.75 : i === 3 ? (t - 4) / 0.75 : t - 1 - i
+  const angle = PI * pulse(u) * (i < 2 ? 1 : -1)
+  const flip = PI * (ease((t - 3) * 4) - ease((t - 4.75) * 4))
+  return { i, axis: axes[i], angle, flip }
+}
+
 function flatSheet(n: Node, t: number) {
   const { x, y } = n.uv
   const p = xyz(x, y)
-  const axes = [X, Y, xyz(1, 1).normalize(), xyz(-1, 1).normalize()]
-  const i = Math.min(3, Math.floor(t - 1))
-  const axis = axes[i]
-  const u = i === 2 ? (t - 3.25) / 0.75 : i === 3 ? (t - 4) / 0.75 : t - 1 - i
-  if (axis.x * y - axis.y * x > 0) p.applyAxisAngle(axis, PI * pulse(u) * (i < 2 ? 1 : -1))
+  const { axis, angle, flip } = preFoldPose(t)
+  if (axis.x * y - axis.y * x > 0) p.applyAxisAngle(axis, angle)
   // Show the reverse side for both side-to-side creases.
-  return p.applyAxisAngle(Y, PI * (ease((t - 3) * 4) - ease((t - 4.75) * 4)))
+  return p.applyAxisAngle(Y, flip)
 }
 
 // d travels from 0 to 1. O, L, W, M obey OM = ML = MW = sqrt(2)

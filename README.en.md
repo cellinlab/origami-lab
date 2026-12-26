@@ -24,9 +24,15 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### From a flat sheet
+
+Open `?mode=prefold&step=1` to play the four pre-folds and the start of step 6. Try different paper thicknesses and inspect the cross-section at first collapse. A 2 mm bend radius leaves a 3.929 mm gap at 180°. Two independent checks found no penetration across 664 linear intervals. The triangulated thickness bound fell below nominal. **Permanent creasing remains unmodeled and the smooth square-base motion stops at 16.25% of step 6.** See the [surface derivation and replay](specs/PREFOLD.md).
+
 ### Local bends in a full sheet
 
 Open `?mode=round&step=9` or `?mode=round&step=17`. Use 定位最急折痕 for the critical crease or 逐段对比 for the continuous angle bounds. The peak bound fell from 139.6° to 130.3° in step 9 and from 120.8° to 117.0° in step 17. Two boundary checks found no penetration across 246 intervals. **Excessive local thickening and stretch still prevent physical acceptance.** See the [sharp fold checks](specs/FAN.md).
+
+Use the three buttons under 两帧之间的纸层 to compare solid segments at and between keyframes. The count changes from 5 to 6 and back in step 9, and from 9 to 8 and back in step 17. A material map locates the tightest fold and largest internal stretch separately. See the [layer order checks](specs/ORDER.md).
 
 Select 回放最后 48 段 in step 17 for a close-up of the beak. The tip approaches without reversing over those intervals and stops 1.91 mm from the target. Its projected angle reaches 40.6°, about 24° short of the tutorial. See the [beak correction](specs/BEAK.md) and [mesh refinement](specs/ROUND.md).
 

@@ -389,3 +389,45 @@
   border-radius: 6px;
   pointer-events: none;
 }
+.trace summary {
+  font-weight: 600;
+  cursor: pointer;
+  margin: 10px 0;
+}
+.trace svg {
+  width: 100%;
+  max-height: 208px;
+  display: block;
+  background: #f7f6f2;
+  border-radius: 5px;
+}
+.trace p {
+  font-size: 13px;
+}
+.order-cut p {
+  font-size: 13px;
+  margin-bottom: 7px;
+}
+.order-cut small {
+  display: block;
+  margin: 6px 0 14px;
+}
+.cut-times {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #f5f3ef;
+  border-radius: 7px;
+  padding: 4px;
+  gap: 4px;
+}
+.cut-times button {
+  flex-direction: column;
+  gap: 0;
+  padding: 5px;
+  font-size: 13px;
+  border-radius: 5px;
+}
+.cut-times [aria-pressed='true'] {
+  background: #242321;
+  color: white;
+}

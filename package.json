@@ -20,7 +20,10 @@
     "physics:angles": "node physics/fan/envelope.ts",
     "physics:fan": "node physics/path/run.ts --fan",
     "physics:beak": "node physics/path/run.ts --beak",
-    "physics:wedge": "node physics/round/check.ts"
+    "physics:wedge": "node physics/round/check.ts",
+    "physics:prefold": "node physics/prefold/run.ts",
+    "physics:prefold:check": "node physics/prefold/check.ts",
+    "physics:order": "node physics/fan/order.ts"
   },
   "author": "cell",
   "license": "MIT",

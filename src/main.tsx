@@ -6,7 +6,9 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'body' || mode === 'path' || mode === 'round') {
+if (mode === 'prefold') {
+  import('./physics/PrefoldView.tsx').then(({ PrefoldView }) => root.render(<PrefoldView />))
+} else if (mode === 'body' || mode === 'path' || mode === 'round') {
   import('./physics/BodyView.tsx').then(({ BodyView }) => root.render(<BodyView />))
 } else if (mode === 'sheet' || mode === 'rolling') {
   root.render(<p role="alert">正在核对纸厚实验数据…</p>)

@@ -5,7 +5,7 @@ import { station, type Sheet, type Step } from '../../src/physics/body.ts'
 // The seed positions at the *end* predate relaxation. Refinement only
 // subdivides the original panels. Recover a unique parent from all three
 // vertices and reject ambiguity rather than guessing from the final pose.
-export function layerScanner(b: Sheet, step: Step) {
+export function layerTag(b: Sheet) {
   const coarse = triangles.map(
     ({ ids }) => new Triangle(b.seed[ids[0]], b.seed[ids[1]], b.seed[ids[2]]),
   )
@@ -27,6 +27,11 @@ export function layerScanner(b: Sheet, step: Step) {
     tags.set(index, value)
     return value
   }
+  return tag
+}
+
+export function layerScanner(b: Sheet, step: Step) {
+  const tag = layerTag(b)
   const order = step === 9 ? [1, -1] : [1, 2, -2, -1]
   const expected = step === 9 ? [1, 1, 1, 1, -1, -1] : [1, 1, 2, 2, -2, -2, -1, -1]
   function scan(p: Vector3[], dx: number, dy: number) {

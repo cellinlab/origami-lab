@@ -7,6 +7,9 @@ import { hash, load } from '../physics/round/files.ts'
 import { envelope } from '../physics/fan/bounds.ts'
 import { progress } from '../physics/beak/check.ts'
 import { correct } from '../src/physics/beak.ts'
+import order from '../src/physics/order.json' with { type: 'json' }
+import { events, signOver } from '../physics/fan/layers.ts'
+import { materialTrace } from '../src/physics/trace.ts'
 import { adjust } from '../src/physics/fan.ts'
 import { follow, makeTrack, supports, trajectory } from '../src/physics/path.ts'
 import { measure, type Sheet } from '../src/physics/body.ts'
@@ -48,6 +51,18 @@ test('a fold can close farther between endpoints even with a fixed straight hing
   assert.throws(() => bound([p[0], p[1], p[2].clone().negate(), p[3]]), /subdivision/)
 })
 
+test('layer events include paired interior roots and distinguish a near tangency', () => {
+  const q = [0.1875, -1, 1]
+  assert.deepEqual(
+    events(q).sort((a, b) => a - b),
+    [0.25, 0.75],
+  )
+  assert.equal(signOver(q, 0, 1), 0)
+  assert.equal(signOver(q, 0.26, 0.74), -1)
+  assert.equal(signOver(q, 0, 0.24), 1)
+  assert.equal(signOver([0.25, -1, 1], 0, 1), 0)
+  assert.equal(signOver([0.25 + 1e-7, -1, 1], 0, 1), 1)
+})
 for (const step of [9, 17] as const) {
   const payload = readFileSync('public/physics/fan-' + step + '.bin')
   const inflate = (data: Buffer) => Uint8Array.from(gunzipSync(data)).buffer
@@ -58,6 +73,40 @@ for (const step of [9, 17] as const) {
   const previous = step === 9 ? rounds.find((v) => v.step === 9)! : beak[0]
   const plan = plans[step] as Plan
   const track = adjust(prior, step, patch)
+  test('step ' + step + ' has a transient solid section missing at both keyframes', () => {
+    const result = refine(track, plan)
+    const motion = trajectory(result)
+    const { mid, skin } = order.find((r) => r.step === step)!
+    const { t, x, y, before, between, after } = skin.witness
+    const times = [Math.floor(t), t, Math.ceil(t)]
+    const observed = times.map((k) => {
+      const u = k / (result.count - 1)
+      const [a, b] = follow(result, step, u)
+      return measure(motion.sample(u).p, motion.skin, a + x, b + y).cuts.length / 2
+    })
+    assert.deepEqual(
+      observed,
+      [before, between, after].map((v) => v.length / 2),
+    )
+    assert.deepEqual(observed, step === 9 ? [5, 6, 5] : [9, 8, 9])
+    assert(mid.compared > 400000 && skin.compared > 1500000)
+    assert.equal(mid.wrong + skin.wrong + mid.unknown + skin.unknown, 0)
+    assert.deepEqual(mid.center.at(-1)?.tags, data.sample.end.center)
+    assert.equal(skin.center.at(-1)!.faces.length / 2, step === 9 ? 6 : 8)
+  })
+  test('step ' + step + ' locates the sharpest edge separately from peak internal stretch', () => {
+    const sheet = refine(track, plan).frame(0)
+    const { bend, stretch, separation } = materialTrace(
+      sheet,
+      step,
+      data.crease.edge,
+      data.bulk.peakTet,
+    )
+    assert.equal(bend.nearest.first, step === 9 ? 4 : 8)
+    assert.equal(stretch.nearest.first, step === 9 ? 4 : 12)
+    assert.equal(separation.toFixed(2), step === 9 ? '5.86' : '92.73')
+    assert.equal(stretch.nearest.distance.toFixed(2), step === 9 ? '4.36' : '0.15')
+  })
   test('step ' + step + ' keeps the reference mesh, tracked corners and the section anchor', () => {
     assert.equal(hash(payload), data.fan.hash)
     assert.equal(hash(JSON.stringify(plan)), data.refinement.planHash)

@@ -22,7 +22,7 @@ export function load(step: Step) {
     step,
   )
 }
-export function save(track: Track, step: Step, output = root) {
+export function save(track: Track, step: number, output = root) {
   const folder = output + '/' + step + '/decoded'
   mkdirSync(folder, { recursive: true })
   const { count: n, faces, u, seed } = track.frame(track.pivot)

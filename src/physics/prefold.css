@@ -1,0 +1,89 @@
+.prefold .body-readings label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 10px 0;
+  gap: 6px;
+}
+.prefold .body-readings input {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--red);
+  margin: 2px 0;
+  cursor: pointer;
+}
+.prefold .preset {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px;
+  background: #f5f3ef;
+  border-radius: 8px;
+  gap: 2px;
+}
+.prefold .preset button {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.prefold .preset [aria-pressed='true'] {
+  background: #242321;
+  color: white;
+  border-radius: 5px;
+}
+.prefold .body-readings > .measure-toggle {
+  margin-top: 10px;
+}
+.prefold .body-controls b {
+  min-width: 70px;
+  font-variant-numeric: tabular-nums;
+}
+.prefold .pre-audit {
+  margin: 10px 0 16px;
+  font-size: 13px;
+}
+.junction summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.junction svg {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  background: #f6f5f1;
+  margin: 12px 0;
+  border-radius: 5px;
+}
+@media (max-width: 475px) {
+  .prefold .body-tool button {
+    font-size: 12px;
+    padding: 6px 4px;
+  }
+  .prefold .body-tool.views-body svg {
+    display: block;
+  }
+  .prefold .body-tool.views-body {
+    gap: 0;
+  }
+}
+@media (max-width: 575px) {
+  .prefold .body-tool button {
+    padding: 5px 4px;
+  }
+  .prefold .body-tool.modes {
+    width: calc(100% - 118px);
+    gap: 1px;
+    justify-content: space-between;
+  }
+  .prefold .body-tool.modes button {
+    white-space: nowrap;
+    font-size: 11px;
+    gap: 0;
+  }
+}
+@media (max-width: 415px) {
+  .prefold .body-tool.modes {
+    width: calc(100% - 86px);
+  }
+  .prefold .body-tool.views-body button:first-child svg {
+    display: none;
+  }
+}
