@@ -231,8 +231,8 @@ export function PrefoldView({ field }: { field?: Square }) {
           <a href="?mode=prefold" aria-current="page">
             预折
           </a>
-          <a href="?mode=round&step=9">第 9 步</a>
-          <a href="?mode=round&step=17">第 17 步</a>
+          <a href="?mode=round&step=9&joint=1">第 9 步</a>
+          <a href="?mode=round&step=17&joint=1">第 17 步</a>
         </nav>
         <a className="mode" href={'?mode=rolling&step=' + t.toFixed(6)}>
           <ArrowLeft size={16} />

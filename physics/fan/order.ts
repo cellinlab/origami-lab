@@ -10,6 +10,9 @@ import fan from '../../src/physics/fan.json' with { type: 'json' }
 import beak from '../../src/physics/beak.json' with { type: 'json' }
 import { compareLayers } from './layers.ts'
 
+const joined = process.argv.includes('--join')
+const prefix = joined ? 'join-' : 'fan-'
+const report: typeof fan = joined ? JSON.parse(readFileSync('src/physics/join.json', 'utf8')) : fan
 const data = ([9, 17] as const).map((step) => {
   const prior = load(step)
   const patch = (name: string, digest: string) => {
@@ -18,10 +21,10 @@ const data = ([9, 17] as const).map((step) => {
     return Uint8Array.from(gunzipSync(bytes)).buffer
   }
   const base = step === 9 ? prior : correct(prior, patch('beak', beak[0].beak.hash))
-  const check = fan.find((v) => v.step === step)!
+  const check = report.find((v) => v.step === step)!
   const plan = plans[step] as Plan
   assert.equal(hash(JSON.stringify(plan)), check.refinement.planHash)
-  const track = refine(adjust(base, step, patch('fan-' + step, check.fan.hash)), plan)
+  const track = refine(adjust(base, step, patch(prefix + step, check.fan.hash)), plan)
   const result = { step, mid: compareLayers(step, track), skin: compareLayers(step, track, true) }
   for (const { center, ...row } of [result.mid, result.skin]) {
     console.log(JSON.stringify(row), center.length)
@@ -31,6 +34,6 @@ const data = ([9, 17] as const).map((step) => {
   assert.deepEqual(result.mid.center.at(-1)!.tags, check.sample.end.center)
   return result
 })
-const path = 'src/physics/order.json'
+const path = joined ? 'src/physics/joinOrder.json' : 'src/physics/order.json'
 if (process.argv.includes('--record')) writeFileSync(path, JSON.stringify(data) + '\n')
 else assert.deepEqual(data, JSON.parse(readFileSync(path, 'utf8')))

@@ -130,7 +130,7 @@ export function SquarePanel({
       </button>
       {heat && (
         <div className="square-scale">
-          <div />0 mm <span>12 mm</span>
+          <div />0 mm <span>14 mm</span>
         </div>
       )}
       <div className="preset axes">
@@ -153,7 +153,7 @@ export function SquarePanel({
         </b>
       </div>
       <div className="square-compare">
-        <button onClick={() => seek(timeOf(0.6))}>对照上次止点</button>
+        <button onClick={() => seek(timeOf(1.0875))}>对照上次止点</button>
         <button onClick={() => seek(report.end)}>到本次止点</button>
       </div>
       <h3>连续曲面检查</h3>

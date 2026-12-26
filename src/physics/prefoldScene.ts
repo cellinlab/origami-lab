@@ -116,7 +116,7 @@ export function prefoldScene(host: HTMLElement) {
     const ref = field && heat ? squareStart(t, 0) : null
     const deviation = ref
       ? s.u.map((u, i) => {
-          const v = Math.min(1, ref.map(u).distanceTo(s.x[i]) / 12)
+          const v = Math.min(1, ref.map(u).distanceTo(s.x[i]) / 14)
           return v < 0.5 ? cool.clone().lerp(warm, 2 * v) : warm.clone().lerp(hot, 2 * v - 1)
         })
       : null

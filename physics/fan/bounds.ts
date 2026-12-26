@@ -113,3 +113,32 @@ export function obstruction(track: Track) {
   const fixed = worst.reduce((j, x, i) => (x < worst[j] ? i : j), 0)
   return { fixed: { dot: worst[fixed], edge: hinges[fixed].slice(2) }, spans }
 }
+
+// Enclose the turn on one specified material hinge, including acute angles.
+// Independent extrema of the degree-four dot products are conservative.
+export function hingeRange(track: Track, faces: number[][]) {
+  const at = (face: number[], k: number) =>
+    face.map((i) => new Vector3().fromArray(track.series[k], 3 * i)) as Normal
+  const angle = (v: number) => (Math.acos(Math.min(1, Math.max(-1, v))) * 180) / Math.PI
+  const ranges = []
+  for (let k = 1; k < track.count; k++) {
+    const [a, b] = faces.map((f) => normal(at(f, k - 1), at(f, k)))
+    const x = product(a, a),
+      y = product(b, b),
+      z = product(a, b)
+    if (Math.min(...x, ...y) <= 0) throw Error('degenerate hinge interval')
+    const lo = Math.sqrt(Math.min(...x) * Math.min(...y))
+    const hi = Math.sqrt(Math.max(...x) * Math.max(...y))
+    const v = Math.min(...z),
+      w = Math.max(...z)
+    ranges.push({
+      min: angle(w / (w > 0 ? lo : hi) + 1e-10),
+      max: angle(v / (v < 0 ? lo : hi) - 1e-10),
+    })
+  }
+  return {
+    min: Math.min(...ranges.map((r) => r.min)),
+    max: Math.max(...ranges.map((r) => r.max)),
+    ranges,
+  }
+}

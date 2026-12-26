@@ -7,7 +7,8 @@ import { adjust, tag } from '../../src/physics/fan.ts'
 import { load, save } from '../round/files.ts'
 import beak from '../../src/physics/beak.json' with { type: 'json' }
 import { hash } from '../round/files.ts'
-const dir = '.work/fan'
+const joined = process.argv.includes('--join')
+const dir = joined ? '.work/join' : '.work/fan'
 const input = readFileSync('public/physics/beak.bin')
 assert.equal(hash(input), beak[0].beak.hash)
 for (const t of [9, 17] as const) {
@@ -51,5 +52,5 @@ for (const t of [9, 17] as const) {
     assert(row.every((z, j) => Math.abs(z - target[k][j]) <= 0.500001 / units))
   const out = dir + '/candidate'
   mkdirSync(out, { recursive: true })
-  writeFileSync(out + '/fan-' + t + '.bin', gzipSync(data, { level: 9 }))
+  writeFileSync(out + (joined ? '/join-' : '/fan-') + t + '.bin', gzipSync(data, { level: 9 }))
 }

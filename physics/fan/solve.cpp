@@ -1,6 +1,7 @@
 #include "body/solve.h"
 int main(int argc, char **argv) {
-  if (argc != 4)
+  const bool join = argc == 5 && std::string(argv[4]) == "--join";
+  if (argc != 4 && !join)
     return 1;
   Grid g(argv[1]);
   Fit f(g);
@@ -26,6 +27,18 @@ int main(int argc, char **argv) {
   int i;
   if (!input)
     throw std::runtime_error("mask missing");
+  if (join) {
+    // Soft targets on four points, still subject to contact and strain.
+    for (int j = 0; j < 4; ++j) {
+      Fit::Action a{};
+      if (!(input >> a.ids[0] >> a.target.x >> a.target.y >> a.target.z) ||
+          a.ids[0] < 0 || a.ids[0] >= g.n)
+        throw std::runtime_error("invalid panel anchor");
+      a.w[0] = 1;
+      a.gain = 55;
+      f.actions.push_back(a);
+    }
+  }
   while (input >> i)
     f.mask.at(i) = 1;
   if (!input.eof() || !std::count(f.mask.begin(), f.mask.end(), 1))
@@ -54,7 +67,20 @@ int main(int argc, char **argv) {
   f.drive.control = f.drive.tether = .035;
   f.drive.damp = .002;
   f.drive.maxStep = .2;
-  f.solve(x, 40);
+  if (join) {
+    f.fan = petal ? .01 : .018;
+    f.cone = cos(petal ? 1.95 : 1.94);
+    f.lim = petal ? 1.9 : 1.84;
+    f.reach = petal ? 2.24 : 1.98;
+    f.upper = petal ? 2.21 : 2.10;
+    f.lengthWeight = petal ? .0007 : .0005;
+    f.bulk = petal ? .1 : .05;
+    f.boundWeight = petal ? 90000 : 110000;
+    f.midLimit = petal ? .0125 : .0118;
+    f.stretch = 1;
+    f.target = 1.016;
+  }
+  f.solve(x, join ? 45 : 40);
   std::copy_n(x.begin(), g.n, g.x.begin());
   std::copy_n(x.begin() + 2 * g.n, g.n, g.d.begin());
   vector<double> ratios(g.n, 1.);

@@ -1,20 +1,22 @@
 import { useMemo } from 'react'
 import { materialTrace } from './trace.ts'
 import type { Motion, Step } from './body.ts'
-import fan from './fan.json' with { type: 'json' }
+import type fan from './fan.json' with { type: 'json' }
 
 export function TraceView({
   motion,
+  report,
   step,
   locate,
   peak,
 }: {
   motion: Motion
+  report: (typeof fan)[number]
   step: Step
   locate: () => void
   peak: () => void
 }) {
-  const { crease, bulk } = fan.find((row) => row.step === step)!
+  const { crease, bulk } = report
   const { lines, bend, stretch, separation } = useMemo(
     () =>
       materialTrace(

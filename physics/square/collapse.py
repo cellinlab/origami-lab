@@ -9,14 +9,15 @@ from pathlib import Path
 
 import numpy as np
 from fit import chart, refine, shape, sqrt2
+from projection import restore
 from scipy import sparse as sp
 from scipy.sparse.linalg import spsolve
 
 
-def solver(n, size=None):
+def solver(n, size=None, *, carry=False):
     x0, y0, maps, P, sample, pos, project = chart(n, size)
     x, y, (S, U, V, E, G, H) = sample(2)
-    _, _, (_, U2, V2, E2, G2, H2) = sample(3)
+    _, _, (_, U2, V2, E2, G2, H2) = sample(4 if carry else 3)
     activeids = None
     if size is not None:
         # The center has the highest curvature. Preserve the rest of
@@ -31,6 +32,8 @@ def solver(n, size=None):
         weights = guide * (
             1 + 1 * (x + y > 104) + 9 * ((x > 104) | (y > 104)) + 5 * (x + y < 2)
         )
+        if carry:
+            weights = guide * (1 + 1 * (x + y > 104))
         weights = np.tile(weights, 3)
         fit = linear(S).multiply(weights[:, None]).tocsr()
         curv = reg * linear(sp.vstack([E, G * sqrt2, H]))
@@ -76,7 +79,14 @@ def solver(n, size=None):
                     over = side * mid + r - limit
                     ids = np.where(over > 0)[0]
                     if len(ids):
-                        F += k0 * (over[ids] @ over[ids])
+                        if carry:
+                            # Shift more weight to the largest violations. Scale the
+                            # sixth power to match the quadratic slope at 1.9%.
+                            unit = 0.019 - limit
+                            fraction = over[ids] / unit
+                            F += k0 * unit**2 * (fraction**6).sum() * (2 / 6)
+                        else:
+                            F += k0 * (over[ids] @ over[ids])
                         if grad:
                             vx = side * p[ids] / np.maximum(1.0e-10, r[ids])
                             vy = side * t[ids] / np.maximum(1.0e-10, r[ids])
@@ -88,6 +98,9 @@ def solver(n, size=None):
                                     (1 - vx) * 0.5,
                                     vy,
                                     side * over[ids],
+                                    over[ids] / np.maximum(1e-12, r[ids])
+                                    if carry
+                                    else over[ids],
                                 )
                             )
 
@@ -119,15 +132,27 @@ def solver(n, size=None):
             u, v = un, vn
             a, b, c = an, bn, cn
             if active:
-                I, sign, pu, pv, pc, res = map(
+                I, sign, pu, pv, pc, res, transverse = map(
                     np.concatenate,
                     zip(
                         *[
-                            (i, np.full(len(i), z), a, b, c, r)
-                            for i, z, a, b, c, r in active
+                            (i, np.full(len(i), z), a, b, c, r, d)
+                            for i, z, a, b, c, r, d in active
                         ]
                     ),
                 )
+                if carry:
+                    # The principal direction can turn quickly. Include the
+                    # transverse term in the Hessian of the radial penalty.
+                    weight = (np.abs(res) / unit) ** 4
+                    nact = len(I)
+                    I = np.tile(I, 2)
+                    sign = np.tile(sign, 2)
+                    pu, pv, pc = (
+                        np.r_[pu, -pc * 0.5],
+                        np.r_[pv, pc * 0.5],
+                        np.r_[pc, pu - pv],
+                    )
                 # Derivatives along each active principal direction.
                 # dnU and dnV account for the normal rotating with the sheet.
                 direction = (
@@ -155,7 +180,13 @@ def solver(n, size=None):
                     ],
                     format="csr",
                 )
-                grad += k0 * (A.T @ res)
+                if carry:
+                    grad += k0 * (A[:nact].T @ (res * weight))
+                    A = A.multiply(
+                        np.sqrt(np.r_[weight * 5, weight * transverse])[:, None]
+                    ).tocsr()
+                else:
+                    grad += k0 * (A.T @ res)
                 B += k0 * (A.T @ A)
             return F, grad, B
 
@@ -173,6 +204,8 @@ def solver(n, size=None):
                         ).tocsc(),
                         -g[activeids],
                     )
+                if carry:
+                    step *= 0.62
                 f = energy(w + step)
                 if f < F:
                     gain = (F - f) / (-step @ g + damp * (step @ step))
@@ -188,7 +221,15 @@ def solver(n, size=None):
         return w
 
     def fit_local(anchor, guide, limit, k0, it):
-        w = optimize(project(anchor), S @ anchor, guide, 0.0355, limit, k0, it)
+        w = optimize(
+            project(anchor),
+            S @ anchor,
+            guide,
+            0.016 if carry else 0.0355,
+            limit,
+            k0,
+            it,
+        )
         return pos(w)
 
     def follow(count):
@@ -215,13 +256,15 @@ def run():
     follow, _ = solver(56)
     _, refit = solver(112, 16)
     _, between = solver(112, 17)
+    _, advance = solver(112, 16, carry=True)
     poses = []
-    for j, coarse in enumerate(follow(44), start=1):
+    for j, coarse in enumerate(follow(49), start=1):
         fine = refine(coarse.reshape(59, 59, 3))
         poses.append(refit(fine, 0.005, 0.0155, 100, 20))
         print("coarse control", j, flush=True)
     result = []
-    for j in range(1, 88):
+    last = None
+    for j in range(1, 99):
         net = (poses[j // 2 - 1] + poses[(j + 1) // 2 - 1]) * 0.5 if j > 1 else None
         # The missing angle-0 control is the undeformed plane.
         if net is None:
@@ -229,11 +272,19 @@ def run():
             net = (shape(x, y, 0) + poses[0]) * 0.5
         # Interpolating independently relaxed controls induced transient
         # compression in these two bands. Re-fit after halving the step.
-        if 36 <= j <= 48 or j >= 69:
+        anchor = net
+        if j >= 83:
+            assert last is not None
+            # Transport the previous relaxation with the change in the guide.
+            # Independent minimizers can land on different buckle shapes.
+            pred = anchor + 0.9 * (result[-1] - last)
+            net = advance(pred, 0.035, 0.012, 24, 16)
+        elif 36 <= j <= 48 or j >= 69:
             net = between(net, 0.06, 0.0135, 80, 16)
+        last = anchor
         result.append(net)
         print("fine control", j, flush=True)
-    return np.asarray(result)
+    return restore(np.asarray(result))
 
 
 def save(Q):

@@ -50,6 +50,8 @@ import plans from './patches.json' with { type: 'json' }
 import rounds from './rounds.json' with { type: 'json' }
 import corrected from './beak.json' with { type: 'json' }
 import { correct } from './beak.ts'
+import { JoinView } from './JoinView.tsx'
+import joined from './join.json' with { type: 'json' }
 import fan from './fan.json' with { type: 'json' }
 import { adjust } from './fan.ts'
 import { LayerOrder, example } from './LayerOrder.tsx'
@@ -376,6 +378,7 @@ function section(motion: Motion, { p }: Sample, [x, y]: readonly number[]) {
 
 const percent = (r: number) => (100 * r).toFixed(2) + '%'
 function Viewer({
+  joint,
   motion,
   step,
   row,
@@ -383,12 +386,16 @@ function Viewer({
 }: {
   motion: Motion
   step: Step
+  joint: boolean
   row: Row
   track?: Track
 }) {
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof viewport> | null>(null)
-  const [t, setT] = useState(1),
+  const [t, setT] = useState(() => {
+      const value = Number(new URLSearchParams(location.search).get('time') ?? '1')
+      return Number.isFinite(value) && value >= 0 && value <= 1 ? value : 1
+    }),
     [play, setPlay] = useState(false),
     [mode, setMode] = useState<Mode>('paper')
   const sample = useMemo(() => motion.sample(t), [motion, t])
@@ -396,9 +403,9 @@ function Viewer({
   const [offset, setOffset] = useState(false)
   const line = useMemo(() => {
     const [x, y] = track && !fixed ? follow(track, step, t) : station[step]
-    const w = offset ? example(step) : undefined
+    const w = offset ? example(step, joint) : undefined
     return [x + (w?.x ?? 0), y + (w?.y ?? 0)] as const
-  }, [track, step, t, fixed, offset])
+  }, [track, step, t, fixed, offset, joint])
   const { cuts, gaps, path, ambiguous } = useMemo(
     () => section(motion, sample, line),
     [motion, sample, line],
@@ -412,6 +419,12 @@ function Viewer({
     setT(Math.min(1, Math.max(0, k / spans)))
   }
   const route = 'sample' in row ? row : undefined
+  const mid = (i: number) => sample.p[i].clone().lerp(sample.p[i + motion.n], 0.5)
+  function locate(edge: number[]) {
+    setPlay(false)
+    setMode('paper')
+    view.current?.locate(edge, sample.p)
+  }
   function sharpest() {
     if (!route) return
     seek(route.crease.frame)
@@ -602,7 +615,26 @@ function Viewer({
             </p>
             {'fan' in row ? (
               <>
-                <FanMotion step={step} index={index} seek={seek} locate={sharpest} />
+                {joint ? (
+                  <JoinView
+                    step={step}
+                    index={index}
+                    mid={mid}
+                    locate={locate}
+                    sharpest={sharpest}
+                    peak={peak}
+                  />
+                ) : (
+                  <>
+                    <a
+                      className="measure-toggle"
+                      href={'?mode=round&step=' + step + '&joint=1&time=' + t}
+                    >
+                      查看接回整张纸的修正 →
+                    </a>
+                    <FanMotion step={step} index={index} seek={seek} locate={sharpest} />
+                  </>
+                )}
                 {track && (
                   <FiberView
                     track={track}
@@ -614,16 +646,8 @@ function Viewer({
                     }}
                   />
                 )}
-                <HistoryView
-                  step={step}
-                  mid={(i) => sample.p[i].clone().lerp(sample.p[i + motion.n], 0.5)}
-                  locate={(edge) => {
-                    setPlay(false)
-                    setMode('paper')
-                    view.current?.locate(edge, sample.p)
-                  }}
-                />
-                <TraceView motion={motion} step={step} locate={sharpest} peak={peak} />
+                {!joint && <HistoryView step={step} mid={mid} locate={locate} />}
+                <TraceView report={row} motion={motion} step={step} locate={sharpest} peak={peak} />
               </>
             ) : (
               refinement && (
@@ -734,6 +758,7 @@ function Viewer({
         </small>
         {'fan' in row && (
           <LayerOrder
+            joint={joint}
             step={step}
             active={offset}
             index={index}
@@ -854,8 +879,11 @@ export function BodyView() {
       ? corrected[0]
       : undefined
   const prior = new URLSearchParams(location.search).get('before')
+  const joint = rounded && !prior && new URLSearchParams(location.search).get('joint') === '1'
   const edit =
-    rounded && prior !== '1' && prior !== '2' ? fan.find((r) => r.step === step) : undefined
+    rounded && prior !== '1' && prior !== '2'
+      ? (joint ? joined : fan).find((r) => r.step === step)
+      : undefined
   const updated = edit ?? beak ?? rounds.find((r) => r.step === step)!
   const route = rounded ? updated : paths.find((r) => r.step === step)!
   const [track, setTrack] = useState<Track>()
@@ -878,7 +906,7 @@ export function BodyView() {
       extended ? load('path-' + step, route.hash) : load('body-' + step + '-a', row.hash[0]),
       load('body-' + step + '-b', row.hash[1]),
       beak ? load('beak', beak.beak.hash).then(unzip) : undefined,
-      edit ? load('fan-' + step, edit.fan.hash).then(unzip) : undefined,
+      edit ? load((joint ? 'join-' : 'fan-') + step, edit.fan.hash).then(unzip) : undefined,
     ])
       .then(async ([data, end, delta, patch]) => {
         const b = decode(end)
@@ -907,7 +935,7 @@ export function BodyView() {
         if (!controller.signal.aborted) fail(true)
       })
     return () => controller.abort()
-  }, [row, step, route, extended, rounded, updated, beak, edit])
+  }, [row, step, route, extended, rounded, updated, beak, edit, joint])
   return (
     <main className="body-lab">
       <header>
@@ -920,7 +948,7 @@ export function BodyView() {
           {[9, 17].map((s) => (
             <a
               key={s}
-              href={'?mode=' + mode + '&step=' + s}
+              href={'?mode=' + mode + '&step=' + s + (joint ? '&joint=1' : '')}
               aria-current={s === step ? 'page' : undefined}
             >
               第 {s} 步
@@ -933,7 +961,13 @@ export function BodyView() {
         </a>
       </header>
       {motion ? (
-        <Viewer motion={motion} step={step} row={extended ? route : row} track={track} />
+        <Viewer
+          joint={joint}
+          motion={motion}
+          step={step}
+          row={extended ? route : row}
+          track={track}
+        />
       ) : (
         <p role="status">
           {error ? '无法核对实体数据，请使用本机地址或 HTTPS。' : '正在核对实体网格…'}

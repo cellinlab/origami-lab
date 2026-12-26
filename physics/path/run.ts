@@ -21,23 +21,34 @@ import { correct } from '../../src/physics/beak.ts'
 import { progress } from '../beak/check.ts'
 import { wedgeCheck } from '../round/wedge.ts'
 import { adjust } from '../../src/physics/fan.ts'
-const fan = process.argv.includes('--fan')
+const joined = process.argv.includes('--join')
+const fan = joined || process.argv.includes('--fan')
 const beak = process.argv.includes('--beak')
 const rounded = fan || beak || process.argv.includes('--round')
 const flags = process.argv
   .slice(2)
-  .filter((s) => s !== '--round' && s !== '--beak' && s !== '--fan')
+  .filter((s) => s !== '--round' && s !== '--beak' && s !== '--fan' && s !== '--join')
 assert(!rounded || !flags.includes('--candidate'))
 assert(flags.every((f) => ['--record', '--accept', '--candidate'].includes(f)) && flags.length <= 1)
 assert.equal(endianness(), 'LE')
-const root = fan ? '.work/fan' : beak ? '.work/beak' : rounded ? '.work/round' : '.work/path'
-const file = fan
-  ? 'src/physics/fan.json'
-  : beak
-    ? 'src/physics/beak.json'
-    : rounded
-      ? 'src/physics/rounds.json'
-      : 'src/physics/paths.json'
+const root = joined
+  ? '.work/join'
+  : fan
+    ? '.work/fan'
+    : beak
+      ? '.work/beak'
+      : rounded
+        ? '.work/round'
+        : '.work/path'
+const file = joined
+  ? 'src/physics/join.json'
+  : fan
+    ? 'src/physics/fan.json'
+    : beak
+      ? 'src/physics/beak.json'
+      : rounded
+        ? 'src/physics/rounds.json'
+        : 'src/physics/paths.json'
 const audit = root + '/sweep'
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 mkdirSync(root, { recursive: true })
@@ -76,7 +87,9 @@ async function inspect(step: Step) {
   const plan = plans[step] as Plan
   const patch = beak || (fan && step === 17) ? readFileSync('public/physics/beak.bin') : undefined
   const raw = patch ? correct(source, Uint8Array.from(gunzipSync(patch)).buffer) : source
-  const edit = fan ? readFileSync('public/physics/fan-' + step + '.bin') : undefined
+  const edit = fan
+    ? readFileSync((joined ? 'public/physics/join-' : 'public/physics/fan-') + step + '.bin')
+    : undefined
   const input = edit ? adjust(raw, step, Uint8Array.from(gunzipSync(edit)).buffer) : raw
   const track = rounded ? refine(input, plan) : source
   const b = track.frame(track.pivot)

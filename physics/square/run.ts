@@ -93,10 +93,18 @@ execFileSync('c++', [
   '-std=c++20',
   '-O3',
   '-ffp-contract=off',
+  '-pthread',
   'physics/square/refinement.cpp',
   '-o',
   refine,
 ])
+// Compare layer pruning and band boundaries against a complete enumeration.
+for (const size of ['192x8', '1536x16']) {
+  const [fast, full] = execFileSync(refine, [source, size, size + '!'], { encoding: 'utf8' })
+    .trim()
+    .split('\n')
+  assert.deepEqual(JSON.parse(fast), JSON.parse(full))
+}
 const sizes = [
   '48',
   '96',
@@ -111,6 +119,9 @@ const sizes = [
   '6144x4',
   '6144x8',
   '8192x8',
+  '12288x12',
+  '16384x16',
+  '24576x24',
 ]
 const tag = ({ n, layers }: { n: number; layers: number }) =>
   layers === 1 ? String(n) : n + 'x' + layers

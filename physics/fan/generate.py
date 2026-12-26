@@ -19,7 +19,11 @@ def source(step, k):
 
 
 def pose(step, k):
-    with source(step, k).open("rb") as file:
+    return read(source(step, k))
+
+
+def read(path):
+    with path.open("rb") as file:
         n, m = np.fromfile(file, "<i4", 2)
         faces = np.fromfile(file, "<i4", m * 3).reshape(-1, 3)
         data = np.fromfile(file, "<f8").reshape(4, n, 3)
@@ -64,6 +68,10 @@ def mask(step):
     for _ in range(rings):
         active[f[active[f].any(1)].flatten()] = True
 
+    return protect(step, f, u, active)
+
+
+def protect(step, f, u, active):
     # Four corners, moving section and the measured beak and neck axes.
     active[[10, 30, 64, 126, 46]] = False
     if step == 17:
@@ -91,6 +99,11 @@ def main():
     cli.add_argument("--workers", type=int, default=6)
     options = cli.parse_args()
     subprocess.run(["node", "physics/fan/pack.ts", "--input"], check=True)
+    compile_solver(binary)
+    run(options.workers)
+
+
+def compile_solver(binary):
     site = Path(sysconfig.get_paths()["purelib"])
     eigen = os.getenv("EIGEN_INCLUDE_DIR", site / "cmeel.prefix/include/eigen3")
     subprocess.run(
@@ -107,6 +120,9 @@ def main():
         ],
         check=True,
     )
+
+
+def run(workers):
     jobs = []
     for step, count in counts.items():
         (root / "fitted" / str(step)).mkdir(exist_ok=True, parents=True)
@@ -114,7 +130,7 @@ def main():
         print(step, len(ids), "adjustable nodes")
         np.savetxt(root / f"{step}.ids", ids, fmt="%d")
         jobs.extend((step, k) for k in range(count))
-    with ThreadPoolExecutor(options.workers) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         list(pool.map(fit, jobs))
     subprocess.run(["node", "physics/fan/pack.ts"], check=True)
 

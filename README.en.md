@@ -28,9 +28,11 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 Open `?mode=prefold&step=1` for the [four pre-folds](specs/PREFOLD.md). Try different paper thicknesses and inspect the cross-section at first collapse. A 2 mm bend radius leaves a 3.929 mm gap at 180°. Permanent creasing remains unmodeled.
 
-Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from the tutorial. **Continuous geometric checks now cover 62.57% of step 6**, up from 42.41%. The two side corners are still 31.32 mm apart. See the [continuous surface, collision checks and mesh errors](specs/SQUARE.md).
+Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from the tutorial. **Continuous geometric checks now cover 68.91% of step 6**, up from 62.57%. The two side corners are still 20.92 mm apart. See the [continuous surface, collision checks and mesh errors](specs/SQUARE.md).
 
-Track the same four material points into the independent trials for steps 9 and 17. The [local rigid patch](specs/FIBERS.md) preserves thickness and lengths. Its perimeter has yet to be joined to the surrounding sheet.
+Track the same four material points into the independent trials for steps 9 and 17. The [local rigid patch](specs/FIBERS.md) preserves thickness and lengths. It is a local target.
+
+Open `?mode=round&step=9&joint=1` or `?mode=round&step=17&joint=1` for the [whole-sheet refit](specs/JOIN.md). Scrub the timeline to compare the same edge before and after the change. Two collision checks found no boundary crossings over 246 intervals. Each step passed the group-order checks on 441 lines. **Material deformation still exceeds the limits.** The largest distances between paired surface points are 0.1996 and 0.1753 mm.
 
 ### Local bends in a full sheet
 
