@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { crane } from '../../src/models/crane/index.ts'
 import { readRolling, traceMark } from '../../src/physics/rolling.ts'
 import { witness } from '../../src/physics/interior.ts'
+import { fullSection } from '../../src/physics/prisms.ts'
 import { solidSection, sectionMap } from '../../src/physics/solids.ts'
 import { probe } from '../../src/physics/section.ts'
 import source from '../../src/physics/report.json' with { type: 'json' }
@@ -84,6 +85,13 @@ function cutCheck(radius: number): Local[] {
   return results
 }
 const rims = cutCheck(3)
+const outer = cutCheck(10)
+assert(
+  outer.every(
+    ({ corner, hinge }) => !(corner.shortRim + corner.unknown + hinge.shortRim + hinge.unknown),
+  ),
+  'clearance failed outside 10 mm',
+)
 
 function scan(d: number) {
   let raw: string
@@ -156,7 +164,7 @@ console.table(
 )
 if (flags.includes('--sweep')) {
   for (const radius of [1, 5, 10, 15]) {
-    const list = cutCheck(radius)
+    const list = radius === 10 ? outer : cutCheck(radius)
     console.table(
       list
         .filter((r) => [9, 17].includes(r.step))
@@ -219,6 +227,24 @@ if (!candidate && !flags.includes('--write')) {
   const raw = (name: string) =>
     Uint8Array.from(readFileSync('public/physics/' + name + '-071.bin')).buffer
   const { pose, fixed, grid } = await readRolling(raw('crane'), raw('rolling'), crane)
+  const solids = adjusted.map(({ step }) => {
+    const { deep, wide, maxInset, top, sample, independent } = fullSection(
+      pose(step),
+      source.thicknessMm,
+    )
+    assert.equal(independent, 0, 'nonincident solid intersection')
+    if (deep) assert(sample, 'unconfirmed solid intersection at ' + step)
+    return {
+      step,
+      deep,
+      wide,
+      maxInset,
+      example: top ? [top.i, top.j] : null,
+      xyz: sample?.toArray(),
+    }
+  })
+  writeFileSync(dir + '/solids.json', JSON.stringify(solids, null, 2) + '\n')
+  console.table(solids.map(({ step, deep, wide, maxInset }) => ({ step, deep, wide, maxInset })))
   const checks = [9, 17].map((step) => {
     const before = probe({ ...crane, simulate: fixed }, step)
     const now = probe({ ...crane, simulate: pose, grid }, step)
@@ -232,7 +258,8 @@ if (!candidate && !flags.includes('--write')) {
     const central = solidSection(pose(step), x, y, d).closest
     assert(central, 'no measurable pair')
     return {
-      volumeOverlap: witness({ ...crane, simulate: pose, grid }, step, d)?.overlap,
+      previousOverlap: witness({ ...crane, simulate: pose, grid }, step, d)?.overlap,
+      volumeOverlap: !!solids[step - 2].xyz,
       netZmm: central.gap,
       nearby: map.hit,
       other: map.other,
@@ -247,6 +274,14 @@ if (!candidate && !flags.includes('--write')) {
   })
   console.table(checks)
   if (flags.includes('--accept')) {
+    for (const row of solids)
+      if (row.maxInset > 0)
+        console.error(
+          'Step',
+          row.step,
+          'sharp prism overlap, max in-plane inset (mm)',
+          row.maxInset,
+        )
     for (const row of adjusted)
       if (row.rimFlags || row.rimUnknown)
         console.error(

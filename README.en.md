@@ -20,7 +20,7 @@ Open the printed URL. The finished crane appears first. Select **重新开始** 
 
 ## Thickness experiment
 
-Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Switch between fixed and moving creases and select 步末截面 to compare two thickness maps. Select a point or inspect the tightest sampled line. The fixed model also includes a local bend radius study.
+Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Switch between fixed and moving creases and select 步末截面 to compare two thickness maps. Select a point or inspect the tightest sampled line. The unfolded sheet below highlights overlaps across the whole mesh. The fixed model also includes a local bend radius study.
 
 **Both steps retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 

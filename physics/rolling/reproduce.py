@@ -52,8 +52,9 @@ def solve():
     site = Path(sysconfig.get_paths()["purelib"])
     eigen = os.getenv("EIGEN_INCLUDE_DIR", site / "cmeel.prefix/include/eigen3")
     binary = base / "fit"
-    subprocess.run(
-        [
+
+    def compile_solver(source, binary):
+        flags = [
             os.getenv("CXX", "c++"),
             "-DNDEBUG",
             "-std=c++20",
@@ -61,12 +62,15 @@ def solve():
             "-O3",
             "-pthread",
             "-I" + str(eigen),
-            "physics/rolling/solve.cpp",
+            source,
             "-o",
             binary,
-        ],
-        check=True,
-    )
+        ]
+        subprocess.run(flags, check=True)
+
+    compile_solver("physics/rolling/solve.cpp", binary)
+    filter_bin = base / "filter"
+    compile_solver("physics/rolling/filter.cpp", filter_bin)
 
     def run(*args):
         print(*args, flush=True)
@@ -91,7 +95,8 @@ def solve():
         source = out
     run("advance", base / "local", source)
     run("finish", base / "optimized", base / "local")
-    pack(base / "optimized")
+    subprocess.run([filter_bin, base / "optimized", base / "protected"], check=True)
+    pack(base / "protected")
 
 
 if __name__ == "__main__":

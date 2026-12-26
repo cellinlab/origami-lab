@@ -84,7 +84,10 @@ struct Solver {
   vector<array<int, 5>> corners;
   double splitX = 0, tuck = 0;
   bool petal = false, full = false;
-  double throat = 1e6;
+  double separation = 0;
+  bool beak = false;
+  bool protect = false;
+  double local = 1.e6, throat = 1e6;
   double core = 0, targetGap = .078;
   Pose rest;
   int count;
@@ -267,60 +270,31 @@ struct Solver {
         }
       }
     }
-    if (alpha == 1 && core > 0) {
-      for (auto [id, a, b, c, d] : corners) {
-        if (!full && (petal ? id != 42 : (id != 33 && id != 87)))
-          continue;
-        double radius = (id == 33 || id == 87) ? std::min(throat, core) : core;
-        if (full && std::max((x[a] - x[id]).sq(), (x[b] - x[id]).sq()) <
-                        radius * radius)
-          continue;
-        // Trim a corner near the vertex: opposite rim vs intact face.
-        // Radius is measured on the two bounding rays of the sector.
-        // Freeze clip weights per linearization. Ordered pairs cover both
-        // rims. This is a fitting penalty, never an acceptance predicate.
-        double u = std::min(1., radius / (x[a] - x[id]).norm()),
-               v = std::min(1., radius / (x[b] - x[id]).norm());
-        V p = x[id] * (1 - u) + x[a] * u, q = x[id] * (1 - v) + x[b] * v;
-        V n0 = (x[c] - x[id]).cross(x[d] - x[id]).unit();
-        double h0 = (p - x[id]).dot(n0), h1 = (q - x[id]).dot(n0);
-        if (full &&
-            (std::min(h0, h1) > targetGap || std::max(h0, h1) < -targetGap))
-          continue;
-        for (int k = 0; k < 5; k++) {
-          int h[] = {id, c, d, id};
-          bool endpoint = k < 2;
-          auto cc = endpoint ? closest({k == 0 ? p : q, x[id], x[c], x[d]}, 1)
-                             : closest({p, q, x[h[k - 2]], x[h[k - 1]]}, 2);
-          double D = sqrt(cc.d2), delta = D - targetGap;
-          if (delta >= 0)
-            continue;
-          V n = cc.diff.unit();
-          double weights[5] = {};
-          double A = endpoint ? (k == 0 ? 1 : 0) : cc.w[0];
-          double B = endpoint ? (k == 0 ? 0 : 1) : cc.w[1];
-          weights[0] = A * (1 - u) + B * (1 - v);
-          weights[1] = A * u;
-          weights[2] = B * v;
-          if (endpoint) {
-            weights[0] += cc.w[1];
-            weights[3] = cc.w[2];
-            weights[4] = cc.w[3];
-          } else {
-            int o[] = {0, 3, 4, 0};
-            weights[o[k - 2]] += cc.w[2];
-            weights[o[k - 1]] += cc.w[3];
-          }
-          E += spring * delta * delta;
-          if (sys) {
-            int ids[] = {id, a, b, c, d};
-            V grad[5];
-            for (int j = 0; j < 5; j++)
-              grad[j] = n * weights[j];
-            sys->eq(ids, 5, grad, 2 * spring * delta, 2 * spring);
-          }
+    // When two long radial edges trade depth between knots, bias one
+    // sideways so that their swept paths can pass around each other.
+    // This is a signed direction cosine difference, not a force.
+    if (alpha == 1 && separation > 0) {
+      int a = beak ? 30 : 10, b = beak ? 33 : 16, c = beak ? 87 : 120;
+      V axis = beak ? V{0, 0, 1} : V{1, 0, 0};
+      V u = x[b] - x[a], v = x[c] - x[a];
+      double val = (v.unit() - u.unit()).dot(axis) - separation;
+      if (val < 0) {
+        double weight = 60;
+        E += .5 * weight * val * val;
+        if (sys) {
+          V y = (axis - u.unit() * u.unit().dot(axis)) * (-1 / u.norm()),
+            z = (axis - v.unit() * v.unit().dot(axis)) * (1 / v.norm());
+          int ids[] = {a, b, c};
+          V g[] = {(y + z) * -1, y, z};
+          sys->eq(ids, 3, g, weight * val, weight);
         }
       }
+    }
+    if (alpha == 1 && core > 0) {
+      // Optional second contact band. Leave room well outside a
+      // junction even if the softer inner target cannot be attained.
+      for (int hard = 0; hard <= int(protect); ++hard)
+        rimEnergy(x, sys, E, hard);
     }
     for (auto pair : alpha == 1 ? pairs : motionPairs[idx]) {
       auto c = closest(gather(x, pair), pair.cut);
@@ -339,6 +313,66 @@ struct Solver {
       }
     }
     return E;
+  }
+  void rimEnergy(const Pose &x, System *sys, double &E, bool hard) {
+    for (auto [id, a, b, c, d] : corners) {
+      if (!full && (petal ? id != 42 : (id != 33 && id != 87)))
+        continue;
+      double radius = (id == 33 || id == 87) ? std::min(throat, core) : core;
+      if (id == 33 || id == 87 || id == 0 || id == 3 || id == 42 || id == 134)
+        radius = std::min(radius, local);
+      if (hard)
+        radius = core > 2 ? 8.95 : 2.55;
+      if (full &&
+          std::max((x[a] - x[id]).sq(), (x[b] - x[id]).sq()) < radius * radius)
+        continue;
+      // Trim a corner near the vertex: opposite rim vs intact face.
+      // Radius is measured on the two bounding rays of the sector.
+      // Freeze clip weights per linearization. Ordered pairs cover both
+      // rims. This is a fitting penalty, never an acceptance predicate.
+      double u = std::min(1., radius / (x[a] - x[id]).norm()),
+             v = std::min(1., radius / (x[b] - x[id]).norm());
+      V p = x[id] * (1 - u) + x[a] * u, q = x[id] * (1 - v) + x[b] * v;
+      V n0 = (x[c] - x[id]).cross(x[d] - x[id]).unit();
+      double h0 = (p - x[id]).dot(n0), h1 = (q - x[id]).dot(n0);
+      if (full &&
+          (std::min(h0, h1) > targetGap || std::max(h0, h1) < -targetGap))
+        continue;
+      for (int k = 0; k < 5; k++) {
+        int h[] = {id, c, d, id};
+        bool endpoint = k < 2;
+        auto cc = endpoint ? closest({k == 0 ? p : q, x[id], x[c], x[d]}, 1)
+                           : closest({p, q, x[h[k - 2]], x[h[k - 1]]}, 2);
+        double D = sqrt(cc.d2), delta = D - targetGap;
+        if (delta >= 0)
+          continue;
+        V n = cc.diff.unit();
+        double weights[5] = {};
+        double A = endpoint ? (k == 0 ? 1 : 0) : cc.w[0];
+        double B = endpoint ? (k == 0 ? 0 : 1) : cc.w[1];
+        weights[0] = A * (1 - u) + B * (1 - v);
+        weights[1] = A * u;
+        weights[2] = B * v;
+        if (endpoint) {
+          weights[0] += cc.w[1];
+          weights[3] = cc.w[2];
+          weights[4] = cc.w[3];
+        } else {
+          int o[] = {0, 3, 4, 0};
+          weights[o[k - 2]] += cc.w[2];
+          weights[o[k - 1]] += cc.w[3];
+        }
+        E += spring * (hard || !protect ? 1. : .083) * delta * delta;
+        if (sys) {
+          int ids[] = {id, a, b, c, d};
+          V grad[5];
+          for (int j = 0; j < 5; j++)
+            grad[j] = n * weights[j];
+          sys->eq(ids, 5, grad, (hard || !protect ? 2. : .166) * spring * delta,
+                  (hard || !protect ? 2. : .166) * spring);
+        }
+      }
+    }
   }
   bool valid(const Pose &x, const Pose &y) {
     for (auto k : pairs) {

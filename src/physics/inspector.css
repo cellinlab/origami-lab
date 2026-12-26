@@ -452,3 +452,17 @@ header .mode {
 .inspector .results p {
   line-height: 1.55;
 }
+
+.inset-pair {
+  display: grid;
+  grid-template-columns: min(30vw, 126px) 1fr;
+  align-items: center;
+  gap: 14px;
+  line-height: 1.65;
+}
+.inset-pair svg {
+  width: 100%;
+}
+.inset-pair b {
+  color: #a33118;
+}

@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import type { Lesson } from '../lesson.ts'
-import { witness } from './interior.ts'
+import { fullSection } from './prisms.ts'
+import { triangles } from '../models/crane/pattern.ts'
 import { traceMark } from './rolling.ts'
 import { sectionMap } from './solids.ts'
-import { probe } from './section.ts'
+import { probe, orderMap } from './section.ts'
 import rolling from './rolling.json' with { type: 'json' }
 
 export function MovingSection({
@@ -30,7 +31,9 @@ export function MovingSection({
     const d = rolling.thicknessMm
     return {
       current,
-      proof: witness(lesson, step, d),
+      full: fullSection(world, d),
+      order: orderMap(lesson, step)!,
+      material,
       before,
       marks: a.distanceTo(b),
       map: sectionMap(world, x, y, d),
@@ -42,7 +45,9 @@ export function MovingSection({
     current: { x, y, stack, worst, short, gaps },
     before,
     marks,
-    proof,
+    full,
+    order,
+    material,
     map,
     oldMap,
   } = snap
@@ -51,7 +56,7 @@ export function MovingSection({
   const central = cell.closest
   const range = Math.max(d * 2, ...gaps.map((g) => g.delta))
   const ref = (100 * d) / range
-  const risk = map.hit > 0 || short.length > 0 || proof?.overlap
+  const risk = map.hit > 0 || short.length > 0 || full.maxInset > 0
   return (
     <>
       <button
@@ -62,7 +67,7 @@ export function MovingSection({
           modal.current?.showModal()
         }}
       >
-        步末截面 · {map.hit ? map.hit + ' 条重叠' : '局部通过'} <ArrowUpRight size={14} />
+        步末截面 · {full.maxInset ? '全纸有重叠' : '查看纸层'} <ArrowUpRight size={14} />
       </button>
       <dialog className="cut measured" ref={modal} aria-label="纸层间距对照">
         <div className="top">
@@ -143,24 +148,75 @@ export function MovingSection({
           沿各面法线向两侧加厚。{map.hit ? '局部仍待修正。' : '这片区域抽样通过。'}{' '}
           尖折处需用连续弯曲的纸面复核。
         </div>
-        {proof?.overlap && (
+        <h3>整张纸的重叠位置</h3>
+        <div className="inset-pair">
+          <svg viewBox="-1.44 -1.44 2.88 2.88" role="img" aria-label="原纸上各三角面的重叠范围">
+            <g transform="rotate(45) scale(1 -1)">
+              {triangles.map(({ ids }, i) => {
+                const d = full.faceInset[i],
+                  active = full.top && (full.top.i === i || full.top.j === i)
+                return (
+                  <polygon
+                    key={i}
+                    points={ids.map((k) => material[k].toArray().join(',')).join(' ')}
+                    stroke={active ? '#481b19' : '#fff'}
+                    strokeWidth={active ? 0.02 : 0.005}
+                    fill={d > 1 ? '#9b1022' : d > 0.2 ? '#e15d31' : '#ddd9d2'}
+                  >
+                    <title>
+                      面 {i} · {d.toFixed(4)} mm
+                    </title>
+                  </polygon>
+                )
+              })}
+            </g>
+          </svg>
+          <div>
+            从每个三角面的三条边向内量，重叠最远延伸 <b>{full.maxInset.toFixed(4)} mm</b>。
+            <div>
+              超过 0.2 mm · <b>{full.deep} 对</b>
+            </div>
+            <div>
+              超过 1 mm · <b>{full.wide} 对</b>
+            </div>
+          </div>
+        </div>
+        <small>
+          图中橙色和深红色分别标出超过 0.2 和 1 mm
+          的面。灰色包含较浅的重叠。这里量的是沿纸面的距离，不能当作厚度方向的穿透量。
+        </small>
+        {full.sample && full.top && (
           <div className="proof">
             <strong>
-              区域外仍有重叠 · 面 {proof.left} / {proof.right}
+              重叠示例 · 面 {full.top.i} / {full.top.j}
             </strong>
-            <div>
-              原纸上相隔 {proof.materialMm.toFixed(2)} mm。沿第二个面的法线量，折后两面相距{' '}
-              {proof.distance.toFixed(4)} mm。加厚后有一点同时落在两个面内部。
-            </div>
+            两面
+            {full.top.shared.length === 1
+              ? '只共用一个顶点'
+              : full.top.shared.length === 2
+                ? '共用一条边'
+                : '没有共用顶点'}
+            。加厚后，它们包含同一个内部点，这个点离两面的每条侧边都超过{' '}
+            {(Math.floor(0.94 * full.top.depth * 1000) / 1000).toFixed(3)} mm。
             <small>
               重叠点 XYZ（mm）{' '}
-              {proof.center
+              {full.sample
                 .toArray()
-                .map((v) => v.toFixed(3))
+                .map((v) => v.toFixed(4))
                 .join('，')}
             </small>
           </div>
         )}
+        <h3>纸层顺序</h3>
+        <div>
+          从正面向后看，{order.complete} 条测线依次穿过
+          {step === 9 ? '前片、后片' : '前颈、喙尖前片、喙尖后片、后颈'}。
+          {order.wrong ? <b className="over">{order.wrong} 条顺序异常。</b> : '未检出分组倒序。'}
+        </div>
+        <small>
+          共 {order.covered}{' '}
+          条测线穿过至少两张中面。只擦过纸层侧面的线不计入层序。折边移动后，同一位置穿过的层数也会改变。层序正确仍可能放不下纸厚。
+        </small>
         <h3>中心线上的中面间距</h3>
         <div>
           在 ({x}, {y}) mm 处穿过 {stack.length} 层。最小中面间距从 {before.worst.delta.toFixed(4)}{' '}

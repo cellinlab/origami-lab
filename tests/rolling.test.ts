@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { prism, inset, insidePair, fullSection, whole } from '../src/physics/prisms.ts'
 import { interior, witness } from '../src/physics/interior.ts'
 import { slab, sectionMap, solidSection } from '../src/physics/solids.ts'
 import { Vector2, Vector3 } from 'three'
@@ -9,7 +10,7 @@ import { crane } from '../src/models/crane/index.ts'
 import { mm, triangles, material } from '../src/models/crane/pattern.ts'
 import { readRolling, traceMark } from '../src/physics/rolling.ts'
 import { makeBends } from '../src/physics/bends.ts'
-import { probe } from '../src/physics/section.ts'
+import { probe, orderMap } from '../src/physics/section.ts'
 import report from '../src/physics/rolling.json' with { type: 'json' }
 
 const get = (name: string) => Uint8Array.from(readFileSync('public/physics/' + name + '-071.bin'))
@@ -130,14 +131,14 @@ test('distinguish original material pairs from current ray intersections', () =>
     if (step === 9) {
       assert.deepEqual(order, [1, 1, 1, 1, -1, -1])
       assert.equal(now.short.length, 0)
-      assert(Math.abs(now.worst.delta - 0.2114499) < 1e-7)
-      assert(Math.abs(a.distanceTo(b) - 0.18610034) < 1e-7)
+      assert(Math.abs(now.worst.delta - 0.255265265) < 1e-7)
+      assert(Math.abs(a.distanceTo(b) - 0.478759303) < 1e-7)
     } else {
-      assert.deepEqual(order, [1, 1, 1, 1, 2, 2, 2, 2, -2, -2, -2, -2, -1, -1, -1, -1])
+      assert.deepEqual(order, [1, 1, 2, 2, -2, -2, -1, -1])
       assert.equal(now.short.length, 0)
-      assert.deepEqual(now.worst.edge, [33])
-      assert(Math.abs(now.worst.delta - 0.15530375) < 1e-7)
-      assert(Math.abs(a.distanceTo(b) - 0.10489755) < 1e-7)
+      assert.deepEqual(now.worst.edge, [])
+      assert(Math.abs(now.worst.delta - 0.26999242) < 1e-7)
+      assert(Math.abs(a.distanceTo(b) - 0.10506239) < 1e-7)
     }
   }
 })
@@ -169,13 +170,11 @@ test('nearby thickened faces still overlap beyond the two cleared centre rays', 
       [old.hit, old.covered, old.other],
       step === 9 ? [441, 441, 441] : [416, 441, 363],
     )
-    assert.deepEqual([map.hit, map.covered, map.other], step === 9 ? [0, 441, 0] : [207, 362, 43])
+    assert.deepEqual([map.hit, map.covered, map.other], step === 9 ? [0, 441, 0] : [157, 329, 5])
     const centre = solidSection(pose(step), x, y, d)
     assert.equal(centre.overlaps.length, 0)
-    assert(Math.abs(centre.closest!.gap - (step === 9 ? 0.14028187 : 0.04089685)) < 1e-7)
+    assert(Math.abs(centre.closest!.gap - (step === 9 ? 0.18378747 : 0.15483367)) < 1e-7)
   }
-  const side = solidSection(pose(17), -42.98, 57.93, report.thicknessMm)
-  assert(side.overlaps.some((r) => r.shared.length === 1 && r.shared[0] === 28 && r.gap < -0.092))
 })
 
 test('shared-node sweep and independent positive-volume witnesses remain visible', () => {
@@ -187,19 +186,102 @@ test('shared-node sweep and independent positive-volume witnesses remain visible
   }
   for (const step of [9, 17]) {
     const v = witness(moving, step, report.thicknessMm)!
-    assert(v.overlap && v.margin > 0.19 && v.depth > 0.003)
-    assert(Math.abs(v.distance - (step === 9 ? 0.03514196 : 0.06408339)) < 1e-7)
-    assert(Math.abs(v.materialMm - (step === 9 ? 2.19306 : 10.74713)) < 1e-4)
-    assert(!witness(moving, step, 0.03)!.overlap)
-    // Independent prism clipping along Z must contain that same point,
-    // including when the two faces are almost edge-on.
-    for (const id of [v.left, v.right]) {
-      const [a, b, c] = triangles[id].ids.map((i) => pose(step)[i])
-      const extent = slab(a, b, c, v.center.x, v.center.y, report.thicknessMm)!
-      assert(extent.lo < v.center.z && v.center.z < extent.hi)
+    assert(!v.overlap && v.depth < 0)
+    assert(Math.abs(v.distance - (step === 9 ? 0.1301821 : 0.20307099)) < 1e-7)
+    const frame = pose(step)
+    const r = fullSection(frame, report.thicknessMm)
+    assert.deepEqual([r.deep, r.wide], step === 9 ? [63, 0] : [145, 6])
+    assert(Math.abs(r.maxInset - (step === 9 ? 0.5125 : 1.095)) < 1e-5)
+    assert.equal(r.independent, 0)
+    assert.deepEqual([r.top.i, r.top.j], step === 9 ? [18, 91] : [53, 84])
+    assert(r.sample)
+    for (const id of [r.top.i, r.top.j]) {
+      const [a, b, c] = triangles[id].ids.map((k) => frame[k])
+      const extent: { lo: number; hi: number } = slab(
+        a,
+        b,
+        c,
+        r.sample.x,
+        r.sample.y,
+        report.thicknessMm,
+      )!
+      assert(extent.lo < r.sample.z && extent.hi > r.sample.z)
+    }
+    const pairs = whole(frame, report.thicknessMm)
+    const make = (id: number) =>
+      prism(
+        triangles[id].ids.map((k) => frame[k]),
+        report.thicknessMm,
+      )
+    for (const { i, j, depth } of pairs.filter((x) => x.depth > 0.2)) {
+      const a = make(i),
+        b = make(j)
+      // Separate half-space feasibility test brackets every large SAT result.
+      assert(insidePair(a, b, 0.98 * depth))
+      assert(!insidePair(a, b, 1.02 * depth))
     }
   }
   // Two true interior overlaps in an earlier pass are now cleared.
   assert(!interior(moving, 8.375, 326, 256, [0.3, 0.6, 0.1], 0.071).overlap)
   assert(!interior(moving, 9, 317, 303, [0.3, 0.4, 0.3], 0.071).overlap)
+})
+
+test('prism inset distinguishes tangent, tilted, and rotated contacts', () => {
+  const p = [new Vector3(), new Vector3(3, 0, 0), new Vector3(0, 4, 0)]
+  const plate = prism(p, 0.2)
+  const shifted = (h: number) =>
+    prism(
+      p.map((v) => v.clone().add(new Vector3(0, 0, h))),
+      0.2,
+    )
+  assert.equal(inset(plate, shifted(0.2)), 0)
+  assert.equal(inset(plate, shifted(0.21)), 0)
+  assert.equal(inset(plate, shifted(0.19)), 1)
+  assert.throws(() => prism([p[0], p[1], p[1]], 0.2))
+  const q = [new Vector3(0.5, 0.4, -1), new Vector3(0.5, 2, 1), new Vector3(0.5, 0.7, 1)]
+  const d = inset(plate, prism(q, 0.2))
+  assert(d > 0.1)
+  const rot = (points: Vector3[]) =>
+    prism(
+      points.map((v) =>
+        v
+          .clone()
+          .applyAxisAngle(new Vector3(1, 2, 3).normalize(), 1.24)
+          .add(new Vector3(10, 11, -90)),
+      ),
+      0.2,
+    )
+  assert(Math.abs(inset(rot(q), rot(p)) - d) < 1e-9)
+  assert.equal(whole(pose(1), 0.071).length, 0)
+})
+
+test('step-end solid checks find no disconnected intersections and keep the creases visible', () => {
+  for (let j = 2; j <= 18; j++) {
+    const r = fullSection(pose(j), 0.071)
+    assert.equal(r.independent, 0)
+    if (j >= 6) assert(r.deep > 0 && r.sample)
+  }
+})
+
+test('petal and bill groups keep their order across the whole measured window', () => {
+  const lesson = { ...crane, simulate: pose, grid }
+  assert.deepEqual(orderMap(lesson, 9), { covered: 441, complete: 441, wrong: 0 })
+  assert.deepEqual(orderMap(lesson, 17), { covered: 322, complete: 303, wrong: 0 })
+})
+
+// Projected material coordinates of the interior witnesses. A change in
+// triangulation alone must not be mistaken for separation of the same ink.
+test('same material points separate at both old contacts, other pairs remain too close', () => {
+  const pairs = [
+    [9, -86.568989109, -6.918866079, -87.409202795, -8.944589846, 0.239801706],
+    [17, 1.512529793, 26.334966291, 1.600555058, 37.081735191, 1.010837659],
+    [9, -30.407456854, 32.025292437, -32.274219684, 30.139840557, 0.067430393],
+    [17, -42.056105319, 33.398786344, -41.048861701, 31.329574056, 0.067440432],
+  ]
+  for (const [t, x1, y1, x2, y2, separation] of pairs) {
+    const marks = [new Vector2(x1, y1), new Vector2(x2, y2)]
+    const [a, b] = marks.map((m) => traceMark(m, grid(t), pose(t)))
+    assert(marks[0].distanceTo(marks[1]) > 2)
+    assert(Math.abs(a.distanceTo(b) - separation) < 1e-7)
+  }
 })

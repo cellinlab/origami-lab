@@ -89,3 +89,26 @@ export function section(
   const { run } = at(rest)
   return { theta, run, i, j }
 }
+
+// Check the order of tagged mid-surfaces along the same grid as the solid
+// probe. Grazing a thick side face need not intersect its mid-surface.
+export function orderMap(lesson: Lesson, step: number) {
+  const center = probe(lesson, step)
+  if (!center) return
+  const expected = step === 9 ? [1, -1] : [1, 2, -2, -1]
+  const p = lesson.simulate(step),
+    uv = lesson.grid?.(step)
+  let covered = 0,
+    complete = 0,
+    wrong = 0
+  for (let dy = -10; dy <= 10; dy++)
+    for (let dx = -10; dx <= 10; dx++) {
+      const items = packet(p, center.x + dx / 10, center.y + dy / 10, uv)
+      if (items.length < 2) continue
+      covered++
+      const groups = items.map((item) => expected.indexOf(item.f * (item.tip ? 2 : 1)))
+      if (groups.some((v, k) => v < 0 || (k > 0 && v < groups[k - 1]))) wrong++
+      else if (new Set(groups).size === expected.length) complete++
+    }
+  return { covered, complete, wrong }
+}
