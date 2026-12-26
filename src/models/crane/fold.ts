@@ -1,0 +1,153 @@
+import { Vector3 } from 'three'
+import {
+  B,
+  C,
+  D,
+  H,
+  K,
+  bill,
+  billSlope,
+  copies,
+  material,
+  mm,
+  pitch,
+  root,
+  span,
+  tilt,
+} from './pattern.ts'
+import type { Node, Panel, Pose } from './pattern.ts'
+const { sin, cos, PI, atan2 } = Math
+const xyz = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
+const X = xyz(1),
+  Y = xyz(0, 1)
+const turn = (p: Vector3, o: Vector3, axis: Vector3, angle: number) =>
+  p.sub(o).applyAxisAngle(axis, angle).add(o)
+export const clamp = (t: number) => Math.min(1, Math.max(0, t))
+const ease = (t: number) => 0.5 - 0.5 * cos(PI * clamp(t))
+const pulse = (t: number) => ease(1 - Math.abs(2 * t - 1))
+
+function flatSheet(n: Node, t: number) {
+  const { x, y } = n.uv
+  const p = xyz(x, y)
+  const axes = [X, Y, xyz(1, 1).normalize(), xyz(-1, 1).normalize()]
+  const i = Math.min(3, Math.floor(t - 1))
+  const axis = axes[i]
+  const u = i === 2 ? (t - 3.25) / 0.75 : i === 3 ? (t - 4) / 0.75 : t - 1 - i
+  if (axis.x * y - axis.y * x > 0) p.applyAxisAngle(axis, PI * pulse(u) * (i < 2 ? 1 : -1))
+  // Show the reverse side for both side-to-side creases.
+  return p.applyAxisAngle(Y, PI * (ease((t - 3) * 4) - ease((t - 4.75) * 4)))
+}
+
+// d travels from 0 to 1. O, L, W, M obey OM = ML = MW = sqrt(2)
+// and OW = OL = 2. This branch puts the side corners inside the packet.
+function squash(n: Node, face: Panel, u: number) {
+  const { s, f, facet } = face,
+    { x, y } = n.flat
+  const a = (u * PI) / 2,
+    d = sin(a),
+    b = PI / 2 - 2 * Math.atan(d)
+  const edge = xyz(s, -d, f * cos(a))
+  const corner = facet <= 2 ? xyz(0, -2 * d, 2 * f * cos(a)) : xyz(2 * s * sin(b), -2 * cos(b))
+  return edge
+    .multiplyScalar(x)
+    .addScaledVector(corner, (1 - y - x) / 2)
+    .addScaledVector(Y, d)
+    .applyAxisAngle(X, PI / 2 - a)
+}
+
+// The moving edge midpoint has to remain one paper half-edge away
+// from BOTH corners. Solving that circle intersection gives the half-angle.
+function petal(n: Node, face: Panel, lift: number, kite: number) {
+  const { s, f, facet } = face
+  const p = xyz(s * n.flat.x, n.flat.y)
+  if (facet === 0 || facet === 4) return p
+  const a = lift * PI
+  const u = kite * PI + 2 * atan2(sin(PI / 8) * sin(a / 2), cos(a / 2))
+  const w = xyz(0, H - (1 + H) * cos(a), f * (1 + H) * sin(a))
+  const m = xyz((s * (1 + cos(u))) / 2, (H * (1 - cos(u))) / 2, (f * Math.hypot(1, H) * sin(u)) / 2)
+  if (facet === 1) return p.addScaledVector(w.sub(xyz(0, B.y)), (C.y - n.flat.y) / (C.y - B.y))
+  const bw = (n.flat.y - (D.y * (1 - n.flat.x)) / (1 - D.x)) / (B.y - D.y / (1 - D.x))
+  const mw = 1 - bw - (1 - n.flat.x - bw) / (1 - D.x)
+  p.addScaledVector(m.sub(xyz(s, 0)), mw)
+  if (facet === 2) p.addScaledVector(w.sub(xyz(0, B.y)), bw)
+  return p
+}
+
+function slim(n: Node, face: Panel, t: number) {
+  const { s, f, turned } = face
+  const p = xyz(s * n.petal.x, n.petal.y)
+  if (turned)
+    turn(p, xyz(0, -1), xyz(s * K, 1).normalize(), -s * f * PI * ease(t - (f > 0 ? 10 : 11)))
+  return p
+}
+
+// A symmetric pair of pages opens by ±a about the spine. The common
+// leg, beak or wing ray must project equally onto both crease axes.
+// The nontrivial solution is a reflection in their bisector plane.
+function finish(n: Node, face: Panel, t: number) {
+  const { s, f, facet } = face,
+    { x, y } = n.local
+  const right = s > 0
+  const open = right ? 13 : 16
+  const spread = span * ease(t - 17)
+  const a = (PI / 2) * (ease(t - open + 1) - ease(t - open)) + spread
+  const r = xyz(s * cos(a), 0, f * sin(a))
+  const p = r.clone().multiplyScalar(x).addScaledVector(Y, y)
+  if (!right && t > 14 && t < 15 && y + 1 + billSlope * x < bill) {
+    turn(p, xyz(0, bill - 1), xyz(s, -billSlope).normalize(), PI * pulse(t - 14))
+  }
+  if (facet === 1 || facet === 2) {
+    const h = y - root - pitch * x
+    if (h > 0 && spread > 0) {
+      const theta = 2 * atan2(sin(spread), pitch)
+      p.addScaledVector(xyz(0, cos(theta) - 1, f * sin(theta)), h)
+    }
+  }
+  const m = tilt(s),
+    depth = H - y - m * x
+  if (facet < 3 || depth <= 0 || t <= open) return p
+  const theta = 2 * atan2(m, cos(a))
+  const d = xyz(s * sin(theta), cos(theta))
+  p.addScaledVector(d.clone().add(Y), depth)
+  const reach = bill - 1 - y - billSlope * x
+  if (!right && reach > 0) {
+    const angle = theta + 2 * atan2(cos(a), billSlope)
+    p.addScaledVector(xyz(s * sin(angle), cos(angle)).sub(d), reach)
+  }
+  return p
+}
+
+export function locate(n: Node, face: Panel, t: number) {
+  if (t <= 5) return flatSheet(n, t)
+  if (t <= 6) return squash(n, face, ease(t - 5))
+  if (t <= 10) {
+    const front = face.f > 0
+    const kite = front ? ease(t - 6) - ease((t - 8) * 3) : pulse((t - 9) * 2)
+    const lift = front ? ease((t - 8 - 1 / 3) * 1.5) : ease((t - 9.5) * 2)
+    const p = petal(n, face, lift, kite)
+    if (t > 7 && t < 8 && p.y > H) turn(p, xyz(0, H), X, PI * pulse(t - 7))
+    return p
+  }
+  if (t <= 12) return slim(n, face, t)
+  return finish(n, face, t)
+}
+
+export function simulate(t: number, check = false): Pose {
+  if (!Number.isFinite(t) || t < 1 || t > 18) throw new RangeError('step outside [1,18]')
+  const points: Pose = new Array(material.length)
+  for (const { vertex, point, face } of copies) {
+    if (!check && points[vertex]) continue
+    const p = locate(point, face, t).multiplyScalar(mm)
+    if (points[vertex] && points[vertex].distanceTo(p) > 1e-7)
+      throw Error(
+        'seam ' +
+          vertex +
+          ' at ' +
+          t +
+          ' ' +
+          JSON.stringify({ face, point, p, prior: points[vertex] }),
+      )
+    points[vertex] = p
+  }
+  return points
+}

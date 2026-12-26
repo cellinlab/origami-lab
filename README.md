@@ -1,29 +1,49 @@
 <!-- bip:project:start -->
-# {{PROJECT_NAME}}
+# Origami Lab · 折纸实验室
 
-{{PROJECT_SUMMARY}}
+[English](README.en.md)
 
-这是一个用于开始 Vibe Coding 与 Build in Public 项目的 GitHub 模板。项目初始化后，这一区域替换为实际项目说明。
+一张方纸，四个角。折完千纸鹤，哪两个角变成了翅膀？打开三维教程，拖动进度条，跟着任意一个纸角走完全程。
 
-## 从模板开始
+这是一个折纸仿真实验室。第一件作品是传统千纸鹤。以后会探索用 3D 打印的机构自动折纸，目前只做纸张运动学。
 
-1. 在 GitHub 选择 **Use this template** 创建自己的仓库，再克隆到本地。
-2. 对 AI 说：「用这个模板做一个 XX，先完成能运行的最小版本。」支持本仓库 Skill 的工具可调用 `$init-bip-project`。
-3. AI 读取 [AGENTS.md](AGENTS.md)，填写 [项目规格](specs/VISION.md)，更新本区域与 [配置](template.config.json)。
-4. 完成后运行 `python3 scripts/check_template.py --project`。没有 Python 3 时，按 AI 规则中的清单人工核对。
+## 在本地打开
 
-初始化后的 README 应写明用途、当前实现、安装与运行、验证方式、部署方式和已知限制；只写实际成立的内容。截图、技术栈和 BIP 开发记录按项目需要加入。
-
-## 模板检查
-
-无需安装依赖，使用 Python 3.10+：
+使用 Node.js 24、npm 和支持 WebGL 2 的浏览器。
 
 ```sh
-python3 scripts/check_template.py
-python3 -m unittest discover -s tests -v
+git clone https://github.com/cellinlab/origami-lab.git
+cd origami-lab
+npm ci
+npm run dev
 ```
 
-默认检查允许尚未填写的模板。`--project` 用于完成初始化后检查残留占位符和项目配置。检查只读，不改文件，不访问网络，也不代替项目的运行测试。
+打开终端显示的地址。初始画面是完成的纸鹤，点「重新开始」回到方纸。
+
+- **跟着折**　用上一步、下一步或左右方向键逐步操作。可暂停、继续、重播当前动作。
+- **看纸层**　拖动旋转，滚轮或双指缩放。重置视角可恢复跟随教程的镜头。点「折叠步骤」跳到任意一折，拖动进度条停在两步之间。
+- **试一处难点**　跳到第 8 步，点下一步。花瓣折时底角向上走，左右两条纸边同时向里收。暂停后从侧面看这三个点的关系。
+
+## 验证与复用
+
+```sh
+npm test
+npm run build
+npm run preview
+npm run --silent pose -- 8.7 > pose.json
+```
+
+最后一条命令把第 8 步和第 9 步之间的一个姿态导出为 JSON。原纸坐标 `materialXY` 和三维毫米坐标 `positions` 使用同一组索引，`triangles` 从零开始编号。构建产物在 `dist/`，未部署站点。
+
+React 负责交互，Three.js 显示同一张 150 mm 方纸的 18 个步骤。刚性三角面由折痕和共享边约束。1,701 个采样姿态通过边长、面积、接缝及非共面横穿检查。模型允许零厚度纸层贴合，未验证连续碰撞、所有层的上下顺序、纸厚、受力或实物可折性。
+
+详见[几何推导与测试边界](specs/KINEMATICS.md)、[折法来源](specs/SOURCES.md)和[项目目标](specs/VISION.md)。欢迎按 [Lesson 接口](src/lesson.ts)增加独立折法，参考[千纸鹤模型](src/models/crane/index.ts)。提交时请附折法来源、约束、测试和已知失效情形。
+
+## 造物矩阵
+
+[加入造物矩阵](https://zaowujuzhen.com/about)，分享你的折纸模型、实折记录和机构试验。
+
+[使用 `GITHUB` 领取月度会员](https://zaowujuzhen.com/prime?plan=monthly&discount=GITHUB)，每个账号限一次，长期有效。礼物由项目作者提供，与 GitHub 平台无关联。
 <!-- bip:project:end -->
 
 <!-- bip:creator:start -->
@@ -59,4 +79,4 @@ python3 -m unittest discover -s tests -v
 
 ## License
 
-[MIT](LICENSE)。使用模板请保留原许可证中的版权和许可声明。作者介绍、联系与赞助区是可配置内容，不是额外的授权条件。
+[MIT](LICENSE)。作者介绍、联系与赞助均不构成额外授权条件。

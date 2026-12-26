@@ -1,0 +1,76 @@
+<!-- bip:project:start -->
+# Origami Lab
+
+[简体中文](README.md)
+
+Track the four corners of a square through a complete fold. The first model is a traditional paper crane. The longer-term goal is to explore automated folding with 3D-printed mechanisms. This version covers paper kinematics only. The tutorial UI is in Chinese.
+
+## Run locally
+
+Use Node.js 24, npm and a WebGL 2 browser.
+
+```sh
+git clone https://github.com/cellinlab/origami-lab.git
+cd origami-lab
+npm ci
+npm run dev
+```
+
+Open the printed URL. The finished crane appears first. Select **重新开始** to return to the square. Step with the arrow keys, pause, resume, replay, or drag the timeline to inspect an intermediate pose. Drag to orbit, scroll or pinch to zoom. Reset to restore the guided camera. Try watching the side edges during the petal fold from step 8 to 9.
+
+## Verify and extend
+
+```sh
+npm test
+npm run build
+npm run preview
+npm run --silent pose -- 8.7 > pose.json
+```
+
+Each zero-based index in `triangles` refers to the same point in `materialXY` and `positions`, in mm. The static build goes to `dist/`. No site has been deployed.
+
+React controls an 18-step lesson. Three.js renders a single 150 mm square constrained by rigid faces and shared creases. The tests sample 1,701 poses for edge lengths, area, seam closure and transverse triangle crossings. The zero-thickness model allows stacked faces. It does not certify continuous collision avoidance, global layer order, forces, material response or physical feasibility.
+
+See the [derivation and test scope](specs/KINEMATICS.md), [tutorial sources](specs/SOURCES.md) and [project goals](specs/VISION.md) in Chinese. To contribute a new model, implement [Lesson](src/lesson.ts) alongside the [crane](src/models/crane/index.ts) with sources, constraints, tests and known failure cases.
+
+## 造物矩阵
+
+[加入造物矩阵](https://zaowujuzhen.com/about)，分享你的折纸模型、实折记录和机构试验。
+
+[使用 `GITHUB` 领取月度会员](https://zaowujuzhen.com/prime?plan=monthly&discount=GITHUB)，每个账号限一次，长期有效。礼物由项目作者提供，与 GitHub 平台无关联。
+<!-- bip:project:end -->
+
+<!-- bip:creator:start -->
+## 关于作者
+
+你好，我是 **Cell 细胞**。我写代码，也写文章，把好奇心做成作品，探索更自主的工作与生活。
+
+- [个人站 · cellinlab.com](https://cellinlab.com/)：作品、文章与联系入口。
+- [造物矩阵](https://zaowujuzhen.com/about)：连接正在创造的人、作品与实践；公开创作记录、会员内容与交流是其中的一部分。
+- [X · @cellinlab](https://x.com/cellinlab)：公开探索和开发进展。
+
+扫码加我微信，备注 **GitHub** 就行。点击图片可查看原图。
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="public/wetouch/wechat.webp"><img src="public/wetouch/wechat.webp" alt="Cell 细胞个人微信二维码" width="180"></a><br>个人微信</td>
+    <td align="center" width="33%"><a href="public/wetouch/wechat-channels.webp"><img src="public/wetouch/wechat-channels.webp" alt="Cell 细胞视频号二维码" width="180"></a><br>视频号</td>
+    <td align="center" width="33%"><a href="public/wetouch/wechat-official.webp"><img src="public/wetouch/wechat-official.webp" alt="Cell 细胞呀微信公众号二维码" width="180"></a><br>公众号 · Cell 细胞呀</td>
+  </tr>
+</table>
+
+## 赞助
+
+如果这些项目对你有帮助，也欢迎支持我的持续探索。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="public/sponsor/zfb.webp" alt="支付宝赞助二维码" width="180"><br>支付宝</td>
+    <td align="center" width="50%"><img src="public/sponsor/wx.webp" alt="微信赞赏二维码" width="180"><br>微信赞赏</td>
+  </tr>
+</table>
+<!-- bip:creator:end -->
+
+## License
+
+[MIT](LICENSE). Contact and sponsorship are optional.

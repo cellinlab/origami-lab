@@ -16,7 +16,7 @@ class TemplateChecks(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        for path in ['README.md', 'AGENTS.md', 'LICENSE', 'template.config.json', 'specs', 'public', '.agents']:
+        for path in ['README.md', 'README.en.md', 'src', 'AGENTS.md', 'LICENSE', 'template.config.json', 'specs', 'public', '.agents']:
             src, dst = ROOT / path, self.root / path
             shutil.copytree(src, dst) if src.is_dir() else shutil.copy2(src, dst)
 
@@ -27,14 +27,25 @@ class TemplateChecks(unittest.TestCase):
         p.write_text(json.dumps(config))
 
     def initialize(self, owner='cell'):
-        self.write_config(stage='project', owner=owner, project={'name': 'Orbit Notes', 'summary': 'Local notes'})
-        for name in ['README.md', 'specs/VISION.md']:
-            p = self.root / name
-            p.write_text(p.read_text().replace('{{PROJECT_NAME}}', 'Orbit Notes').replace('{{PROJECT_SUMMARY}}', 'Local notes'))
+        self.write_config(stage='project', owner=owner, project={'name': 'Origami Lab', 'summary': 'Local notes'})
 
-    def test_template_passes_but_not_project(self):
+    def test_author_content_and_links_match_in_both_languages(self):
+        def creator(text):
+            return text.split('<!-- bip:creator:start -->')[1].split('<!-- bip:creator:end -->')[0]
+        chinese = (self.root / 'README.md').read_text()
+        english = (self.root / 'README.en.md').read_text()
+        self.assertEqual(creator(chinese), creator(english))
+        self.assertIn('(README.en.md)', chinese)
+        self.assertIn('(README.md)', english)
+        for doc in (chinese, english):
+            self.assertIn('https://zaowujuzhen.com/about', doc)
+            self.assertIn('https://zaowujuzhen.com/prime?plan=monthly&discount=GITHUB', doc)
+            for image in json.loads((self.root / 'template.config.json').read_text())['cell']['assets']:
+                self.assertIn('src="' + image + '"', creator(doc))
+
+    def test_initialized_repository_passes(self):
         self.assertEqual(checker.check(self.root), [])
-        self.assertTrue(checker.check(self.root, True))
+        self.assertEqual(checker.check(self.root, True), [])
 
     def test_initialized_cell_project_passes(self):
         self.initialize()

@@ -1,9 +1,9 @@
 {
-  "stage": "template",
+  "stage": "project",
   "owner": "cell",
   "project": {
-    "name": "",
-    "summary": ""
+    "name": "Origami Lab",
+    "summary": "折纸实验室。用一张方纸的三维折叠仿真，探索未来用 3D 打印机构自动折纸的可能。第一件作品是千纸鹤。"
   },
   "cell": {
     "links": [
