@@ -4,11 +4,12 @@ import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { Vector3 } from 'three'
 import { hash, load } from '../physics/round/files.ts'
-import { envelope } from '../physics/fan/bounds.ts'
+import { obstruction, envelope } from '../physics/fan/bounds.ts'
 import { progress } from '../physics/beak/check.ts'
 import { correct } from '../src/physics/beak.ts'
 import order from '../src/physics/order.json' with { type: 'json' }
 import { events, signOver } from '../physics/fan/layers.ts'
+import { fibers } from '../src/physics/fibers.ts'
 import { materialTrace } from '../src/physics/trace.ts'
 import { adjust } from '../src/physics/fan.ts'
 import { follow, makeTrack, supports, trajectory } from '../src/physics/path.ts'
@@ -63,6 +64,17 @@ test('layer events include paired interior roots and distinguish a near tangency
   assert.equal(signOver([0.25, -1, 1], 0, 1), 0)
   assert.equal(signOver([0.25 + 1e-7, -1, 1], 0, 1), 1)
 })
+test('normalizing saved endpoints can still collapse the segment between frames', () => {
+  const a = Float64Array.of(0, 0, 0, 0.0355, 0, 0)
+  const b = Float64Array.of(0, 0, 0, -0.0355, 0, 0)
+  const { fixed } = fibers([a, b], 1)
+  assert.equal(fixed.min, 0)
+  assert.equal(fixed.lowTime, 0.5)
+  assert.equal(fixed.max, 0.071)
+  assert.equal(fibers([a, a], 1).fixed.min, 0.071)
+  assert.throws(() => fibers([a, b], 2))
+  assert.throws(() => fibers([a, b.fill(NaN)], 1))
+})
 for (const step of [9, 17] as const) {
   const payload = readFileSync('public/physics/fan-' + step + '.bin')
   const inflate = (data: Buffer) => Uint8Array.from(gunzipSync(data)).buffer
@@ -73,6 +85,52 @@ for (const step of [9, 17] as const) {
   const previous = step === 9 ? rounds.find((v) => v.step === 9)! : beak[0]
   const plan = plans[step] as Plan
   const track = adjust(prior, step, patch)
+  test(
+    'step ' + step + ' has a persistent through-sheet elongation independent of tetrahedralization',
+    () => {
+      const result = refine(track, plan)
+      const motion = trajectory(result)
+      const { n } = motion,
+        { fixed, peak, always } = fibers(result.series, n)
+      assert.equal(always, step === 9 ? 4738 : 5402)
+      assert.equal(fixed.i, step === 9 ? 2058 : 939)
+      assert.equal(fixed.min.toFixed(6), step === 9 ? '0.121360' : '0.162467')
+      assert.equal(peak.max.toFixed(6), step === 9 ? '0.199803' : '0.183722')
+      for (const r of [fixed, peak]) {
+        for (const [t, expected] of [
+          [r.lowTime, r.min],
+          [r.highTime, r.max],
+        ]) {
+          const { p } = motion.sample(t / (result.count - 1))
+          assert.ok(Math.abs(p[r.i].distanceTo(p[n + r.i]) - expected) < 1e-10)
+        }
+      }
+      assert.ok(fixed.min > 0.071 * 1.7)
+    },
+  )
+  test('step ' + step + ' cannot maintain projected thickness at a fixed edge for any time', () => {
+    const result = refine(track, plan),
+      { fixed, spans } = obstruction(result)
+    assert.equal(spans.length, result.count - 1)
+    assert.deepEqual(fixed.edge, step === 9 ? [4555, 2058] : [4596, 888])
+    assert.ok(fixed.dot < (step === 9 ? -0.002 : -0.417))
+    const p = result.frame(0)
+    const faces = p.faces.filter((f) => fixed.edge.every((i) => f.includes(i)))
+    assert.equal(faces.length, 2)
+    const vec = (k: number, i: number) => new Vector3().fromArray(result.series[k], i * 3)
+    for (let k = 1; k < result.count; k++) {
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const at = (i: number) => vec(k - 1, i).lerp(vec(k, i), t)
+        const [a, b] = faces.map(([i, j, l]) =>
+          at(j)
+            .sub(at(i))
+            .cross(at(l).sub(at(i)))
+            .normalize(),
+        )
+        assert.ok(a.dot(b) <= fixed.dot)
+      }
+    }
+  })
   test('step ' + step + ' has a transient solid section missing at both keyframes', () => {
     const result = refine(track, plan)
     const motion = trajectory(result)

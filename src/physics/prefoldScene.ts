@@ -12,7 +12,8 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { startSheet } from './squareStart.ts'
+import type { SquareState } from './square.ts'
+import { squareStart, startSheet } from './squareStart.ts'
 import { bodyMotion } from './body.ts'
 import { sheetAt, type Bend } from './prefold.ts'
 
@@ -56,12 +57,18 @@ export function prefoldScene(host: HTMLElement) {
     draw()
   })
   observer.observe(host)
-  let follow = false
+  let follow = false,
+    square = false
   function reset() {
     follow = false
     controls.target.set(0, 0, 0)
-    camera.position.set(143, 127, 316)
-    camera.up.set(0, 1, 0)
+    if (square) {
+      camera.position.set(-78, -239, 318)
+      camera.up.set(0, 1, 0)
+    } else {
+      camera.position.set(143, 127, 316)
+      camera.up.set(0, 1, 0)
+    }
     camera.zoom = 1
     camera.updateProjectionMatrix()
     controls.update()
@@ -96,19 +103,23 @@ export function prefoldScene(host: HTMLElement) {
     controls.update()
     draw()
   }
-  let square = false
   let cached: ReturnType<typeof bodyMotion> | undefined
-  function paint(p: Bend, t: number) {
+  const cool = new Color('#116662'),
+    warm = new Color('#f4c56c'),
+    hot = new Color('#bd2615')
+  function paint(p: Bend, t: number, field?: SquareState, heat = false) {
     if (t > 5 !== square) {
       square = t > 5
       reset()
-      if (square) {
-        camera.position.set(60, -315, 92)
-        camera.up.set(0, 0, 1)
-        controls.update()
-      }
     }
-    const s = square ? startSheet(t, 96) : sheetAt(p)
+    const s = field ? field.grid(96) : square ? startSheet(t, 96) : sheetAt(p)
+    const ref = field && heat ? squareStart(t, 0) : null
+    const deviation = ref
+      ? s.u.map((u, i) => {
+          const v = Math.min(1, ref.map(u).distanceTo(s.x[i]) / 7)
+          return v < 0.5 ? cool.clone().lerp(warm, 2 * v) : warm.clone().lerp(hot, 2 * v - 1)
+        })
+      : null
     if (!cached || cached.n !== s.count) cached = bodyMotion(s, s)
     const { skin, n } = cached
     const vertices = [
@@ -128,7 +139,8 @@ export function prefoldScene(host: HTMLElement) {
       for (const id of tri) {
         const v = vertices[id]
         positions.setXYZ(j, v.x, v.y, v.z)
-        colors.setXYZ(j++, c.r, c.g, c.b)
+        const tint = deviation?.[id % n] ?? c
+        colors.setXYZ(j++, tint.r, tint.g, tint.b)
       }
     }
     positions.needsUpdate = colors.needsUpdate = true

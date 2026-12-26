@@ -7,7 +7,23 @@ import './physics/inspector.css'
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
 if (mode === 'prefold') {
-  import('./physics/PrefoldView.tsx').then(({ PrefoldView }) => root.render(<PrefoldView />))
+  root.render(<p role="status">正在核对厚纸曲面数据…</p>)
+  import('./physics/PrefoldView.tsx').then(async ({ PrefoldView, loadSquare }) => {
+    if (new URLSearchParams(location.search).get('baseline') === '1')
+      return root.render(<PrefoldView />)
+    try {
+      const field = await loadSquare()
+      root.render(<PrefoldView field={field} />)
+    } catch (e) {
+      console.error(e)
+      root.render(
+        <p role="alert">
+          收拢数据未通过核对，请使用本机地址或 HTTPS。
+          <a href="?mode=prefold&baseline=1">查看原曲面</a>
+        </p>,
+      )
+    }
+  })
 } else if (mode === 'body' || mode === 'path' || mode === 'round') {
   import('./physics/BodyView.tsx').then(({ BodyView }) => root.render(<BodyView />))
 } else if (mode === 'sheet' || mode === 'rolling') {

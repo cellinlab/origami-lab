@@ -75,3 +75,41 @@ export function envelope(track: Track) {
     curve,
   }
 }
+
+// Complementary lower bound on the turn. For a negative numerator
+// use the upper bound on the positive denominator (reverse sign).
+// For an acute turn use the positive lower bound on the denominator.
+export function obstruction(track: Track) {
+  let a = track.frame(0)
+  const hinges = hingeList(a)
+  const worst = new Float64Array(hinges.length).fill(-1)
+  const spans = []
+  for (let k = 1; k < track.count; k++) {
+    const b = track.frame(k)
+    if (a.faces !== b.faces) throw Error('different topologies')
+    const normals = a.faces.map(([i, j, l]) =>
+      normal([a.x[i], a.x[j], a.x[l]], [b.x[i], b.x[j], b.x[l]]),
+    )
+    const sq = normals.map((n) => product(n, n))
+    const lo = sq.map((s) => Math.min(...s)),
+      hi = sq.map((s) => Math.max(...s))
+    if (lo.some((v) => !(v > 0))) throw Error('normal interval requires subdivision')
+    let dot = 1,
+      id = 0
+    for (let h = 0; h < hinges.length; h++) {
+      const [i, j] = hinges[h]
+      const max = Math.max(...product(normals[i], normals[j]))
+      const den = max < 0 ? hi : lo
+      const cos = Math.min(1, max / Math.sqrt(den[i] * den[j]) + 1e-10)
+      worst[h] = Math.max(worst[h], cos)
+      if (cos < dot) {
+        dot = cos
+        id = h
+      }
+    }
+    spans.push({ dot, edge: hinges[id].slice(2) })
+    a = b
+  }
+  const fixed = worst.reduce((j, x, i) => (x < worst[j] ? i : j), 0)
+  return { fixed: { dot: worst[fixed], edge: hinges[fixed].slice(2) }, spans }
+}

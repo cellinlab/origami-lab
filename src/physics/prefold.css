@@ -87,3 +87,67 @@
     display: none;
   }
 }
+.square-key,
+.square-compare {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  margin: 6px 0 14px;
+}
+.square-key {
+  justify-content: center;
+  gap: 20px;
+}
+.square-key span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #605d56;
+}
+.square-key span:before {
+  content: '';
+  width: 20px;
+  border-top: 2px solid #cf3120;
+}
+.square-key span + span:before {
+  border-top: 2px dashed #176662;
+}
+.square-compare button,
+.junction a {
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.square-compare {
+  margin-top: 12px;
+}
+.prefold .chart-toggle {
+  font-size: 13px;
+  font-weight: 600;
+  background: #f4f2ed;
+  border-radius: 6px;
+  padding: 7px 12px;
+  width: 100%;
+  margin-top: 6px;
+}
+.prefold .chart-toggle[aria-pressed='true'] {
+  color: white;
+  background: #252422;
+}
+.square-scale {
+  font-size: 12px;
+  margin-top: 8px;
+}
+.square-scale div {
+  border-radius: 3px;
+  background: linear-gradient(90deg, #116662, #f4c56c, #bd2615);
+  height: 7px;
+}
+.square-scale span {
+  float: right;
+}
+.prefold .body-note + .junction {
+  margin-top: 15px;
+}

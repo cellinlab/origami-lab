@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Focus, Pause, Play, RotateCcw } from 'lucide-react'
 import { bend, creases, gauge, junction, limit, screen, type Bend } from './prefold.ts'
 import { certificate, stop, witness, squareStart } from './squareStart.ts'
+import { SquarePanel } from './SquarePanel.tsx'
+export { loadSquare } from './SquarePanel.tsx'
+import type { Square } from './square.ts'
 import { Vector3 } from 'three'
 import { prefoldScene } from './prefoldScene.ts'
 import audit from './prefold-check.json' with { type: 'json' }
@@ -142,20 +145,23 @@ function SquareInfo({ t }: { t: number }) {
   )
 }
 
-const startTime = () => {
+const startTime = (last: number) => {
   const t = Number(new URLSearchParams(location.search).get('step'))
-  return t >= 1 && t <= 6 ? Math.min(t, stop) : 1.32
+  return t >= 1 && t <= 6 ? Math.min(t, last) : 1.32
 }
-export function PrefoldView() {
-  const [time, setTime] = useState(startTime)
+export function PrefoldView({ field }: { field?: Square }) {
+  const last = field?.end ?? stop
+  const [time, setTime] = useState(() => startTime(last))
+  const [heat, setHeat] = useState(false)
   const [play, setPlay] = useState(false)
   const [radius, setRadius] = useState(2)
   const [h, setH] = useState(gauge)
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<ReturnType<typeof prefoldScene> | null>(null)
   const baseline = radius === audit.radius && h === audit.gauge
-  const end = limit(radius, h).contact?.[0] ?? (baseline ? stop : 5)
+  const end = limit(radius, h).contact?.[0] ?? (baseline ? last : 5)
   const t = Math.min(time, end)
+  const surface = useMemo(() => (t > 5 ? field?.at(t) : undefined), [t, field])
   const p = useMemo(() => bend(Math.min(t, 5), radius, h), [t, radius, h])
   const { angle, flip, bound, i } = p
   const crease = creases[i]
@@ -169,8 +175,8 @@ export function PrefoldView() {
     }
   }, [])
   useEffect(() => {
-    view.current?.paint(p, t)
-  }, [p, t])
+    view.current?.paint(p, t, surface, heat)
+  }, [p, t, surface, heat])
   useEffect(() => {
     if (!play) return
     let last = performance.now(),
@@ -197,7 +203,7 @@ export function PrefoldView() {
     seek(Math.min(t, limit(r, thickness).contact?.[0] ?? 5))
   }
   const state =
-    t === stop
+    t === last
       ? '验证终点'
       : t > 5
         ? '收拢中'
@@ -248,13 +254,16 @@ export function PrefoldView() {
               </button>
             ))}
             {baseline && (
-              <button aria-pressed={t > 5} onClick={() => seek(stop)}>
+              <button aria-pressed={t > 5} onClick={() => seek(last)}>
                 第 6 步
               </button>
             )}
           </div>
           <div className="body-tool views-body">
-            <button aria-label="沿折线放大" onClick={() => view.current?.focus()}>
+            <button
+              aria-label={t > 5 ? '侧看收拢' : '沿折线放大'}
+              onClick={() => view.current?.focus()}
+            >
               <Focus size={16} />
               侧看
             </button>
@@ -288,7 +297,7 @@ export function PrefoldView() {
                 </>
               )}
             </div>
-            <small>拖动旋转 · 滚轮缩放 · 侧看可放大弯曲处</small>
+            <small>拖动旋转 · 滚轮缩放 · {t > 5 ? '侧看纸角收拢' : '侧看可放大弯曲处'}</small>
             <div>
               <button
                 aria-label={play ? '暂停' : '播放预折'}
@@ -303,7 +312,7 @@ export function PrefoldView() {
                 aria-label="预折进度"
                 type="range"
                 min="1"
-                max={baseline ? stop : 5}
+                max={baseline ? last : 5}
                 step="any"
                 value={t}
                 onChange={(e) => seek(e.currentTarget.valueAsNumber)}
@@ -313,8 +322,21 @@ export function PrefoldView() {
           </div>
         </div>
         <div className="body-readings">
-          {t > 5 ? (
-            <SquareInfo t={t} />
+          {surface ? (
+            <SquarePanel
+              t={t}
+              state={surface}
+              heat={heat}
+              toggle={() => setHeat(!heat)}
+              seek={seek}
+            />
+          ) : t > 5 ? (
+            <>
+              <SquareInfo t={t} />
+              <a className="measure-toggle" href="?mode=prefold&step=6">
+                查看改进后的收拢
+              </a>
+            </>
           ) : (
             <>
               <h2>
@@ -380,7 +402,9 @@ export function PrefoldView() {
           <p>这里计算弯回、展开和翻面。纸张完全恢复原状，尚未模拟压痕后的永久变形。</p>
           {baseline ? (
             <p className="pre-audit">
-              两套检测复查 {intervals} 段直线插值，未检出穿透。网格厚度下界 {minGauge.toFixed(6)}{' '}
+              {field ? '前四次预折' : '原曲面与预折'}由两套检测复查{' '}
+              {field ? intervals - audit.results.at(-1)!.intervals : intervals}{' '}
+              段直线插值，未检出穿透。网格厚度下界 {minGauge.toFixed(6)}{' '}
               mm，低于标称值，严格验收未通过。
             </p>
           ) : (

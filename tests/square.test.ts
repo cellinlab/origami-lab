@@ -1,0 +1,121 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { Vector3 } from 'three'
+import { decodeSquare } from '../src/physics/square.ts'
+import { timeOf, squareStart } from '../src/physics/squareStart.ts'
+import { bend, gauge, screen } from '../src/physics/prefold.ts'
+import { simulate } from '../src/models/crane/fold.ts'
+import { spectrum } from '../physics/body/bulk.ts'
+import audit from '../src/physics/square.json' with { type: 'json' }
+
+const bytes = Uint8Array.from(readFileSync('public/physics/square.bin')).buffer
+const field = decodeSquare(bytes)
+const near = (x: number, y: number, tol = 1e-9) =>
+  assert.ok(Math.abs(x - y) < tol, x + ' differs from ' + y)
+const same = (x: Vector3, y: Vector3, tol = 1e-9) => near(x.distanceTo(y), 0, tol)
+const origin = new Vector3()
+const tip = new Vector3(150 / Math.SQRT2, 0, 0)
+const X = new Vector3(1, 0, 0),
+  Y = new Vector3(0, 1, 0)
+const normalized = (a: Vector3, b: Vector3) => a.clone().add(b).divideScalar(Math.SQRT2)
+
+test('square report binds a bounded, complete control net', () => {
+  assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'), audit.hash)
+  assert.equal(field.count, audit.spans.length)
+  assert.equal(field.end, audit.end)
+  assert.equal(gauge, audit.gauge)
+  assert.equal(screen, audit.screen)
+  for (const i of [0, 4, 8, 12]) {
+    const bad = bytes.slice(0)
+    new DataView(bad).setUint32(i, 0xffffffff, true)
+    if (i === 12) new DataView(bad).setFloat64(i, NaN, true)
+    assert.throws(() => decodeSquare(bad))
+  }
+  assert.throws(() => decodeSquare(bytes.slice(0, -1)))
+  for (const t of [4.999, field.end + 1e-10, NaN]) assert.throws(() => field.at(t))
+  const s = field.at(5)
+  assert.throws(() => s.map(tip.clone().multiplyScalar(1.01)))
+  assert.throws(() => s.map(origin.clone().setZ(gauge)))
+  assert.throws(() => s.grid(5))
+})
+
+test('the entire sheet including its skins joins the unfolded end of step 5', () => {
+  const s = field.at(5),
+    previous = bend(5, 2)
+  const { x, u, d } = s.grid(24)
+  for (const [i, p] of u.entries()) {
+    same(s.map(p), x[i])
+    for (const sign of [-1, 0, 1]) {
+      const q = p.clone().setZ((sign * gauge) / 2)
+      same(s.map(q), previous.map(q))
+      same(s.map(q), x[i].clone().addScaledVector(d[i], sign))
+    }
+  }
+})
+
+test('independent tutorial positions, sampled normal segments and differential bounds inside every interval', () => {
+  const flat = simulate(1),
+    eps = 2e-5
+  for (const [i, r] of audit.spans.entries()) {
+    assert.ok(
+      r.unresolved === 0 &&
+        r.lower > 1 - screen &&
+        r.upper < 1 + screen &&
+        r.projection > 0 &&
+        r.tangentMargin > 0,
+    )
+    for (const f of [0.17, 0.5, 0.93, 1]) {
+      const t = timeOf((i + f) * field.inc)
+      const s = field.at(t),
+        guide = squareStart(t, 0),
+        ideal = simulate(t, true)
+      flat.forEach((p, j) => assert.ok(s.map(p).distanceTo(ideal[j]) <= r.drift))
+      for (const p of s.grid(10).u) {
+        const v = s.frame(p)
+        const error = v.center.distanceTo(guide.map(p))
+        assert.ok(error <= r.drift)
+        if (p.length() < 1e-8) assert.ok(error <= r.center)
+        if (p.length() > 105) assert.ok(error <= r.corner)
+        near(s.map(p.clone().setZ(-gauge / 2)).distanceTo(s.map(p.clone().setZ(gauge / 2))), gauge)
+        if (Math.abs(p.x) + Math.abs(p.y) > 105) continue
+        for (const z of [-gauge / 2, 0, gauge / 2]) {
+          const at = p.clone().setZ(z)
+          const derivative = (dir: Vector3) =>
+            s
+              .map(at.clone().addScaledVector(dir, eps))
+              .sub(s.map(at.clone().addScaledVector(dir, -eps)))
+              .divideScalar(2 * eps)
+          const F: [Vector3, Vector3, Vector3] = [derivative(X), derivative(Y), v.normal]
+          if (!z) {
+            same(normalized(F[0], F[1]), v.du, 1e-7)
+            same(normalized(F[0].clone().negate(), F[1]), v.dv, 1e-7)
+          }
+          const [lo, hi] = spectrum(F, F)
+          assert.ok(Math.sqrt(lo) >= r.lower - 1e-7 && Math.sqrt(hi) <= r.upper + 1e-7)
+        }
+      }
+    }
+  }
+})
+
+test('no jump in speed at an angular knot and no artificial snap to the target', () => {
+  const h = 1e-6
+  for (let i = 1; i < field.count; i++) {
+    const at = (da: number) => field.at(timeOf(i * field.inc + da))
+    const a = at(-h),
+      b = at(0),
+      c = at(h)
+    for (const p of [origin, tip, new Vector3(-13, 29, gauge / 2)]) {
+      same(c.map(p).sub(b.map(p)).divideScalar(h), b.map(p).sub(a.map(p)).divideScalar(h), 0.02)
+    }
+  }
+  const s = field.at(field.end)
+  near(s.map(tip).distanceTo(s.map(tip.clone().negate())), audit.reach)
+  assert.ok(audit.reach > 110)
+  const v = s.frame(origin)
+  const strain = normalized(v.du, v.dv).length() - 1
+  assert.ok(Math.abs(strain) < screen && 1 - Math.cos(s.a) > 0.17)
+  assert.ok(audit.polys[1].min < 0.9 && audit.polys.at(-1)!.min > 0.98)
+})

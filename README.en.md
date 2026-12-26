@@ -26,11 +26,15 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 ### From a flat sheet
 
-Open `?mode=prefold&step=1` to play the four pre-folds and the start of step 6. Try different paper thicknesses and inspect the cross-section at first collapse. A 2 mm bend radius leaves a 3.929 mm gap at 180°. Two independent checks found no penetration across 664 linear intervals. The triangulated thickness bound fell below nominal. **Permanent creasing remains unmodeled and the smooth square-base motion stops at 16.25% of step 6.** See the [surface derivation and replay](specs/PREFOLD.md).
+Open `?mode=prefold&step=1` for the [four pre-folds](specs/PREFOLD.md). Try different paper thicknesses and inspect the cross-section at first collapse. A 2 mm bend radius leaves a 3.929 mm gap at 180°. Permanent creasing remains unmodeled.
+
+Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from the tutorial. **Continuous geometric checks now cover 42.41% of step 6**, up from 16.25%. The two side corners are still 118.24 mm apart. See the [continuous surface, collision checks and mesh errors](specs/SQUARE.md).
 
 ### Local bends in a full sheet
 
 Open `?mode=round&step=9` or `?mode=round&step=17`. Use 定位最急折痕 for the critical crease or 逐段对比 for the continuous angle bounds. The peak bound fell from 139.6° to 130.3° in step 9 and from 120.8° to 117.0° in step 17. Two boundary checks found no penetration across 246 intervals. **Excessive local thickening and stretch still prevent physical acceptance.** See the [sharp fold checks](specs/FAN.md).
+
+Select 定位最短时刻 to follow the same pair of points on opposite sides of the paper. Even their minimum distances reach about 1.71 and 2.29 times the reference thickness, respectively. See the [thickness checks and rejected correction](specs/FIBERS.md).
 
 Use the three buttons under 两帧之间的纸层 to compare solid segments at and between keyframes. The count changes from 5 to 6 and back in step 9, and from 9 to 8 and back in step 17. A material map locates the tightest fold and largest internal stretch separately. See the [layer order checks](specs/ORDER.md).
 

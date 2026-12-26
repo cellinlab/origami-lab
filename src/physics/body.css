@@ -376,6 +376,7 @@
   }
 }
 .body-canvas.tracking::before {
+  z-index: 1;
   content: '局部跟随 · 已隐藏其余纸面';
   position: absolute;
   top: 14px;

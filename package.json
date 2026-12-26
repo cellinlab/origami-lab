@@ -23,7 +23,9 @@
     "physics:wedge": "node physics/round/check.ts",
     "physics:prefold": "node physics/prefold/run.ts",
     "physics:prefold:check": "node physics/prefold/check.ts",
-    "physics:order": "node physics/fan/order.ts"
+    "physics:order": "node physics/fan/order.ts",
+    "physics:thickness": "node physics/fan/thickness.ts",
+    "physics:square": "node physics/square/run.ts"
   },
   "author": "cell",
   "license": "MIT",

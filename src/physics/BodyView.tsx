@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import {
   AmbientLight,
+  CylinderGeometry,
+  SphereGeometry,
   Box3,
   BufferGeometry,
   Color,
@@ -51,6 +53,7 @@ import { correct } from './beak.ts'
 import fan from './fan.json' with { type: 'json' }
 import { adjust } from './fan.ts'
 import { LayerOrder, example } from './LayerOrder.tsx'
+import { FiberView } from './FiberView.tsx'
 import { TraceView } from './TraceView.tsx'
 import { FanMotion } from './FanMotion.tsx'
 import { BeakMotion } from './BeakMotion.tsx'
@@ -108,6 +111,31 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
   )
   cap.frustumCulled = false
   scene.add(cap)
+  // A measurement overlay. Draw only when the requested pair is tracked.
+  const marker = new MeshBasicMaterial({ color: 0x064e7b, depthTest: false, depthWrite: false })
+  const pin = new SphereGeometry(0.007, 16, 12)
+  const rod = new CylinderGeometry(0.002, 0.002, 1, 10)
+  const above = new Mesh(pin, marker),
+    below = new Mesh(pin, marker),
+    ruler = new Mesh(rod, marker)
+  const up = new Vector3(0, 1, 0)
+  for (const mark of [above, below, ruler]) {
+    mark.visible = false
+    mark.renderOrder = 10
+    scene.add(mark)
+  }
+  let pair = -1
+  function markPair(p: Vector3[]) {
+    above.visible = below.visible = ruler.visible = pair >= 0
+    if (pair < 0) return
+    const a = p[pair],
+      b = p[pair + motion.n]
+    above.position.copy(a)
+    below.position.copy(b)
+    ruler.position.copy(a).lerp(b, 0.5)
+    ruler.scale.y = a.distanceTo(b)
+    ruler.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize())
+  }
   let current: Vector3[] = []
   let line: readonly number[] = station[step]
   function paintCut() {
@@ -146,9 +174,9 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
   const teal = new Color('#0a756e')
   // Only isolate material neighbours in the renderer. Measurements and
   // collision tests always use the entire closed, uncut surface.
-  function isolate(ids: number[]) {
+  function isolate(ids: number[], neighbors = true) {
     const near = new Set(ids)
-    if (ids.length === 1) for (let k = ids[0] - 3; k <= ids[0] + 3; k++) near.add(k)
+    if (neighbors && ids.length === 1) for (let k = ids[0] - 3; k <= ids[0] + 3; k++) near.add(k)
     let m = 0
     motion.skin.forEach((face, j) => {
       if (ids.length && !face.some((i) => near.has(i % motion.n))) return
@@ -158,6 +186,8 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
     geometry.setDrawRange(0, m)
   }
   function focus(detail: boolean, head = false) {
+    pair = -1
+    markPair(current)
     isolate([])
     following = []
     camera.near = 0.1
@@ -234,6 +264,25 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
     controls.update()
     draw()
   }
+  function gaugeView(i: number, pose: Vector3[]) {
+    locate([i], pose)
+    pair = i
+    isolate([i], false)
+    markPair(pose)
+    const d = pose[i]
+      .clone()
+      .sub(pose[i + motion.n])
+      .normalize()
+    const eye = d
+      .clone()
+      .cross(Math.abs(d.z) < 0.8 ? new Vector3(0, 0, 1) : up)
+      .normalize()
+    camera.position.copy(controls.target).addScaledVector(eye, 200)
+    camera.zoom = Math.min(controls.maxZoom, span / 0.56)
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
   function paint({ p, u }: Sample, mode: Mode, next: readonly number[]) {
     if (cap.visible && material.clippingPlanes?.length) {
       const delta = new Vector3(next[0] - line[0], next[1] - line[1], 0)
@@ -271,6 +320,7 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
       }
       k++
     }
+    markPair(p)
     current = p
     paintCut()
     xyz.needsUpdate = true
@@ -281,7 +331,11 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
     paint,
     focus,
     locate,
+    gaugeView,
     dispose() {
+      pin.dispose()
+      rod.dispose()
+      marker.dispose()
       observer.disconnect()
       controls.removeEventListener('change', draw)
       controls.dispose()
@@ -548,6 +602,17 @@ function Viewer({
             {'fan' in row ? (
               <>
                 <FanMotion step={step} index={index} seek={seek} locate={sharpest} />
+                {track && (
+                  <FiberView
+                    track={track}
+                    p={sample.p}
+                    locate={(id, k) => {
+                      seek(k)
+                      setMode('paper')
+                      view.current?.gaugeView(id, motion.sample(k / spans).p)
+                    }}
+                  />
+                )}
                 <TraceView motion={motion} step={step} locate={sharpest} peak={peak} />
               </>
             ) : (
