@@ -26,7 +26,7 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 ### Local bends in a full sheet
 
-Open `?mode=round&step=9` or `?mode=round&step=17` to follow individual bends, the sharpest hinge and the element with maximum stretch. At the end of step 17 the fraction of reference volume with more than 25% principal deformation fell from 40.22% to 8.14%. Neither boundary check detected penetration in the 246 intervals. **Both steps still fail the material screen.** See the [mesh changes, two internal deformation models and verification commands](specs/ROUND.md).
+Open `?mode=round&step=9` or `?mode=round&step=17`. Select 回放最后 48 段 for a close-up of the beak. The corrected tip approaches the target without reversing over those intervals. The endpoint error fell from 2.30 to 1.91 mm. The projected angle reaches 40.6°, about 24° short of the tutorial. Neither boundary check detected penetration across the 246 intervals. **Both steps still fail the material screen.** See the [correction and trade-offs](specs/BEAK.md) and [mesh refinement](specs/ROUND.md).
 
 ### Closed solid sections
 

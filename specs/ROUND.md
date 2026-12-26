@@ -1,6 +1,6 @@
 # 把有限宽度的弯曲区接进整张纸
 
-本地打开 `?mode=round&step=9` 或 `?mode=round&step=17`。这是在[两条实体轨迹](PATH.md)上重新划分局部网格的对照实验。**两段运动都未检出边界穿透，仍然不满足材料筛查条件。** 这里的 0.071 mm 是[纸商所列的标称厚度](https://www.tarosorigami.com/ja/origami-paper-guide-jp/)，没有测量纸批、弯折力、压痕塑性、破坏、湿度或摩擦。仿真不具备实机指令所需的精度和物理标定。
+本地打开 `?mode=round&step=9` 或 `?mode=round&step=17&before=1`。第 17 步默认显示[后续喙尖修正](BEAK.md)，下表记录修正前的数据。这是在[两条实体轨迹](PATH.md)上重新划分局部网格的对照实验。**两段运动都未检出边界穿透，仍然不满足材料筛查条件。** 这里的 0.071 mm 是[纸商所列的标称厚度](https://www.tarosorigami.com/ja/origami-paper-guide-jp/)，没有测量纸批、弯折力、压痕塑性、破坏、湿度或摩擦。仿真不具备实机指令所需的精度和物理标定。
 
 ## 怎样看
 

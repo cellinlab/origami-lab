@@ -17,6 +17,7 @@
     "physics:path": "node physics/path/run.ts",
     "physics:round": "node physics/path/run.ts --round",
     "physics:patches": "node physics/round/plan.ts",
+    "physics:beak": "node physics/path/run.ts --beak",
     "physics:wedge": "node physics/round/check.ts"
   },
   "author": "cell",

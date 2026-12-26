@@ -17,13 +17,21 @@ import { triangles } from '../../src/models/crane/pattern.ts'
 import { simulate, assisted } from '../../src/models/crane/fold.ts'
 import specimens from '../../src/physics/body.json' with { type: 'json' }
 
-const rounded = process.argv.includes('--round')
-const flags = process.argv.slice(2).filter((s) => s !== '--round')
+import { correct } from '../../src/physics/beak.ts'
+import { progress } from '../beak/check.ts'
+import { wedgeCheck } from '../round/wedge.ts'
+const beak = process.argv.includes('--beak')
+const rounded = beak || process.argv.includes('--round')
+const flags = process.argv.slice(2).filter((s) => s !== '--round' && s !== '--beak')
 assert(!rounded || !flags.includes('--candidate'))
 assert(flags.every((f) => ['--record', '--accept', '--candidate'].includes(f)) && flags.length <= 1)
 assert.equal(endianness(), 'LE')
-const root = rounded ? '.work/round' : '.work/path'
-const file = rounded ? 'src/physics/rounds.json' : 'src/physics/paths.json'
+const root = beak ? '.work/beak' : rounded ? '.work/round' : '.work/path'
+const file = beak
+  ? 'src/physics/beak.json'
+  : rounded
+    ? 'src/physics/rounds.json'
+    : 'src/physics/paths.json'
 const audit = root + '/sweep'
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 mkdirSync(root, { recursive: true })
@@ -60,7 +68,9 @@ async function inspect(step: Step) {
   const base = decode(Uint8Array.from(ref).buffer)
   const source = unpack(Uint8Array.from(gunzipSync(bytes)).buffer, base, step)
   const plan = plans[step] as Plan
-  const track = rounded ? refine(source, plan) : source
+  const patch = beak ? readFileSync('public/physics/beak.bin') : undefined
+  const raw = patch ? correct(source, Uint8Array.from(gunzipSync(patch)).buffer) : source
+  const track = rounded ? refine(raw, plan) : source
   const b = track.frame(track.pivot)
   const { count, pivot, series, frame } = track
   const motion = trajectory(track)
@@ -77,7 +87,7 @@ async function inspect(step: Step) {
   const folder = dir + '/decoded'
   mkdirSync(folder, { recursive: true })
   const files = rounded
-    ? save(track, step)
+    ? save(track, step, root)
     : series.map((floats, k) => {
         const data = Buffer.from(ref)
         Buffer.from(floats.buffer).copy(data, ref.length - floats.byteLength)
@@ -97,7 +107,7 @@ async function inspect(step: Step) {
     // The stationary check at each chunk boundary is additional.
     for (let i = 1; i < rows.length; i++) sweep[first + i - 1] = rows[i]
   }
-  const workers = rounded ? 6 : 3
+  const workers = beak ? 10 : rounded ? 6 : 3
   const width = Math.ceil((count - 1) / workers)
   const running = Array.from({ length: workers }, (_, i) => i * width)
     .filter((i) => i < count - 1)
@@ -198,6 +208,24 @@ async function inspect(step: Step) {
             ),
           )
       : []
+  const correction = patch
+    ? {
+        hash: hash(patch),
+        before: progress(refine(source, plan), goal),
+        after: progress(track, goal),
+        wedge: wedgeCheck(track),
+      }
+    : undefined
+  if (correction) {
+    assert(correction.after.turnMin > 0 && correction.after.approachMin > 0)
+    assert(correction.wedge.jacobian[0] > 0)
+    assert(correction.wedge.peak >= summary.director / 0.071 - 1e-9)
+    assert.equal(
+      summary.failed + summary.uncertain + summary.hinges + summary.inverted + sample.wrong,
+      0,
+    )
+    assert(summary.gauge[0] >= 0.071 && Math.max(...summary.strain) < 0.02)
+  }
   const row = {
     step,
     count,
@@ -205,6 +233,7 @@ async function inspect(step: Step) {
     crease,
     headings,
     hash: hash(bytes),
+    ...(correction ? { beak: correction } : {}),
     goal: goal.toArray(),
     tip,
     errors,
@@ -233,7 +262,7 @@ async function inspect(step: Step) {
   )
   return row
 }
-const rows = await Promise.all([inspect(9), inspect(17)])
+const rows = beak ? [await inspect(17)] : await Promise.all([inspect(9), inspect(17)])
 if (flags.includes('--record'))
   writeFileSync(file, JSON.stringify(rows, null, rounded ? undefined : 2) + '\n')
 else if (!flags.includes('--candidate')) {

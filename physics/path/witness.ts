@@ -48,7 +48,7 @@ export function creaseCheck(b: Sheet) {
 
 // Track slope along the same strip of original paper even when
 // the fitted crease migrates away from the ideal panel boundary.
-export function heading(faces: Sheet['faces'], u: Vector3[], x: Vector3[]) {
+export function vectors(faces: Sheet['faces'], u: Vector3[], x: Vector3[]) {
   const mark = (distance: number) => {
     const p = new Vector3(-distance, 0, 0)
     for (const [i, j, k] of faces) {
@@ -68,11 +68,9 @@ export function heading(faces: Sheet['faces'], u: Vector3[], x: Vector3[]) {
     }
     throw Error('ink mark not found')
   }
-  const angle = (a: number, b: number) => {
-    const v = mark(a).sub(mark(b))
-    return (Math.atan2(v.y, -v.x) * 180) / Math.PI
-  }
-  const tip = angle(100, 90),
-    neck = angle(75, 50)
+  return [mark(100).sub(mark(90)), mark(75).sub(mark(50))]
+}
+export function heading(faces: Sheet['faces'], u: Vector3[], x: Vector3[]) {
+  const [tip, neck] = vectors(faces, u, x).map((v) => (Math.atan2(v.y, -v.x) * 180) / Math.PI)
   return { tip, neck, relative: neck - tip }
 }

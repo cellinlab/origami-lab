@@ -24,6 +24,23 @@ struct Grid : body::Sheet {
 };
 
 struct Fit {
+  // Soft linear targets in world space. A pair of barycentric
+  // marks needs up to six vertices. Blank mask keeps the ordinary solve.
+  struct Action {
+    int ids[6];
+    double w[6];
+    V target;
+    double gain;
+  };
+  vector<Action> actions;
+  std::vector<int> mask;
+  bool freeNode(int k) const { return mask.empty() || mask[k % g.n]; }
+  bool active(auto f) const {
+    for (auto i : f)
+      if (freeNode(i))
+        return true;
+    return false;
+  }
   // The short specimen solve retains its original settings. Larger moves
   // may also limit the local change in gradient at each iteration.
   struct Drive {
@@ -143,7 +160,8 @@ struct Fit {
     pairs.clear();
     Pose mid(x.begin(), x.begin() + g.n);
     nearby(g.mesh, mid, mid, .215, [&](auto pair) {
-      if (closest(gather(x, pair), pair.cut).d2 < .215 * .215)
+      if (active(pair.ids) &&
+          closest(gather(x, pair), pair.cut).d2 < .215 * .215)
         pairs.push_back(pair);
     });
     base = x;
@@ -165,6 +183,19 @@ struct Fit {
   }
   double energy(const Pose &x, System *sys = nullptr) {
     s = {};
+    for (const auto &a : actions) {
+      auto r = a.target * -1;
+      for (int l = 0; l < 6; l++)
+        r += x[a.ids[l]] * a.w[l];
+      s.tether += .5 * a.gain * r.sq();
+      if (sys)
+        for (V v : {V{1, 0, 0}, V{0, 1, 0}, V{0, 0, 1}}) {
+          V grad[6];
+          for (int l = 0; l < 6; l++)
+            grad[l] = v * a.w[l];
+          sys->eq(a.ids, 6, grad, a.gain * v.dot(r), a.gain);
+        }
+    }
     for (int i = 0; i < 2 * g.n; i++) {
       const double track = origin.empty() ? this->track : drive.weight(i);
       auto d =
@@ -180,6 +211,8 @@ struct Fit {
     int id = -1;
     for (auto &el : g.metrics) {
       id++;
+      if (!active(el.f))
+        continue;
       Metric uv({el.f[0] + g.n, el.f[1] + g.n, el.f[2] + g.n}, x);
       auto [r, t] = uv.gradient(x);
       double det = uv.w * uv.h / (el.w * el.h);
@@ -306,6 +339,8 @@ struct Fit {
       const int offset = 2 * g.n;
       const double h = .0355;
       for (int t = offset; t < 3 * g.n; t++) {
+        if (!freeNode(t))
+          continue;
         V v = x[t] * (1. / h);
         double L = v.norm();
         auto add = [&](double k, double goal) {
@@ -320,6 +355,8 @@ struct Fit {
           add(stiff * lengthWeight, reach);
       }
       for (auto f : g.mesh.faces) {
+        if (!active(f))
+          continue;
         int i = f[0], j = f[1], k = f[2];
         V e = x[j] - x[i], z = x[k] - x[i];
         double area = e.cross(z).norm();
@@ -483,6 +520,8 @@ struct Fit {
     id = -1;
     for (auto h : g.bends) {
       ++id;
+      if (!active(h))
+        continue;
       auto [i, j, k, l] = h;
       V t = x[j] - x[i];
       double len = t.norm();
@@ -609,7 +648,8 @@ struct Fit {
   }
   void solve(Pose &x, int steps) {
     double reg = origin.empty() ? .005 : drive.reg;
-    for (int it = 0; it < steps + (drive.adaptive ? 12 : 0); ++it) {
+    for (int it = 0; it < steps + (drive.adaptive && mask.empty() ? 12 : 0);
+         ++it) {
       if (!base.size() || diff(x, base) > .025)
         broad(x);
       if (project)
@@ -617,6 +657,18 @@ struct Fit {
       int count = (1 + int(sliding) + int(solid)) * g.n;
       System sys(count);
       auto E = energy(x, &sys);
+      if (!mask.empty()) {
+        // Local solves keep material coordinates and all other nodes fixed.
+        auto inactive = [&](int i) {
+          return !freeNode(i / 3) || (i >= 3 * g.n && i < 6 * g.n);
+        };
+        std::erase_if(sys.t, [&](auto &v) {
+          return inactive(v.row()) || inactive(v.col());
+        });
+        for (int j = 0; j < sys.size; ++j)
+          if (inactive(j))
+            sys.rhs[j] = 0.;
+      }
       auto y = sys.solve(track + reg);
       double step = 0, dir = 0;
       for (int i = 0; i < count; i++) {

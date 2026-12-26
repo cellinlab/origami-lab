@@ -46,11 +46,18 @@ import { refine, type Plan } from './round.ts'
 import wedges from './wedges.json' with { type: 'json' }
 import plans from './patches.json' with { type: 'json' }
 import rounds from './rounds.json' with { type: 'json' }
+import corrected from './beak.json' with { type: 'json' }
+import { correct } from './beak.ts'
+import { BeakMotion } from './BeakMotion.tsx'
 import { Refinement } from './Refinement.tsx'
 import { StripView } from './StripView.tsx'
 import './body.css'
 
-type Row = (typeof rounds)[number] | (typeof report)[number] | (typeof paths)[number]
+type Row =
+  | (typeof corrected)[number]
+  | (typeof rounds)[number]
+  | (typeof report)[number]
+  | (typeof paths)[number]
 type Mode = 'bends' | 'paper' | 'surface' | 'travel'
 type Sample = ReturnType<Motion['sample']>
 
@@ -331,7 +338,8 @@ function Viewer({
   }
   const route = 'sample' in row ? row : undefined
   const refinement = 'refinement' in row ? row.refinement : undefined
-  const wedge = refinement ? wedges.find((w) => w.step === step) : undefined
+  const wedge =
+    'beak' in row ? row.beak.wedge : refinement ? wedges.find((w) => w.step === step) : undefined
   const support = useMemo(() => (track ? supports(track, step) : undefined), [track, step])
   const error = route
     ? sample.p[route.tip]
@@ -492,6 +500,18 @@ function Viewer({
                 ? '观察上层纸角沿弧线翻起，底层留在下方。'
                 : '观察喙尖如何翻入颈部。点「原试动终点」可对照修正前的位置。'}
             </p>
+            {'beak' in row && (
+              <BeakMotion
+                index={index}
+                seek={seek}
+                replay={(k) => {
+                  setT(k / spans)
+                  setMode('paper')
+                  view.current?.focus(false, true)
+                  setPlay(true)
+                }}
+              />
+            )}
             {refinement ? (
               <Refinement
                 step={step}
@@ -694,7 +714,11 @@ export function BodyView() {
   const rounded = mode === 'round'
   const extended = mode === 'path' || rounded
   const row = report.find((r) => r.step === step)!
-  const updated = rounds.find((r) => r.step === step)!
+  const beak =
+    rounded && step === 17 && new URLSearchParams(location.search).get('before') !== '1'
+      ? corrected[0]
+      : undefined
+  const updated = beak ?? rounds.find((r) => r.step === step)!
   const route = rounded ? updated : paths.find((r) => r.step === step)!
   const [track, setTrack] = useState<Track>()
   const [motion, setMotion] = useState<Motion>(),
@@ -708,18 +732,23 @@ export function BodyView() {
       await verifyHash(data, hash)
       return data
     }
+    const unzip = async (data: ArrayBuffer) => {
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
+      return new Response(stream).arrayBuffer()
+    }
     Promise.all([
       extended ? load('path-' + step, route.hash) : load('body-' + step + '-a', row.hash[0]),
       load('body-' + step + '-b', row.hash[1]),
+      beak ? load('beak', beak.beak.hash).then(unzip) : undefined,
     ])
-      .then(async ([data, end]) => {
+      .then(async ([data, end, delta]) => {
         const b = decode(end)
         if (!extended) {
           setMotion(bodyMotion(decode(data), b))
           return
         }
-        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-        const path = unpack(await new Response(stream).arrayBuffer(), b, step)
+        const raw = unpack(await unzip(data), b, step)
+        const path = delta ? correct(raw, delta) : raw
         if (path.count !== route.count || path.pivot !== route.pivot) throw Error('route mismatch')
         if (!controller.signal.aborted) {
           const plan = plans[step] as Plan
@@ -738,7 +767,7 @@ export function BodyView() {
         if (!controller.signal.aborted) fail(true)
       })
     return () => controller.abort()
-  }, [row, step, route, extended, rounded, updated])
+  }, [row, step, route, extended, rounded, updated, beak])
   return (
     <main className="body-lab">
       <header>
