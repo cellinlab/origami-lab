@@ -2,19 +2,29 @@
 
 from hashlib import sha256
 import json
+import sys
 from pathlib import Path
 
 import ipctk as ipc
 import numpy as np
 
-report = json.loads(Path("src/physics/report.json").read_text())
-guide = Path(".work/physics/guide.bin").read_bytes()
-animation = Path("public/physics/crane-071.bin").read_bytes()
+if sys.argv[1:] not in ([], ["--rolling"]):
+    raise ValueError("Expected --rolling or no arguments")
+rolling = bool(sys.argv[1:])
+name = "rolling" if rolling else "report"
+report = json.loads(Path(f"src/physics/{name}.json").read_text())
+folder = Path(".work/rolling" if rolling else ".work/physics")
+guide = (folder / "guide.bin").read_bytes()
+animation = (
+    folder / "playback.bin" if rolling else Path("public/physics/crane-071.bin")
+).read_bytes()
 if (
     sha256(guide).hexdigest() != report["guideHash"]
-    or sha256(animation).hexdigest() != report["sha256"]
+    or sha256(animation).hexdigest() != report["worldHash" if rolling else "sha256"]
 ):
-    raise ValueError("Run npm run physics:check first and verify the hashes")
+    raise ValueError(
+        "Run the corresponding thickness audit first and verify the hashes"
+    )
 nv, nf, nt = np.frombuffer(guide, "<u4", 3)
 faces = np.frombuffer(guide, "<i4", int(nf) * 3, 12).reshape(-1, 3)
 edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)), axis=0)

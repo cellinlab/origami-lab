@@ -4,7 +4,7 @@ import type { Lesson } from '../lesson.ts'
 import report from './report.json' with { type: 'json' }
 
 // +Z orthographic rays, in model mm. No depth bias or face sorting hints.
-export function packet(p: Vector3[], x: number, y: number) {
+export function packet(p: Vector3[], x: number, y: number, grid = material) {
   return triangles
     .flatMap(({ ids, face }, index) => {
       const [a, b, c] = ids.map((k) => p[k])
@@ -15,11 +15,11 @@ export function packet(p: Vector3[], x: number, y: number) {
         area = u + v + w
       if (Math.abs(area) < 1e-10 || Math.min(u / area, v / area, w / area) < 1e-7) return []
       const tip = face.facet >= 3 && face.points.some((n) => beakSide(n.local) > 1e-8)
-      const uv = material[ids[0]]
+      const uv = grid[ids[0]]
         .clone()
         .multiplyScalar(u / area)
-        .addScaledVector(material[ids[1]], v / area)
-        .addScaledVector(material[ids[2]], w / area)
+        .addScaledVector(grid[ids[1]], v / area)
+        .addScaledVector(grid[ids[2]], w / area)
         .multiplyScalar(mm)
       return [{ uv, z: (u * a.z + v * b.z + w * c.z) / area, index, ids, ...face, tip }]
     })
@@ -28,7 +28,7 @@ export function packet(p: Vector3[], x: number, y: number) {
 export function probe(lesson: Lesson, step: number) {
   if (step !== 9 && step !== 17) return
   const [x, y] = step === 9 ? [-7.1, 23.8] : [-41.98, 57.03]
-  const stack = packet(lesson.simulate(step), x, y)
+  const stack = packet(lesson.simulate(step), x, y, lesson.grid?.(step))
   const gaps = stack.slice(1).map((b, i) => {
     const a = stack[i]
     return { a, b, delta: a.z - b.z, edge: a.ids.filter((k) => b.ids.includes(k)) }

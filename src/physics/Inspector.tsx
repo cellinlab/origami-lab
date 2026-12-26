@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import type { Lesson } from '../lesson.ts'
 import { SectionView } from './SectionView.tsx'
 import { makeBends } from './bends.ts'
+import { MovingSection } from './MovingSection.tsx'
+import rolling from './rolling.json' with { type: 'json' }
 import report from './report.json' with { type: 'json' }
 import { ChevronDown, ChevronUp } from 'lucide-react'
 const pct = (r: number) => (100 * r).toFixed(2) + '%'
@@ -25,17 +27,16 @@ export function Inspector({
   )
   const check = useMemo(() => makeBends(lesson, report.thicknessMm), [lesson])
   const points = useMemo(() => lesson.simulate(t), [lesson, t])
-  const strain = useMemo(() => lesson.strain!(points), [lesson, points])
+  const strain = useMemo(() => lesson.strain!(points, t), [lesson, points, t])
   const bends = useMemo(() => check(points), [check, points])
   const peak = Math.max(...strain)
   const step = Math.ceil(t)
-  const row = report.adjusted[step - 2]
+  const row = (lesson.grid ? rolling : report).adjusted[step - 2]
+  const material = useMemo(() => lesson.grid?.(t) ?? lesson.material, [lesson, t])
   const triangles = useMemo(
     () =>
-      lesson.triangles.map(({ ids }) =>
-        ids.map((i) => lesson.material[i].toArray().join(',')).join(' '),
-      ),
-    [lesson],
+      lesson.triangles.map(({ ids }) => ids.map((i) => material[i].toArray().join(',')).join(' ')),
+    [lesson, material],
   )
   const over = row && Math.max(row.compressionBound, row.extensionBound) > report.warn
   return (
@@ -47,6 +48,20 @@ export function Inspector({
       </button>
       {expanded && (
         <div className="results">
+          <div className="scheme" aria-label="折痕模式">
+            <a
+              aria-current={!lesson.grid ? 'page' : undefined}
+              href={'?mode=sheet&step=' + t.toFixed(6)}
+            >
+              固定折痕
+            </a>
+            <a
+              aria-current={lesson.grid ? 'page' : undefined}
+              href={'?mode=rolling&step=' + t.toFixed(6)}
+            >
+              允许移动
+            </a>
+          </div>
           <div className="field">
             <svg viewBox="-1.44 -1.44 2.88 2.88" aria-label="原纸各面的主应变绝对值分布">
               <g aria-hidden="true" transform="rotate(45) scale(1 -1)">
@@ -66,10 +81,10 @@ export function Inspector({
                 {bends.flags.map(([i, j]) => (
                   <line
                     key={i + '-' + j}
-                    x1={lesson.material[i].x}
-                    y1={lesson.material[i].y}
-                    x2={lesson.material[j].x}
-                    y2={lesson.material[j].y}
+                    x1={material[i].x}
+                    y1={material[i].y}
+                    x2={material[j].x}
+                    y2={material[j].y}
                     stroke="#3c29bb"
                     strokeWidth=".048"
                   />
@@ -105,6 +120,18 @@ export function Inspector({
                     : row.intervals + ' 段通过'}
                 </b>
               </p>
+              {'rimFlags' in row && (
+                <p title="沿共边与共顶点向外量 3 mm。只检查这个范围外的相邻面。">
+                  邻接面 3 mm 外{' '}
+                  <b className={row.rimFlags || row.rimUnknown ? 'over' : ''}>
+                    {row.cornerBeyond + row.hingeBeyond
+                      ? '间距不足'
+                      : row.rimFlags || row.rimUnknown
+                        ? '待核对'
+                        : '通过'}
+                  </b>
+                </p>
+              )}
               <p title="紫线标出当前帧无法在相邻两面内放下最小折弯圆角的边">
                 折边余量{' '}
                 <b style={{ color: row.bendFlags ? '#3c29bb' : undefined }}>
@@ -122,11 +149,23 @@ export function Inspector({
                 伸长上界 <b>{pct(row.extensionBound)}</b>
               </p>
               <p>
-                最大偏移 <b>{row.maxDeviationMm.toFixed(2)} mm</b>
+                {'maxGridShiftMm' in row ? (
+                  <>
+                    原纸网格最大偏移 <b>{row.maxGridShiftMm.toFixed(2)} mm</b>
+                  </>
+                ) : (
+                  <>
+                    最大偏移 <b>{row.maxDeviationMm.toFixed(2)} mm</b>
+                  </>
+                )}
               </p>
             </>
           )}
-          <SectionView lesson={lesson} step={step} jump={jump} />
+          {lesson.grid ? (
+            <MovingSection lesson={lesson} step={step} jump={jump} />
+          ) : (
+            <SectionView lesson={lesson} step={step} jump={jump} />
+          )}
           <div className="options">
             <button aria-pressed={heat} onClick={toggle}>
               {heat ? '恢复纸色' : '映射到纸面'}

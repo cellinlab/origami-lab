@@ -5,10 +5,11 @@ import './style.css'
 import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
-if (new URLSearchParams(location.search).get('mode') === 'sheet') {
+const mode = new URLSearchParams(location.search).get('mode')
+if (mode === 'sheet' || mode === 'rolling') {
   root.render(<p role="alert">正在核对纸厚实验数据…</p>)
   import('./physics/experiment.ts')
-    .then(({ experiment }) => experiment(crane))
+    .then(({ experiment }) => experiment(crane, mode === 'rolling'))
     .then((lesson) => root.render(<App lesson={lesson} />))
     .catch((error) => {
       console.error(error)

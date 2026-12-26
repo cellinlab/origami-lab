@@ -88,7 +88,14 @@ export function makePaper(lesson: Lesson) {
   mesh.frustumCulled = false
   const normals = triangles.map(() => new Vector3())
   function update(p: Vector3[], step: number, eye: Vector3, heat = false) {
-    const strain = heat ? lesson.strain?.(p) : undefined
+    const strain = heat ? lesson.strain?.(p, step) : undefined
+    const atlas = lesson.grid?.(step)
+    if (atlas) {
+      triangles.forEach(({ ids }, i) =>
+        ids.forEach((id, j) => uv.setXY(3 * i + j, atlas[id].x, atlas[id].y)),
+      )
+      uv.needsUpdate = true
+    }
     triangles.forEach(({ ids }, i) =>
       ids.forEach((id, j) => pos.setXYZ(3 * i + j, ...p[id].toArray())),
     )
@@ -101,6 +108,7 @@ export function makePaper(lesson: Lesson) {
         if (other < 0) return 1.4
         const dot = normals[other].dot(n)
         if (dot < 0.99999) return Math.min(1.6, Math.sqrt(1 - dot) * 1.6)
+        if (atlas) return 0
         return lesson.crease(material[ids[(j + 1) % 3]], material[ids[(j + 2) % 3]], step)
       })
       const [tone, depth] = lesson.surface(i, step, eye, n)

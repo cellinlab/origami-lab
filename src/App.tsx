@@ -118,7 +118,7 @@ export function App({ lesson }: { lesson: Lesson }) {
         <span className="model">{lesson.name}</span>
         <a
           className="mode"
-          href={'?step=' + progress.toFixed(6) + (lesson.strain ? '' : '&mode=sheet')}
+          href={'?step=' + progress.toFixed(6) + (lesson.strain ? '' : '&mode=rolling')}
         >
           {lesson.strain ? '返回教程' : '纸厚实验'}
         </a>

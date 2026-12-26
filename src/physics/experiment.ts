@@ -1,5 +1,7 @@
 import type { Lesson } from '../lesson.ts'
 import { readTrajectory, strainField } from './playback.ts'
+import { readRolling } from './rolling.ts'
+import rolling from './rolling.json' with { type: 'json' }
 import report from './report.json' with { type: 'json' }
 const notes: Record<number, string> = {
   1: '150 mm 方纸，标称厚度 0.071 mm。假设辅助折线已经标好。三维视图显示纸张中面。',
@@ -14,15 +16,32 @@ const notes: Record<number, string> = {
   18: '先收拢两侧，再撑开翅膀。观察颈根的压缩变化。',
   17: '利用预设折痕，保持颈部张开，向内翻入喙尖。展开图可查看藏在纸层内的形变。',
 }
-export async function experiment(lesson: Lesson): Promise<Lesson> {
+export async function experiment(lesson: Lesson, moving = false): Promise<Lesson> {
   const response = await fetch('./physics/crane-071.bin?v=' + report.sha256.slice(0, 12))
   if (!response.ok) throw Error('trajectory unavailable')
-  const { pose } = await readTrajectory(await response.arrayBuffer(), lesson)
-  const metric = strainField(lesson)
+  const seed = await response.arrayBuffer()
+  const patch = moving
+    ? await fetch('./physics/rolling-071.bin?v=' + rolling.sha256.slice(0, 12))
+    : null
+  if (patch && !patch.ok) throw Error('rolling trajectory unavailable')
+  const dynamic = patch ? await readRolling(seed, await patch.arrayBuffer(), lesson) : undefined
+  const { pose } = dynamic ?? (await readTrajectory(seed, lesson))
+  const metric = dynamic?.strain ?? strainField(lesson)
+  const labels: Record<number, string> = moving
+    ? {
+        ...notes,
+        1: '150 mm 方纸，标称厚度 0.071 mm。允许折痕在纸面移动，观察变形和层间距。',
+        9: '先展开侧边，再提起顶层底角。查看折边两侧是否留够纸厚。',
+        11: '正面向中间收窄，给折痕留出调整位置。展开图显示网格在原纸上的移动。',
+        17: '颈部保持张开，把喙尖翻入。查看薄弱处的截面，留意共边附近的间距。',
+      }
+    : notes
   return {
     ...lesson,
     simulate: pose,
-    steps: lesson.steps.map(([title, text, ms], i) => [title, notes[i + 1] ?? text, ms]),
+    grid: dynamic?.grid,
+    fixed: dynamic?.fixed,
+    steps: lesson.steps.map(([title, text, ms], i) => [title, labels[i + 1] ?? text, ms]),
     surface: () => [0, 0],
     strain: metric,
     detail: undefined,
