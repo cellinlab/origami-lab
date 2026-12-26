@@ -63,6 +63,7 @@ struct Fit {
          volumeWeight = .07, lengthSpring = .000004;
 
   Grid &g;
+  double boundWeight = 0, midLimit = .014;
   double shear = 0;
   double bulk = 0, lower = .4, upper = 1.85;
   double flex = 0, limit = .5;
@@ -329,6 +330,30 @@ struct Fit {
       row(a, {}, (a.sq() - 1) * .5);
       row({}, b, (b.sq() - 1) * .5);
       row(b * .70710678118655, a * .70710678118655, a.dot(b) * .70710678118655);
+      // The two principal stretches of the material plane. Only the
+      // fixed-material local solve uses this extra penalty. Passing this
+      // filter still requires a separate check of all time intervals.
+      if (boundWeight > 0) {
+        if (origin.empty())
+          throw std::logic_error("requires fixed material");
+        const double phi = .5 * atan2(2 * a.dot(b), a.sq() - b.sq());
+        double C = cos(phi), S = sin(phi);
+        for (int z = 0; z < 2; z++) {
+          double h = z ? -S : C, l = z ? C : S;
+          V p = a * h + b * l;
+          double len = p.norm();
+          double err = len - std::clamp(len, 1 - midLimit, 1 + midLimit);
+          if (err == 0.)
+            continue;
+          s.metric += .5 * boundWeight * err * err;
+          if (!sys)
+            continue;
+          V j = p * ((h / m.w - l * m.skew / m.h) / len),
+            k = p * ((l / m.h) / len);
+          V grad[] = {(j + k) * -1, j, k};
+          sys->eq(m.f.data(), 3, grad, boundWeight * err, boundWeight);
+        }
+      }
       double v = m.strain(x);
       if (v > s.strain) {
         s.strain = v;

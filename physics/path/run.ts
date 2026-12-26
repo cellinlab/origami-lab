@@ -20,18 +20,24 @@ import specimens from '../../src/physics/body.json' with { type: 'json' }
 import { correct } from '../../src/physics/beak.ts'
 import { progress } from '../beak/check.ts'
 import { wedgeCheck } from '../round/wedge.ts'
+import { adjust } from '../../src/physics/fan.ts'
+const fan = process.argv.includes('--fan')
 const beak = process.argv.includes('--beak')
-const rounded = beak || process.argv.includes('--round')
-const flags = process.argv.slice(2).filter((s) => s !== '--round' && s !== '--beak')
+const rounded = fan || beak || process.argv.includes('--round')
+const flags = process.argv
+  .slice(2)
+  .filter((s) => s !== '--round' && s !== '--beak' && s !== '--fan')
 assert(!rounded || !flags.includes('--candidate'))
 assert(flags.every((f) => ['--record', '--accept', '--candidate'].includes(f)) && flags.length <= 1)
 assert.equal(endianness(), 'LE')
-const root = beak ? '.work/beak' : rounded ? '.work/round' : '.work/path'
-const file = beak
-  ? 'src/physics/beak.json'
-  : rounded
-    ? 'src/physics/rounds.json'
-    : 'src/physics/paths.json'
+const root = fan ? '.work/fan' : beak ? '.work/beak' : rounded ? '.work/round' : '.work/path'
+const file = fan
+  ? 'src/physics/fan.json'
+  : beak
+    ? 'src/physics/beak.json'
+    : rounded
+      ? 'src/physics/rounds.json'
+      : 'src/physics/paths.json'
 const audit = root + '/sweep'
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 mkdirSync(root, { recursive: true })
@@ -68,9 +74,11 @@ async function inspect(step: Step) {
   const base = decode(Uint8Array.from(ref).buffer)
   const source = unpack(Uint8Array.from(gunzipSync(bytes)).buffer, base, step)
   const plan = plans[step] as Plan
-  const patch = beak ? readFileSync('public/physics/beak.bin') : undefined
+  const patch = beak || (fan && step === 17) ? readFileSync('public/physics/beak.bin') : undefined
   const raw = patch ? correct(source, Uint8Array.from(gunzipSync(patch)).buffer) : source
-  const track = rounded ? refine(raw, plan) : source
+  const edit = fan ? readFileSync('public/physics/fan-' + step + '.bin') : undefined
+  const input = edit ? adjust(raw, step, Uint8Array.from(gunzipSync(edit)).buffer) : raw
+  const track = rounded ? refine(input, plan) : source
   const b = track.frame(track.pivot)
   const { count, pivot, series, frame } = track
   const motion = trajectory(track)
@@ -208,18 +216,19 @@ async function inspect(step: Step) {
             ),
           )
       : []
+  const wedge = patch || edit ? wedgeCheck(track) : undefined
   const correction = patch
     ? {
         hash: hash(patch),
         before: progress(refine(source, plan), goal),
         after: progress(track, goal),
-        wedge: wedgeCheck(track),
+        wedge: wedge!,
       }
     : undefined
-  if (correction) {
-    assert(correction.after.turnMin > 0 && correction.after.approachMin > 0)
-    assert(correction.wedge.jacobian[0] > 0)
-    assert(correction.wedge.peak >= summary.director / 0.071 - 1e-9)
+  if (correction) assert(correction.after.turnMin > 0 && correction.after.approachMin > 0)
+  if (wedge) {
+    assert(wedge.jacobian[0] > 0)
+    assert(wedge.peak >= summary.director / 0.071 - 1e-9)
     assert.equal(
       summary.failed + summary.uncertain + summary.hinges + summary.inverted + sample.wrong,
       0,
@@ -234,6 +243,9 @@ async function inspect(step: Step) {
     headings,
     hash: hash(bytes),
     ...(correction ? { beak: correction } : {}),
+    ...(edit
+      ? { fan: { hash: hash(edit), wedge: wedge!, nodes: gunzipSync(edit).readInt32LE(20) } }
+      : {}),
     goal: goal.toArray(),
     tip,
     errors,

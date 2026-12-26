@@ -26,7 +26,9 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 ### Local bends in a full sheet
 
-Open `?mode=round&step=9` or `?mode=round&step=17`. Select 回放最后 48 段 for a close-up of the beak. The corrected tip approaches the target without reversing over those intervals. The endpoint error fell from 2.30 to 1.91 mm. The projected angle reaches 40.6°, about 24° short of the tutorial. Neither boundary check detected penetration across the 246 intervals. **Both steps still fail the material screen.** See the [correction and trade-offs](specs/BEAK.md) and [mesh refinement](specs/ROUND.md).
+Open `?mode=round&step=9` or `?mode=round&step=17`. Use 定位最急折痕 for the critical crease or 逐段对比 for the continuous angle bounds. The peak bound fell from 139.6° to 130.3° in step 9 and from 120.8° to 117.0° in step 17. Two boundary checks found no penetration across 246 intervals. **Excessive local thickening and stretch still prevent physical acceptance.** See the [sharp fold checks](specs/FAN.md).
+
+Select 回放最后 48 段 in step 17 for a close-up of the beak. The tip approaches without reversing over those intervals and stops 1.91 mm from the target. Its projected angle reaches 40.6°, about 24° short of the tutorial. See the [beak correction](specs/BEAK.md) and [mesh refinement](specs/ROUND.md).
 
 ### Closed solid sections
 

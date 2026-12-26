@@ -17,6 +17,8 @@
     "physics:path": "node physics/path/run.ts",
     "physics:round": "node physics/path/run.ts --round",
     "physics:patches": "node physics/round/plan.ts",
+    "physics:angles": "node physics/fan/envelope.ts",
+    "physics:fan": "node physics/path/run.ts --fan",
     "physics:beak": "node physics/path/run.ts --beak",
     "physics:wedge": "node physics/round/check.ts"
   },

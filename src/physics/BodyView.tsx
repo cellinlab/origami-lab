@@ -48,12 +48,16 @@ import plans from './patches.json' with { type: 'json' }
 import rounds from './rounds.json' with { type: 'json' }
 import corrected from './beak.json' with { type: 'json' }
 import { correct } from './beak.ts'
+import fan from './fan.json' with { type: 'json' }
+import { adjust } from './fan.ts'
+import { FanMotion } from './FanMotion.tsx'
 import { BeakMotion } from './BeakMotion.tsx'
 import { Refinement } from './Refinement.tsx'
 import { StripView } from './StripView.tsx'
 import './body.css'
 
 type Row =
+  | (typeof fan)[number]
   | (typeof corrected)[number]
   | (typeof rounds)[number]
   | (typeof report)[number]
@@ -71,7 +75,7 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
   host.append(canvas)
   const controls = new OrbitControls(camera, canvas)
   controls.minZoom = 0.5
-  controls.maxZoom = 130
+  controls.maxZoom = 650
   const geometry = new BufferGeometry()
   const count = motion.skin.length * 9
   const xyz = new Float32BufferAttribute(new Float32Array(count), 3)
@@ -210,7 +214,13 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
     camera.position.copy(controls.target).addScaledVector(direction, 200)
     camera.near = 198
     camera.far = 202
-    camera.zoom = Math.min(115, span / (indices.length === 1 ? 2.6 : 3.5))
+    // The critical hinge is less than half a millimetre long. Size the
+    // local view from its actual material segment, including both skins.
+    if (indices.length === 2) {
+      const mid = (i: number) => pose[i].clone().lerp(pose[i + motion.n], 0.5)
+      const length = mid(indices[0]).distanceTo(mid(indices[1]))
+      camera.zoom = Math.min(controls.maxZoom, span / Math.max(0.85, 3 * length))
+    } else camera.zoom = Math.min(115, span / (indices.length === 1 ? 2.6 : 3.5))
     camera.updateProjectionMatrix()
     host.classList.add('tracking')
     controls.update()
@@ -337,9 +347,21 @@ function Viewer({
     setT(Math.min(1, Math.max(0, k / spans)))
   }
   const route = 'sample' in row ? row : undefined
+  function sharpest() {
+    if (!route) return
+    seek(route.crease.frame)
+    setMode('surface')
+    view.current?.locate(route.crease.edge, motion.sample(route.crease.frame / spans).p)
+  }
   const refinement = 'refinement' in row ? row.refinement : undefined
   const wedge =
-    'beak' in row ? row.beak.wedge : refinement ? wedges.find((w) => w.step === step) : undefined
+    'fan' in row
+      ? row.fan.wedge
+      : 'beak' in row
+        ? row.beak.wedge
+        : refinement
+          ? wedges.find((w) => w.step === step)
+          : undefined
   const support = useMemo(() => (track ? supports(track, step) : undefined), [track, step])
   const error = route
     ? sample.p[route.tip]
@@ -500,7 +522,16 @@ function Viewer({
                 ? '观察上层纸角沿弧线翻起，底层留在下方。'
                 : '观察喙尖如何翻入颈部。点「原试动终点」可对照修正前的位置。'}
             </p>
-            {'beak' in row && (
+            {'fan' in row ? (
+              <FanMotion step={step} index={index} seek={seek} locate={sharpest} />
+            ) : (
+              refinement && (
+                <a className="measure-toggle" href={'?mode=round&step=' + step}>
+                  查看急折修正
+                </a>
+              )
+            )}
+            {'beak' in row && row.beak && (
               <BeakMotion
                 index={index}
                 seek={seek}
@@ -686,14 +717,7 @@ function Viewer({
               °。要同时保住两面的厚度投影，模型在这里至少要把厚度方向的线段拉到原来的{' '}
               <b className="body-risk">{route.crease.minimum.toFixed(2)} 倍</b>。
             </p>
-            <button
-              className="measure-toggle"
-              onClick={() => {
-                seek(route.crease.frame)
-                setMode('surface')
-                view.current?.locate(route.crease.edge, motion.sample(route.crease.frame / spans).p)
-              }}
-            >
+            <button className="measure-toggle" onClick={sharpest}>
               跟随最急折痕 · 查看纸面变形
             </button>
             <StripView crease={route.crease} faces={motion.faces} u={sample.u} />
@@ -718,7 +742,10 @@ export function BodyView() {
     rounded && step === 17 && new URLSearchParams(location.search).get('before') !== '1'
       ? corrected[0]
       : undefined
-  const updated = beak ?? rounds.find((r) => r.step === step)!
+  const prior = new URLSearchParams(location.search).get('before')
+  const edit =
+    rounded && prior !== '1' && prior !== '2' ? fan.find((r) => r.step === step) : undefined
+  const updated = edit ?? beak ?? rounds.find((r) => r.step === step)!
   const route = rounded ? updated : paths.find((r) => r.step === step)!
   const [track, setTrack] = useState<Track>()
   const [motion, setMotion] = useState<Motion>(),
@@ -740,15 +767,17 @@ export function BodyView() {
       extended ? load('path-' + step, route.hash) : load('body-' + step + '-a', row.hash[0]),
       load('body-' + step + '-b', row.hash[1]),
       beak ? load('beak', beak.beak.hash).then(unzip) : undefined,
+      edit ? load('fan-' + step, edit.fan.hash).then(unzip) : undefined,
     ])
-      .then(async ([data, end, delta]) => {
+      .then(async ([data, end, delta, patch]) => {
         const b = decode(end)
         if (!extended) {
           setMotion(bodyMotion(decode(data), b))
           return
         }
         const raw = unpack(await unzip(data), b, step)
-        const path = delta ? correct(raw, delta) : raw
+        const source = delta ? correct(raw, delta) : raw
+        const path = patch ? adjust(source, step, patch) : source
         if (path.count !== route.count || path.pivot !== route.pivot) throw Error('route mismatch')
         if (!controller.signal.aborted) {
           const plan = plans[step] as Plan
@@ -767,7 +796,7 @@ export function BodyView() {
         if (!controller.signal.aborted) fail(true)
       })
     return () => controller.abort()
-  }, [row, step, route, extended, rounded, updated, beak])
+  }, [row, step, route, extended, rounded, updated, beak, edit])
   return (
     <main className="body-lab">
       <header>

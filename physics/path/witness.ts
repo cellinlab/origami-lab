@@ -9,7 +9,7 @@ export function minimumRatio(dot: number) {
     throw RangeError('invalid normal pair')
   return Math.sqrt(2 / (1 + Math.max(-1, Math.min(dot, 1))))
 }
-export function creaseCheck(b: Sheet) {
+export function hingeList(b: Sheet) {
   const pending = new Map<number, number>()
   const hinges: number[][] = []
   for (let k = 0; k < b.faces.length; k++) {
@@ -22,6 +22,10 @@ export function creaseCheck(b: Sheet) {
       else hinges.push([other, k, i, l])
     }
   }
+  return hinges
+}
+export function creaseCheck(b: Sheet) {
+  const hinges = hingeList(b)
   const normals = b.faces.map(() => new Vector3())
   let dot = 1
   const peak = { frame: -1, edge: [-1, -1], angle: 0, minimum: 1, measured: 1 }

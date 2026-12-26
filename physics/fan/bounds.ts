@@ -1,0 +1,77 @@
+import { Vector3 } from 'three'
+import type { Track } from '../../src/physics/path.ts'
+import { hingeList } from '../path/witness.ts'
+
+type Normal = [Vector3, Vector3, Vector3]
+type Coefficients = [number, number, number, number, number]
+// Normal of a linearly moving triangle in degree-two Bernstein form.
+function normal(p: Normal, q: Normal): Normal {
+  const x = p[1].clone().sub(p[0]),
+    y = p[2].clone().sub(p[0])
+  const a = q[1].clone().sub(q[0]),
+    b = q[2].clone().sub(q[0])
+  const mid = x.clone().cross(b).lerp(a.clone().cross(y), 0.5)
+  return [x.cross(y), mid, a.cross(b)]
+}
+function product([a, b, c]: Normal, [p, q, r]: Normal): Coefficients {
+  return [
+    a.dot(p),
+    0.5 * (a.dot(q) + b.dot(p)),
+    (a.dot(r) + 4 * b.dot(q) + c.dot(p)) / 6,
+    0.5 * (b.dot(r) + c.dot(q)),
+    c.dot(r),
+  ]
+}
+// Only obtuse turns matter here. For c <= 0, (A·B)_i >= c sqrt(X_i Y_i)
+// in coefficient space implies the same lower bound on normalized dots
+// through the interval, by weighted Cauchy-Schwarz. X,Y are the degree-4
+// coefficients of each squared normal length. Clamp acute bounds at 90°.
+function limit(a: Normal, b: Normal, x: Coefficients, y: Coefficients) {
+  let cos = 0
+  const z = product(a, b)
+  for (let i = 0; i < 5; i++) {
+    if (!(x[i] > 0 && y[i] > 0)) throw Error('normal interval requires subdivision')
+    cos = Math.min(cos, z[i] / Math.sqrt(x[i] * y[i]))
+  }
+  return (Math.acos(Math.max(-1, cos)) * 180) / Math.PI
+}
+export function envelope(track: Track) {
+  let a = track.frame(0)
+  const hinges = hingeList(a)
+  const maxima = new Float64Array(hinges.length)
+  const curve = []
+  let peak = 0,
+    span = -1,
+    edge = [-1, -1]
+  for (let k = 1; k < track.count; k++) {
+    const b = track.frame(k)
+    if (a.faces !== b.faces) throw Error('different topologies')
+    const normals = a.faces.map(([i, j, l]) =>
+      normal([a.x[i], a.x[j], a.x[l]], [b.x[i], b.x[j], b.x[l]]),
+    )
+    const sq = normals.map((n) => product(n, n))
+    let bound = 0
+    for (let h = 0; h < hinges.length; h++) {
+      const [i, j, u, v] = hinges[h]
+      const angle = limit(normals[i], normals[j], sq[i], sq[j])
+      maxima[h] = Math.max(maxima[h], angle)
+      bound = Math.max(bound, angle)
+      if (angle > peak) {
+        peak = angle
+        span = k - 1
+        edge = [u, v]
+      }
+    }
+    curve.push(bound)
+    a = b
+  }
+  const thresholds = [100, 110, 120, 130]
+  return {
+    peak,
+    span,
+    edge,
+    thresholds,
+    above: thresholds.map((t) => maxima.filter((a) => a > t).length),
+    curve,
+  }
+}
