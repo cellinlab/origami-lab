@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { beakSide, triangles } from '../models/crane/pattern.ts'
+import { beakSide, material, mm, triangles } from '../models/crane/pattern.ts'
 import type { Lesson } from '../lesson.ts'
 import report from './report.json' with { type: 'json' }
 
@@ -15,7 +15,13 @@ export function packet(p: Vector3[], x: number, y: number) {
         area = u + v + w
       if (Math.abs(area) < 1e-10 || Math.min(u / area, v / area, w / area) < 1e-7) return []
       const tip = face.facet >= 3 && face.points.some((n) => beakSide(n.local) > 1e-8)
-      return [{ z: (u * a.z + v * b.z + w * c.z) / area, index, ids, ...face, tip }]
+      const uv = material[ids[0]]
+        .clone()
+        .multiplyScalar(u / area)
+        .addScaledVector(material[ids[1]], v / area)
+        .addScaledVector(material[ids[2]], w / area)
+        .multiplyScalar(mm)
+      return [{ uv, z: (u * a.z + v * b.z + w * c.z) / area, index, ids, ...face, tip }]
     })
     .sort((a, b) => b.z - a.z)
 }

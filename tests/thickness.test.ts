@@ -10,6 +10,8 @@ import report from '../src/physics/report.json' with { type: 'json' }
 import { pliesAt, strip } from '../physics/stack.ts'
 import { arcPoint, probe, section } from '../src/physics/section.ts'
 
+import { creaseBands, localFit, planBand, roomAt, ribbonPoint } from '../src/physics/ribbon.ts'
+
 const bytes = Uint8Array.from(readFileSync('public/physics/crane-071.bin'))
 const { pose, times } = await readTrajectory(bytes.buffer, crane)
 const strain = strainField(crane)
@@ -150,4 +152,68 @@ test('cylindrical section preserves neutral arclength and through-thickness spac
       assert(Math.abs(length - 6) < 1e-5)
     }
   assert.throws(() => arcPoint(0, Math.PI, h, -h))
+})
+
+test('material panel limits ignore fan diagonals and distinguish midpoint from ray', () => {
+  const d = report.thicknessMm
+  const radius = d / (2 * report.warn)
+  for (const t of [9, 17]) {
+    const w = probe({ ...crane, simulate: pose }, t)!
+    const bands = creaseBands(w)
+    const hinge = section(crane, pose(t), w)!
+    const p = localFit(w, hinge.theta, radius, d)
+    assert(p.middle[0] > hinge.run)
+    assert(p.middle.every((v, k) => v > p.required[k]))
+    if (t === 9) {
+      assert(p.fraction === 1 && p.available[0] > 11)
+    } else {
+      assert(p.stations.every((u) => Math.abs(u - 6.002) < 0.001))
+      assert(Math.abs(p.middle[1] - 3.750128) < 1e-5)
+      assert(Math.abs(p.available[1] - 2.256726) < 1e-5)
+      assert(Math.abs(p.fraction - 0.297516) < 1e-5)
+      assert(p.maxRadius < radius && p.stations.every((u) => u > p.end))
+      // Correspondence and orientation at either end of the nested fold.
+      for (const t of [12, 14, 16, 16.5, 17, 18]) {
+        const guide = simulate(t, true, assisted)
+        for (let k = 0; k < 2; k++)
+          assert(guide[bands[0].edge[k]].distanceTo(guide[bands[1].edge[k]]) < 1e-7)
+      }
+    }
+    // Independent pointwise classification against axial clipping.
+    for (const theta of [0, 0.4, hinge.theta, Math.PI]) {
+      const q = planBand(bands, theta, radius, d)
+      for (let k = 0; k <= 200; k++) {
+        const u = (k * q.length) / 200
+        assert.equal(
+          roomAt(bands, u).every((v, j) => v + 1e-8 >= q.required[j]),
+          u >= q.start && u <= q.end,
+        )
+      }
+    }
+    assert.equal(planBand(bands, Math.PI, 20, d).fraction, 0)
+  }
+})
+test('paired cylinders stay tangent with free slip for a full half turn', () => {
+  const d = report.thicknessMm,
+    h = d / 2
+  const w = probe({ ...crane, simulate: pose }, 17)!
+  const fit = localFit(w, Math.PI, 1.775, d)
+  const r = Math.floor(fit.maxRadius * 1000) / 1000
+  assert(r > 1.36 && r < 1.37 && h / r > report.warn)
+  for (let i = 0; i <= 64; i++) {
+    const theta = (Math.PI * i) / 64
+    const patch = localFit(w, theta, r, d)
+    assert(patch.stations.every((u) => u >= patch.start && u <= patch.end))
+    assert(Math.abs(patch.slip - theta * d) < 1e-12)
+    for (const sign of [-1, 1])
+      for (let j = 0; j <= 100; j++) {
+        const a = (Math.min(j / 85, 1) * theta) / 2
+        const over = Math.max(0, j - 85) * 0.01
+        const u = patch.stations[0]
+        const p = (radius: number, offset: number) =>
+          new Vector3(...ribbonPoint(u, sign * (radius * a + over), theta, r, radius, offset))
+        assert(p(r, h).distanceTo(p(r + d, -h)) < 1e-11)
+        assert(Math.abs(p(r, 0).distanceTo(p(r + d, 0)) - d) < 1e-11)
+      }
+  }
 })

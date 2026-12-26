@@ -269,3 +269,33 @@ header .mode {
     margin-block: 4px 6px;
   }
 }
+.cut .strip {
+  background: #f6d3c6;
+  height: 10px;
+  position: relative;
+  margin: 16px 0 8px;
+}
+.cut .strip div {
+  position: absolute;
+  height: 100%;
+  background: #82bda8;
+}
+.cut .strip i {
+  position: absolute;
+  width: 2px;
+  height: 18px;
+  background: #2d2431;
+  top: -4px;
+  transform: translateX(-50%);
+}
+.cut .strip i.hit {
+  background: #d3481f;
+}
+.strip-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #645749;
+  margin-bottom: 10px;
+}

@@ -20,7 +20,7 @@ Open the printed URL. The finished crane appears first. Select **重新开始** 
 
 ## Thickness experiment
 
-Open `?mode=sheet&step=9` or `?mode=sheet&step=17` on localhost or HTTPS. Inspect strain on the sheet and the unfolded map. Select the highlighted cross section to vary the radius of a single bend.
+Open `?mode=sheet&step=9` or `?mode=sheet&step=17` on localhost or HTTPS. Inspect strain on the sheet and the unfolded map. Select the highlighted cross section to vary the bend radius and compare the available paper at the midpoint and the probe. Step 17 includes a local pair of nested bends with free slip.
 
 **This path is not ready for hardware.** At a nominal thickness of 0.071 mm, continuous non-incident vertex/face and edge/edge checks cleared 1,204 segments. Local sections at both folds still have insufficient clearance near shared creases. Excessive membrane strain starts at step 11. See the [numeric audit](specs/THICKNESS.md) and [passive test fixture](specs/PROBE.md). No physical test has been performed.
 

@@ -170,6 +170,7 @@ if (!solve && !custom) {
   const { readTrajectory } = await import('../src/physics/playback.ts')
   const { crane } = await import('../src/models/crane/index.ts')
   const { probe, section } = await import('../src/physics/section.ts')
+  const { localFit } = await import('../src/physics/ribbon.ts')
   const { pose } = await readTrajectory(Uint8Array.from(readFileSync(published)).buffer, crane)
   const lab = { ...crane, simulate: pose }
   for (const t of [9, 17]) {
@@ -177,6 +178,8 @@ if (!solve && !custom) {
     assert(cut, 'missing packet')
     const hinge = section(lab, pose(t), cut)
     assert(hinge, 'section edge missing')
+    const patch = localFit(cut, hinge.theta, d / (2 * warn), d)
+    const turn = localFit(cut, Math.PI, d / (2 * warn), d)
     console.log(
       'Step',
       t,
@@ -185,8 +188,14 @@ if (!solve && !custom) {
       cut.worst.delta,
       'short gaps',
       cut.short.length,
-      'bend footprint per side, mm',
-      hinge.run,
+      'panel midpoint / witness / required per side (mm)',
+      patch.middle.at(-1),
+      patch.available.at(-1),
+      patch.required.at(-1),
+      'axis fraction at trial radius',
+      patch.fraction,
+      'witness radius limit at 180 degrees (mm)',
+      turn.maxRadius,
     )
     if (cut.short.length) cutFailures.push(t)
   }
