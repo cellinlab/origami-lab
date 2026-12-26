@@ -62,8 +62,11 @@ test('every sample preserves metric, joins and area without transverse face cros
     speed = 0,
     previous = flat
   const digest = createHash('sha256')
-  for (let i = 0; i <= 1700; i++) {
-    const t = 1 + i / 100
+  const samples = new Set(Array.from({ length: 1701 }, (_, i) => (100 + i) / 100))
+  for (const start of [8, 16])
+    for (let k = 0; k <= 1000; k++) samples.add((1000 * start + k) / 1000)
+  samples.add(8 + 1 / 3)
+  for (const t of [...samples].sort((a, b) => a - b)) {
     const p = simulate(t, true)
     digest.update(
       p
@@ -84,6 +87,7 @@ test('every sample preserves metric, joins and area without transverse face cros
     assert.deepEqual(collisions(p, triangles), [], 'transverse intersection at ' + t)
   }
   console.log({
+    samples: samples.size,
     vertices: flat.length,
     triangles: triangles.length,
     edges: edges.size,
@@ -96,7 +100,7 @@ test('every sample preserves metric, joins and area without transverse face cros
 })
 
 test('one-sided limits agree at every phase change', () => {
-  for (const t of [...Array.from({ length: 16 }, (_, i) => i + 2), 8 + 1 / 3, 9.5]) {
+  for (const t of [...Array.from({ length: 16 }, (_, i) => i + 2), 8 + 1 / 3, 9.5, 16.2, 16.4]) {
     const a = simulate(t - 1e-8, true),
       b = simulate(t + 1e-8, true)
     assert.ok(a.every((v, i) => v.distanceTo(b[i]) < 1e-4))

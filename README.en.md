@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Open the printed URL. The finished crane appears first. Select **重新开始** to return to the square. Step with the arrow keys, pause, resume, replay, or drag the timeline to inspect an intermediate pose. Drag to orbit, scroll or pinch to zoom. Reset to restore the guided camera. Try watching the side edges during the petal fold from step 8 to 9.
+Open the printed URL. The finished crane appears first. Select **重新开始** to return to the square. Step with the arrow keys, pause, resume, replay, or drag the timeline to inspect an intermediate pose. Drag to orbit, scroll or pinch to zoom. Reset to restore the guided camera. Append `?step=8.67` to inspect the petal fold or `?step=16.7` to see the beak tuck between the two sides of the raised neck.
 
 ## Verify and extend
 
@@ -27,9 +27,9 @@ npm run preview
 npm run --silent pose -- 8.7 > pose.json
 ```
 
-Each zero-based index in `triangles` refers to the same point in `materialXY` and `positions`, in mm. The static build goes to `dist/`. No site has been deployed.
+Each zero-based index in `triangles` refers to the same point in `materialXY` and `positions`, in mm. The signed `layerRanks` follow the material normals in triangle order. The static build goes to `dist/`. No site has been deployed.
 
-React controls an 18-step lesson. Three.js renders a single 150 mm square constrained by rigid faces and shared creases. The tests sample 1,701 poses for edge lengths, area, seam closure and transverse triangle crossings. The zero-thickness model allows stacked faces. It does not certify continuous collision avoidance, global layer order, forces, material response or physical feasibility.
+React controls an 18-step lesson. Three.js renders a single 150 mm square constrained by rigid faces and shared creases. The tests sample 3,502 poses for edge lengths, area, seam closure and transverse triangle crossings. At 348 poses they also check overlap order, contact direction and interleaving along seams. The zero-thickness model allows stacked faces. It does not certify continuous collision avoidance, global layer order, forces, material response or physical feasibility.
 
 See the [derivation and test scope](specs/KINEMATICS.md), [tutorial sources](specs/SOURCES.md) and [project goals](specs/VISION.md) in Chinese. To contribute a new model, implement [Lesson](src/lesson.ts) alongside the [crane](src/models/crane/index.ts) with sources, constraints, tests and known failure cases.
 

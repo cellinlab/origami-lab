@@ -3,11 +3,15 @@ import type { Lesson } from './lesson.ts'
 
 export function usePlayback(lesson: Lesson) {
   const total = lesson.steps.length
-  const [step, setStep] = useState(total)
-  const [progress, setProgress] = useState(total)
+  // Inspection links can open mid-fold without starting playback.
+  const [progress, setProgress] = useState(() => {
+    const t = Number(new URLSearchParams(window.location.search).get('step'))
+    return t >= 1 && t <= total ? Math.round(t * 1000) / 1000 : total
+  })
+  const [step, setStep] = useState(Math.ceil(progress))
   const [moving, setMoving] = useState(false)
   const frame = useRef(0),
-    current = useRef(total)
+    current = useRef(progress)
   const paint = useCallback((value: number) => {
     current.current = value
     setProgress(value)

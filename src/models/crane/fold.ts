@@ -7,6 +7,8 @@ import {
   K,
   bill,
   billSlope,
+  beakSide,
+  reliefSide,
   copies,
   material,
   mm,
@@ -22,6 +24,7 @@ const X = xyz(1),
   Y = xyz(0, 1)
 const turn = (p: Vector3, o: Vector3, axis: Vector3, angle: number) =>
   p.sub(o).applyAxisAngle(axis, angle).add(o)
+export const beakStart = 16.4
 export const clamp = (t: number) => Math.min(1, Math.max(0, t))
 const ease = (t: number) => 0.5 - 0.5 * cos(PI * clamp(t))
 const pulse = (t: number) => ease(1 - Math.abs(2 * t - 1))
@@ -88,14 +91,11 @@ function finish(n: Node, face: Panel, t: number) {
   const { s, f, facet } = face,
     { x, y } = n.local
   const right = s > 0
-  const open = right ? 13 : 16
+  const open = right ? 13 : 15
   const spread = span * ease(t - 17)
   const a = (PI / 2) * (ease(t - open + 1) - ease(t - open)) + spread
   const r = xyz(s * cos(a), 0, f * sin(a))
   const p = r.clone().multiplyScalar(x).addScaledVector(Y, y)
-  if (!right && t > 14 && t < 15 && y + 1 + billSlope * x < bill) {
-    turn(p, xyz(0, bill - 1), xyz(s, -billSlope).normalize(), PI * pulse(t - 14))
-  }
   if (facet === 1 || facet === 2) {
     const h = y - root - pitch * x
     if (h > 0 && spread > 0) {
@@ -109,8 +109,31 @@ function finish(n: Node, face: Panel, t: number) {
   const theta = 2 * atan2(m, cos(a))
   const d = xyz(s * sin(theta), cos(theta))
   p.addScaledVector(d.clone().add(Y), depth)
-  const reach = bill - 1 - y - billSlope * x
-  if (!right && reach > 0) {
+  if (right || t <= 16 || reliefSide(n.local) <= 0) return p
+  const reach = beakSide(n.local)
+  if (t < 17) {
+    const e = xyz(s * cos(theta), -sin(theta))
+    const crease = e.clone().addScaledVector(d, billSlope).normalize()
+    if (t <= beakStart) {
+      // Press both layers together, then return to the straight neck.
+      if (reach <= 0) return p
+      const pivot = xyz(0, H).addScaledVector(d, H + 1 - bill)
+      return turn(p, pivot, crease, -PI * pulse((t - 16) / (beakStart - 16)))
+    }
+    // Keep the root fixed. At the pivot the two mirrored flaps temporarily
+    // bend about a transverse line T perpendicular to the beak crease.
+    // Only the beak sector and the small strip between T and the crease move.
+    const beta = atan2(1, billSlope)
+    const gamma = 2 * beta * ease((t - beakStart) / (17 - beakStart))
+    const projection = cos(beta) / cos(beta - gamma)
+    const lift = Math.sqrt(Math.max(0, 1 - projection * projection))
+    const along = reach > 0 ? x / sin(beta) : reliefSide(n.local) * cos(beta)
+    p.addScaledVector(crease, (projection - 1) * along)
+    p.z += f * lift * along
+    if (reach > 0)
+      p.addScaledVector(e, reach * sin(gamma)).addScaledVector(d, reach * (cos(gamma) - 1))
+  } else if (reach > 0) {
+    // The tip is already tucked. Preserve its shared spine as the wings open.
     const angle = theta + 2 * atan2(cos(a), billSlope)
     p.addScaledVector(xyz(s * sin(angle), cos(angle)).sub(d), reach)
   }

@@ -49,15 +49,21 @@ export function makeScene(lesson: Lesson, canvas: HTMLCanvasElement, onOrbit: ()
       .multiplyScalar(center.x)
       .addScaledVector(up, center.y)
       .addScaledVector(rec, center.z)
-    paper.mesh.position.copy(focus).negate()
     const mobile = width < 640
     const fitWidth = width * 0.8,
       fitHeight = height * (mobile ? 0.63 : 0.72)
-    const unit = Math.max(
+    let unit = Math.max(
       size.x / fitWidth,
       size.y / fitHeight,
       lesson.minFrame(t) / Math.min(fitWidth, fitHeight),
     )
+    const detail = lesson.detail?.(t)
+    if (detail) {
+      focus.lerp(points[detail.vertex], detail.weight)
+      const target = detail.width / Math.min(fitWidth, fitHeight)
+      unit += (target - unit) * detail.weight
+    }
+    paper.mesh.position.copy(focus).negate()
     camera.left = (-unit * width) / 2
     camera.right = -camera.left
     camera.top = unit * height * (mobile ? 0.52 : 0.48)

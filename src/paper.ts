@@ -15,7 +15,7 @@ void main(){
   light=shade.x;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   // Only break depth ties in the display. No offsets in the model.
-  gl_Position.z-=shade.y*0.000004;
+  gl_Position.z-=shade.y*0.00000065;
 }`
 const fragmentShader = `
 varying vec3 vBary, vSeam, vNormal;
@@ -96,7 +96,7 @@ export function makePaper(lesson: Lesson) {
         if (dot < 0.99999) return Math.min(1.6, Math.sqrt(1 - dot) * 1.6)
         return lesson.crease(material[ids[(j + 1) % 3]], material[ids[(j + 2) % 3]], step)
       })
-      const [tone, depth] = lesson.surface(i, step, eye)
+      const [tone, depth] = lesson.surface(i, step, eye, n)
       for (let j = 0; j < 3; j++) {
         seam.setXYZ(i * 3 + j, edges[0], edges[1], edges[2])
         shade.setXY(i * 3 + j, tone, depth)

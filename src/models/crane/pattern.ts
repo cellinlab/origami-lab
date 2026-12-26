@@ -9,6 +9,11 @@ export const root = 0.555
 export const pitch = 0.55
 export const bill = 0.39
 export const billSlope = 1.38
+// Coordinates at the beak pivot. v points up the raised neck.
+// The temporary opening hinge is perpendicular to the permanent crease.
+export const tipDepth = (p: Vector2) => bill - 1 - p.y
+export const beakSide = (p: Vector2) => tipDepth(p) - billSlope * p.x
+export const reliefSide = (p: Vector2) => tipDepth(p) + p.x / billSlope
 export const tilt = (s: number) => (s < 0 ? 0.37 : 0.425)
 export const span = 0.405
 const v = (x: number, y: number) => new Vector2(x, y)
@@ -68,7 +73,11 @@ function sector(s: number, f: number, facet: number) {
   if (facet === 1 || facet === 2) cuts.push((n) => n.local.y - root - pitch * n.local.x)
   if (facet >= 3) {
     cuts.push((n) => n.local.y - H + tilt(s) * n.local.x)
-    if (s < 0) cuts.push((n) => n.local.y + 1 - bill + billSlope * n.local.x)
+    if (s < 0)
+      cuts.push(
+        (n) => beakSide(n.local),
+        (n) => reliefSide(n.local),
+      )
   }
   return split(nodes, tuck).flatMap((piece) => {
     const turned = piece.some((n) => tuck(n) > eps)
