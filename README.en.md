@@ -28,6 +28,12 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 Inspect `?mode=body&step=9` or `?mode=body&step=17`. Select **剖开测线** to cut through the six or eight layers. This separate experiment covers one short motion near the end of each step, with fixed material coordinates. Continuous checks detected no boundary crossings or inverted tetrahedra in these two segments. Excessive shear and stretch remain inside the solid. Neither full step has been validated for physical paper. Run `npm run physics:body` to check the data or see the [method and results](specs/BODY.md).
 
+### Longer solid trajectories
+
+Open `?mode=path&step=9` or `?mode=path&step=17` to step through the petal fold and the inside reverse fold. Compare a fixed section with one that follows a mark on the beak. The panel also includes an isolated strip with a finite bend radius.
+
+Two independent checks detected no boundary crossings over 246 intervals in these two separate trials. **Both trials exceed the deformation screen.** The final projected angle between the beak and the neck reaches 39.2° against the tutorial target of 64.6°. Neither physical feasibility nor continuity with the rest of the crane has been established. Run `npm run physics:path` to check the browser assets. See the [method and limitations](specs/PATH.md).
+
 ## Verify and extend
 
 ```sh

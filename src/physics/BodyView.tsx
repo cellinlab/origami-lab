@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, RotateCcw, Scan, Pause, Play } from 'lucide-react'
+import {
+  ArrowLeft,
+  RotateCcw,
+  Scan,
+  Pause,
+  Play,
+  ChevronLeft,
+  ChevronRight,
+  Focus,
+} from 'lucide-react'
 import {
   AmbientLight,
   Box3,
@@ -30,13 +39,16 @@ import {
 } from './body.ts'
 import { verifyHash } from './playback.ts'
 import report from './body.json' with { type: 'json' }
+import paths from './paths.json' with { type: 'json' }
+import { trajectory, unpack, follow, type Track } from './path.ts'
+import { StripView } from './StripView.tsx'
 import './body.css'
 
-type Row = (typeof report)[number]
+type Row = (typeof report)[number] | (typeof paths)[number]
 type Mode = 'paper' | 'surface' | 'travel'
 type Sample = ReturnType<Motion['sample']>
 
-function viewport(host: HTMLElement, motion: Motion, step: Step) {
+function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) {
   const scene = new Scene(),
     renderer = new WebGLRenderer({ antialias: true, alpha: true })
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 700)
@@ -76,21 +88,27 @@ function viewport(host: HTMLElement, motion: Motion, step: Step) {
   cap.frustumCulled = false
   scene.add(cap)
   let current: Vector3[] = []
+  let line: readonly number[] = station[step]
   function paintCut() {
     if (!cap.visible || !current.length) return
     cap.geometry.dispose()
     cap.geometry = new BufferGeometry()
     cap.geometry.setAttribute(
       'position',
-      new Float32BufferAttribute(slice(current, motion, station[step][1]), 3),
+      new Float32BufferAttribute(slice(current, motion, line[1]), 3),
     )
   }
   const draw = () => renderer.render(scene, camera)
   controls.addEventListener('change', draw)
   const box = new Box3().setFromPoints(motion.sample(1).p)
+  if (track) {
+    const v = new Vector3()
+    for (const points of track.series)
+      for (let i = 0; i < motion.n; i++) box.expandByPoint(v.fromArray(points, 3 * i))
+  }
   const center = box.getCenter(new Vector3()),
     size = box.getSize(new Vector3())
-  const span = Math.max(size.x, size.y) * 1.26
+  const span = Math.max(size.x, size.y, size.z) * 1.26
   function resize() {
     const { clientWidth: w, clientHeight: h } = host
     if (!w || !h) return
@@ -102,15 +120,23 @@ function viewport(host: HTMLElement, motion: Motion, step: Step) {
     camera.updateProjectionMatrix()
     draw()
   }
-  function focus(detail: boolean) {
-    const [x, y] = station[step]
+  function focus(detail: boolean, head = false) {
+    const [x, y] = line
     material.clippingPlanes = detail ? [new Plane(new Vector3(0, 1, 0), -y)] : []
     cap.visible = detail
     paintCut()
-    const target = detail ? new Vector3(x, y, 0) : center
-    camera.position.copy(target).add(detail ? new Vector3(0, -190, 12) : new Vector3(-65, 48, 220))
+    const target = detail ? new Vector3(x, y, 0) : head ? new Vector3(-44, 54, 0) : center
+    camera.position
+      .copy(target)
+      .add(
+        detail
+          ? new Vector3(0, -190, 12)
+          : head
+            ? new Vector3(-25, 9, 220)
+            : new Vector3(-65, 48, 220),
+      )
     camera.up.set(0, 1, 0)
-    camera.zoom = detail ? span / 10 : 1
+    camera.zoom = detail ? span / 10 : head ? span / 52 : 1
     camera.updateProjectionMatrix()
     controls.target.copy(target)
     controls.update()
@@ -119,7 +145,7 @@ function viewport(host: HTMLElement, motion: Motion, step: Step) {
   const observer = new ResizeObserver(resize)
   observer.observe(host)
   resize()
-  focus(false)
+  focus(false, !!track && step === 17)
   const peak = Math.max(...motion.travel),
     front = new Color('#df361b'),
     back = new Color('#f4e1c6'),
@@ -128,7 +154,14 @@ function viewport(host: HTMLElement, motion: Motion, step: Step) {
     hot = new Color('#df1c0b'),
     ink = new Color('#162e65'),
     scratch = new Color()
-  function paint({ p, u }: Sample, mode: Mode) {
+  function paint({ p, u }: Sample, mode: Mode, next: readonly number[]) {
+    if (cap.visible && material.clippingPlanes?.length) {
+      const delta = new Vector3(next[0] - line[0], next[1] - line[1], 0)
+      material.clippingPlanes[0].constant = -next[1]
+      controls.target.add(delta)
+      camera.position.add(delta)
+    }
+    line = next
     let k = 0,
       paintIndex = 0
     for (const tri of motion.skin) {
@@ -177,9 +210,14 @@ function viewport(host: HTMLElement, motion: Motion, step: Step) {
 }
 
 // Horizontal cut through the same closed surface as the 3D view.
-function section(motion: Motion, { p }: Sample, step: Step) {
-  const [x, y] = station[step]
-  const { cuts, gaps } = measure(p, motion.skin, x, y)
+function section(motion: Motion, { p }: Sample, [x, y]: readonly number[]) {
+  let measurement
+  try {
+    measurement = measure(p, motion.skin, x, y)
+  } catch (e) {
+    if (!(e instanceof Error && e.message === 'ambiguous measurement')) throw e
+  }
+  const { cuts, gaps } = measurement ?? { cuts: [], gaps: [] }
   const path: string[] = []
   for (const tri of motion.skin) {
     const points: number[][] = []
@@ -192,47 +230,81 @@ function section(motion: Motion, { p }: Sample, step: Step) {
     }
     if (points.length === 2) path.push('M' + points[0].join(' ') + 'L' + points[1].join(' '))
   }
-  return { cuts, gaps, path: path.join('') }
+  return { cuts, gaps, path: path.join(''), ambiguous: !measurement }
 }
 
 const percent = (r: number) => (100 * r).toFixed(2) + '%'
-function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row }) {
+function Viewer({
+  motion,
+  step,
+  row,
+  track,
+}: {
+  motion: Motion
+  step: Step
+  row: Row
+  track?: Track
+}) {
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof viewport> | null>(null)
   const [t, setT] = useState(1),
     [play, setPlay] = useState(false),
     [mode, setMode] = useState<Mode>('paper')
   const sample = useMemo(() => motion.sample(t), [motion, t])
-  const { cuts, gaps, path } = useMemo(() => section(motion, sample, step), [motion, sample, step])
-  const { sweep: r, bulk, layers } = row
-  const groups = layers[0].center
+  const [fixed, setFixed] = useState(false)
+  const line = useMemo(
+    () => (track && !fixed ? follow(track, step, t) : station[step]),
+    [track, step, t, fixed],
+  )
+  const { cuts, gaps, path, ambiguous } = useMemo(
+    () => section(motion, sample, line),
+    [motion, sample, line],
+  )
+  const extent = Math.max(3.5, ...cuts.map((z) => Math.abs(z) * 1.05))
+  const scale = extent / 3.5
+  const spans = (track?.count ?? 2) - 1
+  const index = t * spans
+  const seek = (k: number) => {
+    setPlay(false)
+    setT(Math.min(1, Math.max(0, k / spans)))
+  }
+  const route = 'sample' in row ? row : undefined
+  const error = route
+    ? sample.p[route.tip]
+        .clone()
+        .lerp(sample.p[route.tip + motion.n], 0.5)
+        .distanceTo(new Vector3().fromArray(route.goal))
+    : 0
+  const { sweep: r, bulk } = row
+  const layers = 'layers' in row ? row.layers : []
+  const groups = layers[0]?.center ?? []
   const inFront = groups.filter((id) => id === 1).length
   const inBack = groups.filter((id) => id === -1).length
   const bill = groups.length - inFront - inBack
   const stable = layers.every((sample) => !sample.wrong && sample.center.join() === groups.join())
-  const [x, y] = station[step]
+  const [x, y] = line
   useEffect(() => {
-    const v = viewport(host.current!, motion, step)
+    const v = viewport(host.current!, motion, step, track)
     view.current = v
     return () => {
       view.current = null
       v.dispose()
     }
-  }, [motion, step])
+  }, [motion, step, track])
   useEffect(() => {
-    view.current?.paint(sample, mode)
-  }, [sample, mode])
+    view.current?.paint(sample, mode, line)
+  }, [sample, mode, line])
   useEffect(() => {
     if (!play) return
     let last = performance.now()
     const id = window.setInterval(() => {
       const now = performance.now(),
-        dt = (now - last) / 3500
+        dt = (now - last) / (track ? 8500 : 3500)
       last = now
       setT((v) => Math.min(1, v + dt))
     }, 40)
     return () => clearInterval(id)
-  }, [play])
+  }, [play, track])
   useEffect(() => {
     if (t === 1) setPlay(false)
   }, [t])
@@ -254,6 +326,15 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
           ))}
         </div>
         <div className="body-tool views-body">
+          {track && step === 17 && (
+            <button
+              aria-label="聚焦鹤喙"
+              title="聚焦鹤喙"
+              onClick={() => view.current?.focus(false, true)}
+            >
+              <Focus size={17} />
+            </button>
+          )}
           <button onClick={() => view.current?.focus(true)}>
             <Scan size={17} />
             剖开测线
@@ -263,6 +344,16 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
           </button>
         </div>
         <div className="body-controls">
+          {track && (
+            <div className="shortcuts">
+              <button onClick={() => seek(0)}>起点</button>
+              {track.pivot !== spans && (
+                <button onClick={() => seek(track.pivot)}>原试动终点</button>
+              )}
+              <button onClick={() => seek(spans)}>终点</button>
+              <a href={'?mode=body&step=' + step}>对照短试动</a>
+            </div>
+          )}
           <small>
             {mode === 'paper'
               ? '拖动旋转 · 滚轮缩放 · 右键平移'
@@ -272,7 +363,7 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
           </small>
           <div>
             <button
-              aria-label={play ? '暂停' : '播放末端试动'}
+              aria-label={play ? '暂停' : track ? '播放厚纸轨迹' : '播放末端试动'}
               onClick={() => {
                 if (t === 1) setT(0)
                 setPlay(!play)
@@ -280,9 +371,19 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
             >
               {play ? <Pause size={18} /> : <Play size={18} />}
             </button>
-            <span>试动起点</span>
+            {track ? (
+              <button
+                aria-label="上一帧"
+                disabled={t === 0}
+                onClick={() => seek(Math.ceil(index - 1e-8) - 1)}
+              >
+                <ChevronLeft size={17} />
+              </button>
+            ) : (
+              <span>试动起点</span>
+            )}
             <input
-              aria-label="末端试动进度"
+              aria-label={track ? '厚纸轨迹进度' : '末端试动进度'}
               type="range"
               min="0"
               max="1"
@@ -293,22 +394,82 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
                 setT(+e.target.value)
               }}
             />
-            <span>步末</span>
+            {track ? (
+              <>
+                <button
+                  aria-label="下一帧"
+                  disabled={t === 1}
+                  onClick={() => seek(Math.floor(index + 1e-8) + 1)}
+                >
+                  <ChevronRight size={17} />
+                </button>
+                <span>
+                  {Math.round(index) + 1} / {track.count}
+                </span>
+              </>
+            ) : (
+              <span>步末</span>
+            )}
           </div>
         </div>
       </div>
       <div className="body-readings" role="complementary" aria-label="实体检测结果">
         <h2>
-          {step === 9 ? '花瓣折' : '内翻鹤喙'} <span>末端试动</span>
+          {step === 9 ? '花瓣折' : '内翻鹤喙'}{' '}
+          <span>{track ? spans + ' 段连续轨迹' : '末端试动'}</span>
         </h2>
-        <p>
-          从步末沿前一帧方向试算。固定原纸坐标，节点最大位移 {row.travel.toFixed(3)}{' '}
-          mm，尚未覆盖整步。
-        </p>
-        <h3>测线穿过 {cuts.length / 2} 层纸</h3>
-        <svg viewBox="-5.6 -3.5 11.2 7" role="img" aria-label="厚纸实体在测线附近的等比例截面">
-          <path d={path} strokeWidth=".023" fill="none" stroke="#282523" />
-          <path d="M0 -3.5V3.5" stroke="#de361b" strokeDasharray=".08 .06" strokeWidth=".025" />
+        {route ? (
+          <>
+            <p className="path-info">
+              {step === 9
+                ? '观察上层纸角沿弧线翻起，底层留在下方。'
+                : '观察喙尖如何翻入颈部。点「原试动终点」可对照修正前的位置。'}
+            </p>
+            <div className="body-line">
+              {step === 9 ? '纸角' : '喙尖'}距教程终点<b>{error.toFixed(2)} mm</b>
+            </div>
+            <div className="body-line">
+              轨迹终点偏差<b>{route.errors.end.toFixed(2)} mm</b>
+            </div>
+            {step === 17 && (
+              <div className="body-line">
+                喙颈夹角 · 终点 / 教程
+                <b>
+                  {route.headings[2].relative.toFixed(1)}° / {route.headings[4].relative.toFixed(1)}
+                  °
+                </b>
+              </div>
+            )}
+            <small>
+              固定原纸坐标，独立求解本段。<b className="body-risk">材料变形超限</b>
+            </small>
+          </>
+        ) : (
+          <p>
+            从步末沿前一帧方向试算。固定原纸坐标，节点最大位移 {row.travel.toFixed(3)}{' '}
+            mm，尚未覆盖整步。<a href={'?mode=path&step=' + step}>查看长轨迹</a>
+          </p>
+        )}
+        <h3>
+          {ambiguous ? '测线相切，暂不计数' : '测线穿过 ' + cuts.length / 2 + ' 层纸'}
+          {track && step === 17 && (
+            <button className="measure-toggle" onClick={() => setFixed(!fixed)}>
+              {fixed ? '切换跟随' : '切换固定'}
+            </button>
+          )}
+        </h3>
+        <svg
+          viewBox={[-5.6 * scale, -extent, 11.2 * scale, 2 * extent].join(' ')}
+          role="img"
+          aria-label="厚纸实体在测线附近的等比例截面"
+        >
+          <path d={path} strokeWidth={0.023 * scale} fill="none" stroke="#282523" />
+          <path
+            d={'M0 ' + -extent + 'V' + extent}
+            stroke="#de361b"
+            strokeDasharray=".08 .06"
+            strokeWidth={0.025 * scale}
+          />
           {cuts.map(
             (z, i) =>
               i % 2 === 0 && (
@@ -322,21 +483,29 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
           )}
         </svg>
         <div className="body-line">
-          测线上最小净距 <b>{Math.min(...gaps).toFixed(4)} mm</b>
+          测线上最小净距 <b>{gaps.length ? Math.min(...gaps).toFixed(4) + ' mm' : '—'}</b>
         </div>
         <small>
-          X {x} · Y {y} mm　沿 −Z 量取
+          {track && step === 17 ? (fixed ? '固定 · ' : '跟随 · ') : ''}X {x.toFixed(2)} · Y{' '}
+          {y.toFixed(2)} mm　沿 −Z 量取
         </small>
-        <div className="body-line">
-          层序抽查 {layers.length} 次
-          <b>
-            {stable
-              ? bill
-                ? `前颈 ${inFront} · 喙 ${bill} · 后颈 ${inBack}`
-                : `前 ${inFront} · 后 ${inBack}`
-              : '请核对'}
-          </b>
-        </div>
+        {route ? (
+          <div className="body-line">
+            层序抽查 {route.count} 帧
+            <b>分组倒序 {fixed ? route.sample.fixedWrong : route.sample.wrong} 帧</b>
+          </div>
+        ) : (
+          <div className="body-line">
+            层序抽查 {layers.length} 次
+            <b>
+              {stable
+                ? bill
+                  ? `前颈 ${inFront} · 喙 ${bill} · 后颈 ${inBack}`
+                  : `前 ${inFront} · 后 ${inBack}`
+                : '请核对'}
+            </b>
+          </div>
+        )}
         <h3>本段连续检查</h3>
         <div className="body-line">
           边界穿透 / 待定{' '}
@@ -347,7 +516,7 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
         <div className="body-line">
           翻转四面体{' '}
           <b>
-            {r.inverted} / {r.tetrahedra.toLocaleString('en')}
+            {r.inverted} / {(r.tetrahedra * spans).toLocaleString('en')}
           </b>
         </div>
         <div className="body-line">
@@ -368,6 +537,27 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
             {bulk.min.toFixed(2)} – {bulk.max.toFixed(2)} 倍
           </b>
         </div>
+        {route && (
+          <>
+            <h3>急折处的厚度误差</h3>
+            <p>
+              第 {route.crease.frame + 1} 帧的两片相邻纸面转过 {route.crease.angle.toFixed(1)}
+              °。要同时保住两面的厚度投影，模型在这里至少要把厚度方向的线段拉到原来的{' '}
+              <b className="body-risk">{route.crease.minimum.toFixed(2)} 倍</b>。
+            </p>
+            <button
+              className="measure-toggle"
+              onClick={() => {
+                seek(route.crease.frame)
+                setMode('surface')
+                view.current?.focus(false, step === 17)
+              }}
+            >
+              查看这一帧的纸面变形
+            </button>
+            <StripView crease={route.crease} faces={motion.faces} u={sample.u} />
+          </>
+        )}
         <p className="body-note">
           <b>实物未放行</b>　纸厚标称值为 0.071 mm。内部主伸长比以未折纸张为
           1。局部增厚、拉伸和压缩都过大，材料承受能力未实测。
@@ -379,28 +569,44 @@ function Viewer({ motion, step, row }: { motion: Motion; step: Step; row: Row })
 
 export function BodyView() {
   const step: Step = new URLSearchParams(location.search).get('step') === '17' ? 17 : 9
+  const extended = new URLSearchParams(location.search).get('mode') === 'path'
   const row = report.find((r) => r.step === step)!
+  const route = paths.find((r) => r.step === step)!
+  const [track, setTrack] = useState<Track>()
   const [motion, setMotion] = useState<Motion>(),
     [error, fail] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all(
-      ['a', 'b'].map(async (key, i) => {
-        const res = await fetch('./physics/body-' + step + '-' + key + '.bin', {
-          signal: controller.signal,
-        })
-        if (!res.ok) throw Error('missing geometry')
-        const data = await res.arrayBuffer()
-        await verifyHash(data, row.hash[i])
-        return decode(data)
-      }),
-    )
-      .then(([a, b]) => setMotion(bodyMotion(a, b)))
+    async function load(name: string, hash: string) {
+      const res = await fetch('./physics/' + name + '.bin', { signal: controller.signal })
+      if (!res.ok) throw Error('missing geometry')
+      const data = await res.arrayBuffer()
+      await verifyHash(data, hash)
+      return data
+    }
+    Promise.all([
+      extended ? load('path-' + step, route.hash) : load('body-' + step + '-a', row.hash[0]),
+      load('body-' + step + '-b', row.hash[1]),
+    ])
+      .then(async ([data, end]) => {
+        const b = decode(end)
+        if (!extended) {
+          setMotion(bodyMotion(decode(data), b))
+          return
+        }
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
+        const path = unpack(await new Response(stream).arrayBuffer(), b, step)
+        if (path.count !== route.count || path.pivot !== route.pivot) throw Error('route mismatch')
+        if (!controller.signal.aborted) {
+          setTrack(path)
+          setMotion(trajectory(path))
+        }
+      })
       .catch(() => {
         if (!controller.signal.aborted) fail(true)
       })
     return () => controller.abort()
-  }, [row, step])
+  }, [row, step, route, extended])
   return (
     <main className="body-lab">
       <header>
@@ -410,7 +616,11 @@ export function BodyView() {
         </h1>
         <nav>
           {[9, 17].map((s) => (
-            <a key={s} href={'?mode=body&step=' + s} aria-current={s === step ? 'page' : undefined}>
+            <a
+              key={s}
+              href={(extended ? '?mode=path&step=' : '?mode=body&step=') + s}
+              aria-current={s === step ? 'page' : undefined}
+            >
               第 {s} 步
             </a>
           ))}
@@ -421,7 +631,7 @@ export function BodyView() {
         </a>
       </header>
       {motion ? (
-        <Viewer motion={motion} step={step} row={row} />
+        <Viewer motion={motion} step={step} row={extended ? route : row} track={track} />
       ) : (
         <p role="status">
           {error ? '无法核对实体数据，请使用本机地址或 HTTPS。' : '正在核对实体网格…'}

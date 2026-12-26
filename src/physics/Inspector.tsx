@@ -63,8 +63,8 @@ export function Inspector({
             </a>
           </div>
           {lesson.grid && (
-            <a className="body-link" href={'?mode=body&step=' + (step >= 13 ? 17 : 9)}>
-              查看第 {step >= 13 ? 17 : 9} 步厚纸实体与截面 →
+            <a className="body-link" href={'?mode=path&step=' + (step >= 13 ? 17 : 9)}>
+              查看第 {step >= 13 ? 17 : 9} 步厚纸轨迹与截面 →
             </a>
           )}
           <div className="field">

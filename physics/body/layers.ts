@@ -5,8 +5,7 @@ import { station, type Sheet, type Step } from '../../src/physics/body.ts'
 // The seed positions at the *end* predate relaxation. Refinement only
 // subdivides the original panels. Recover a unique parent from all three
 // vertices and reject ambiguity rather than guessing from the final pose.
-export function layerCheck(a: Sheet, b: Sheet, step: Step) {
-  const [x, y] = station[step]
+export function layerScanner(b: Sheet, step: Step) {
   const coarse = triangles.map(
     ({ ids }) => new Triangle(b.seed[ids[0]], b.seed[ids[1]], b.seed[ids[2]]),
   )
@@ -53,8 +52,8 @@ export function layerCheck(a: Sheet, b: Sheet, step: Step) {
     }
     return hits.sort((a, b) => b.z - a.z).map((t) => t.id)
   }
-  return [0, 0.25, 0.5, 0.75, 1].map((t) => {
-    const p = a.x.map((v, i) => v.clone().lerp(b.x[i], t))
+  return function check(p: Vector3[], t: number, point: readonly number[] = station[step]) {
+    const [x, y] = point
     let covered = 0,
       complete = 0,
       matched = 0,
@@ -70,5 +69,15 @@ export function layerCheck(a: Sheet, b: Sheet, step: Step) {
         else if (new Set(ids).size === order.length) complete++
       }
     return { t, center: scan(p, x, y), covered, complete, matched, wrong }
-  })
+  }
+}
+
+export function layerCheck(a: Sheet, b: Sheet, step: Step) {
+  const check = layerScanner(b, step)
+  return [0, 0.25, 0.5, 0.75, 1].map((t) =>
+    check(
+      a.x.map((v, i) => v.clone().lerp(b.x[i], t)),
+      t,
+    ),
+  )
 }

@@ -24,6 +24,15 @@ struct Grid : body::Sheet {
 };
 
 struct Fit {
+  // The short specimen solve retains its original settings. Larger moves
+  // may also limit the local change in gradient at each iteration.
+  struct Drive {
+    double control = .08, tether = .0002, damp = .025, reg = .0001,
+           maxStep = .037;
+    double gain = 1;
+    int tip = -1;
+    bool adaptive = false;
+  } drive;
   bool sliding = false, solid = false, project = false, local = false;
   double smallArea = .68, bigArea = 1.65, areaWeight = .035, areaFloor = .075;
   double lengthWeight = 2, upperWeight = .03, gaugeGoal = 1.08, jacobian = .36,
@@ -151,7 +160,10 @@ struct Fit {
     s = {};
     for (int i = 0; i < 2 * g.n; i++) {
       const double track =
-          origin.empty() ? this->track : (i < 176 ? .08 : .0002);
+          origin.empty()
+              ? this->track
+              : (i < 176 ? drive.control * (i == drive.tip ? drive.gain : 1.)
+                         : drive.tether);
       auto d =
           i < g.n ? x[i] - g.seed[i] : proj(i - g.n, x[i] - g.rest[i - g.n]);
       s.tether += .5 * track * d.sq();
@@ -225,7 +237,7 @@ struct Fit {
           // Regularize the update in gradient space even before the hinge cost
           // becomes active.
           if (sys) {
-            double w = origin.empty() ? .006 : .025;
+            double w = origin.empty() ? .006 : drive.damp;
             for (int ii = 0; ii < 3; ii++) {
               if (ii == 2 && offset == g.n)
                 continue;
@@ -593,8 +605,8 @@ struct Fit {
     return sqrt(d);
   }
   void solve(Pose &x, int steps) {
-    double reg = origin.empty() ? .005 : .0001;
-    for (int it = 0; it < steps; ++it) {
+    double reg = origin.empty() ? .005 : drive.reg;
+    for (int it = 0; it < steps + (drive.adaptive ? 12 : 0); ++it) {
       if (!base.size() || diff(x, base) > .025)
         broad(x);
       if (project)
@@ -609,7 +621,16 @@ struct Fit {
         for (int j = 0; j < 3; j++)
           dir += component(y[i], j) * sys.rhs[i * 3 + j];
       }
-      double a = std::min(1., .037 / step);
+      double a = std::min(1., drive.maxStep / step);
+      if (drive.adaptive) {
+        double rate = 0;
+        for (auto &m : g.metrics) {
+          auto [u, v] = m.gradient(y);
+          rate = std::max(rate, u.sq() + v.sq());
+        }
+        if (rate > 0)
+          a = std::min(a, .105 / sqrt(rate));
+      }
       Pose r = x;
       double last = 0;
       for (; a > 1e-8; a *= .5) {
@@ -625,9 +646,13 @@ struct Fit {
         break;
       if (a > .4)
         reg = std::max(1e-7, reg * .72);
-      if (a < .1)
+      if (a < (drive.adaptive ? .05 : .1))
         reg = std::min(origin.empty() ? 100. : .001, reg * 2);
       x = r;
+      if (drive.adaptive && it + 1 >= steps && s.projected >= .999 &&
+          s.jac >= .15 && s.strain < .015 && s.contacts < .00019 &&
+          s.maxSlope < .61)
+        break;
     }
   }
 };
