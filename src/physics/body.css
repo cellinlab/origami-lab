@@ -307,3 +307,85 @@
 .strip-demo p {
   margin-top: 8px;
 }
+.body-canvas.tracking::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #29251e;
+  box-shadow: 0 0 0 2px #fff;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.comparison {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+.comparison svg {
+  display: block;
+  width: 100%;
+  background: #f7f6f2;
+  border-radius: 6px;
+  margin: 8px 0;
+}
+.comparison summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.comparison p,
+.comparison details {
+  margin: 8px 0;
+}
+.comparison label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.comparison input {
+  accent-color: #136d69;
+  flex: 1;
+}
+.comparison .body-line button {
+  border: 1px solid var(--line);
+  padding: 0 9px;
+  border-radius: 5px;
+}
+.comparison .body-line button[aria-pressed='true'] {
+  color: white;
+  background: #242321;
+}
+@media (min-width: 851px) and (max-width: 1030px) {
+  .body-tool button {
+    font-size: 12px;
+    padding: 6px 4px;
+  }
+}
+@media (max-width: 455px) {
+  .body-lab .views-body button:first-child svg {
+    display: block;
+  }
+  .body-tool.views-body {
+    top: 64px;
+  }
+  .body-stage:has(.shortcuts) .body-canvas {
+    top: 100px;
+  }
+}
+.body-canvas.tracking::before {
+  content: '局部跟随 · 已隐藏其余纸面';
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #252524ed;
+  color: white;
+  font-size: 12px;
+  padding: 5px 9px;
+  white-space: nowrap;
+  border-radius: 6px;
+  pointer-events: none;
+}

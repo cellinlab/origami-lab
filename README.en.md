@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Local bends in a full sheet
+
+Open `?mode=round&step=9` or `?mode=round&step=17` to follow individual bends, the sharpest hinge and the element with maximum stretch. At the end of step 17 the fraction of reference volume with more than 25% principal deformation fell from 40.22% to 8.14%. Neither boundary check detected penetration in the 246 intervals. **Both steps still fail the material screen.** See the [mesh changes, two internal deformation models and verification commands](specs/ROUND.md).
+
 ### Closed solid sections
 
 Inspect `?mode=body&step=9` or `?mode=body&step=17`. Select **剖开测线** to cut through the six or eight layers. This separate experiment covers one short motion near the end of each step, with fixed material coordinates. Continuous checks detected no boundary crossings or inverted tetrahedra in these two segments. Excessive shear and stretch remain inside the solid. Neither full step has been validated for physical paper. Run `npm run physics:body` to check the data or see the [method and results](specs/BODY.md).

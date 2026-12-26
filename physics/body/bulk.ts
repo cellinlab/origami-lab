@@ -6,7 +6,7 @@ type Range = [number, number]
 
 // Eigenvalue extrema of (A^T B + B^T A)/2. Use the trace-free part
 // so the isotropic case is well-conditioned as the spread goes to zero.
-function spectrum(a: Basis, b: Basis): Range {
+export function spectrum(a: Basis, b: Basis): Range {
   const cross = (i: number, j: number) => (a[i].dot(b[j]) + a[j].dot(b[i])) * 0.5
   const xx = cross(0, 0),
     yy = cross(1, 1),
@@ -46,7 +46,11 @@ export function bound(a: Basis, b: Basis): Range {
 // All three tetrahedra in the prism have a vertical material edge. From
 // one end of this edge, take the horizontal basis vectors to the adjacent
 // corners on their respective skins, then invert their original XY matrix.
-export function volumeStrain(a: Sheet, b: Sheet) {
+export function volumeStrain(
+  a: Sheet,
+  b: Sheet,
+  exposure?: (size: number, min: number, max: number) => void,
+) {
   if (a.u.some((u, i) => !u.equals(b.u[i]))) throw Error('material coordinates changed')
   let min = 1,
     max = 1,
@@ -82,6 +86,7 @@ export function volumeStrain(a: Sheet, b: Sheet) {
       const l = basis(a),
         r = basis(b)
       const [x, y] = bound(l, r)
+      exposure?.(size, x, y)
       min = Math.min(x, min)
       max = Math.max(y, max)
       for (const [t, F] of [l, r].entries()) {

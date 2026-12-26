@@ -5,6 +5,9 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { endianness } from 'node:os'
 import { gunzipSync } from 'node:zlib'
+import { refine, type Plan } from '../../src/physics/round.ts'
+import plans from '../../src/physics/patches.json' with { type: 'json' }
+import { save } from '../round/files.ts'
 import { creaseCheck, heading } from './witness.ts'
 import { volumeStrain } from '../body/bulk.ts'
 import { layerScanner } from '../body/layers.ts'
@@ -14,11 +17,13 @@ import { triangles } from '../../src/models/crane/pattern.ts'
 import { simulate, assisted } from '../../src/models/crane/fold.ts'
 import specimens from '../../src/physics/body.json' with { type: 'json' }
 
-const flags = process.argv.slice(2)
+const rounded = process.argv.includes('--round')
+const flags = process.argv.slice(2).filter((s) => s !== '--round')
+assert(!rounded || !flags.includes('--candidate'))
 assert(flags.every((f) => ['--record', '--accept', '--candidate'].includes(f)) && flags.length <= 1)
 assert.equal(endianness(), 'LE')
-const root = '.work/path'
-const file = 'src/physics/paths.json'
+const root = rounded ? '.work/round' : '.work/path'
+const file = rounded ? 'src/physics/rounds.json' : 'src/physics/paths.json'
 const audit = root + '/sweep'
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 mkdirSync(root, { recursive: true })
@@ -52,8 +57,11 @@ async function inspect(step: Step) {
   const bytes = readFileSync(
     flags.includes('--candidate') ? dir + '/packed.bin' : 'public/physics/path-' + step + '.bin',
   )
-  const b = decode(Uint8Array.from(ref).buffer)
-  const track = unpack(Uint8Array.from(gunzipSync(bytes)).buffer, b, step)
+  const base = decode(Uint8Array.from(ref).buffer)
+  const source = unpack(Uint8Array.from(gunzipSync(bytes)).buffer, base, step)
+  const plan = plans[step] as Plan
+  const track = rounded ? refine(source, plan) : source
+  const b = track.frame(track.pivot)
   const { count, pivot, series, frame } = track
   const motion = trajectory(track)
   const target = (t: number) => simulate(t, true, assisted)
@@ -68,14 +76,16 @@ async function inspect(step: Step) {
   const probe = layerScanner(b, step)
   const folder = dir + '/decoded'
   mkdirSync(folder, { recursive: true })
-  const files = series.map((floats, k) => {
-    const data = Buffer.from(ref)
-    Buffer.from(floats.buffer).copy(data, ref.length - floats.byteLength)
-    if (k === pivot) assert.deepEqual(data, ref)
-    const name = folder + '/' + k + '.bin'
-    writeFileSync(name, data)
-    return name
-  })
+  const files = rounded
+    ? save(track, step)
+    : series.map((floats, k) => {
+        const data = Buffer.from(ref)
+        Buffer.from(floats.buffer).copy(data, ref.length - floats.byteLength)
+        if (k === pivot) assert.deepEqual(data, ref)
+        const name = folder + '/' + k + '.bin'
+        writeFileSync(name, data)
+        return name
+      })
   const sweep: Audit[] = []
   async function worker(first: number, last: number) {
     const res = await promisify(execFile)(audit, files.slice(first, last + 1), { encoding: 'utf8' })
@@ -87,8 +97,9 @@ async function inspect(step: Step) {
     // The stationary check at each chunk boundary is additional.
     for (let i = 1; i < rows.length; i++) sweep[first + i - 1] = rows[i]
   }
-  const width = Math.ceil((count - 1) / 3)
-  const running = Array.from({ length: 3 }, (_, i) => i * width)
+  const workers = rounded ? 6 : 3
+  const width = Math.ceil((count - 1) / workers)
+  const running = Array.from({ length: workers }, (_, i) => i * width)
     .filter((i) => i < count - 1)
     .map((i) => worker(i, Math.min(i + width, count - 1)))
   const checkCrease = creaseCheck(b)
@@ -96,12 +107,31 @@ async function inspect(step: Step) {
   const layers = [],
     fixed = []
   const bulk = { min: 1, max: 1, high: 0, peakFrame: 0, peakTet: 0 }
+  const cutoffs = [0.02, 0.1, 0.25]
+  const risk = { before: cutoffs.map(() => 0), after: cutoffs.map(() => 0) }
+  const high: number[][] = []
+  // Sum whole reference tetrahedra whenever they could exceed a limit
+  // at any time during the interval. A conservative volume upper bound.
+  const exposure = (left: typeof b, right: typeof b, peak: number[]) => {
+    const over = cutoffs.map(() => 0)
+    const r = volumeStrain(left, right, (size, min, max) => {
+      const strain = Math.max(1 - min, max - 1)
+      for (let j = 0; j < cutoffs.length; j++) if (strain > cutoffs[j]) over[j] += size
+    })
+    for (let j = 0; j < cutoffs.length; j++) peak[j] = Math.max(peak[j], over[j])
+    return r
+  }
   let a = frame(0)
   for (let k = 0; k < count; k++) {
     const z = frame(k)
     if (k) {
       checkCrease(z, k)
-      const r = volumeStrain(a, z)
+      const r = rounded ? exposure(a, z, risk.after) : volumeStrain(a, z)
+      if (rounded) {
+        const old = exposure(source.frame(k - 1), source.frame(k), risk.before)
+        if (k === 1) high.push([old.high[0], r.high[0]])
+        high.push([old.high[1], r.high[1]])
+      }
       bulk.min = Math.min(bulk.min, r.min)
       if (r.max > bulk.max) {
         const side = r.peaks[1] > r.peaks[0] ? 1 : 0
@@ -182,12 +212,30 @@ async function inspect(step: Step) {
     bulk,
     sweep: summary,
     sample,
+    ...(rounded
+      ? {
+          refinement: {
+            cutoffs,
+            risk,
+            high,
+            planHash: hash(Buffer.from(JSON.stringify(plan))),
+            bends: plan.bends.length,
+            insets: plan.inset.length,
+          },
+        }
+      : {}),
   }
-  console.log(JSON.stringify(row))
+  console.log(
+    JSON.stringify({
+      ...row,
+      refinement: row.refinement ? { ...row.refinement, high: undefined } : undefined,
+    }),
+  )
   return row
 }
 const rows = await Promise.all([inspect(9), inspect(17)])
-if (flags.includes('--record')) writeFileSync(file, JSON.stringify(rows, null, 2) + '\n')
+if (flags.includes('--record'))
+  writeFileSync(file, JSON.stringify(rows, null, rounded ? undefined : 2) + '\n')
 else if (!flags.includes('--candidate')) {
   function compare(a: unknown, b: unknown) {
     if (typeof a === 'number' && typeof b === 'number' && !Number.isInteger(a))

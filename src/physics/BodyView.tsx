@@ -19,6 +19,7 @@ import {
   DoubleSide,
   MeshBasicMaterial,
   Float32BufferAttribute,
+  Uint32BufferAttribute,
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
@@ -41,11 +42,16 @@ import { verifyHash } from './playback.ts'
 import report from './body.json' with { type: 'json' }
 import paths from './paths.json' with { type: 'json' }
 import { trajectory, unpack, follow, supports, type Track } from './path.ts'
+import { refine, type Plan } from './round.ts'
+import wedges from './wedges.json' with { type: 'json' }
+import plans from './patches.json' with { type: 'json' }
+import rounds from './rounds.json' with { type: 'json' }
+import { Refinement } from './Refinement.tsx'
 import { StripView } from './StripView.tsx'
 import './body.css'
 
-type Row = (typeof report)[number] | (typeof paths)[number]
-type Mode = 'paper' | 'surface' | 'travel'
+type Row = (typeof rounds)[number] | (typeof report)[number] | (typeof paths)[number]
+type Mode = 'bends' | 'paper' | 'surface' | 'travel'
 type Sample = ReturnType<Motion['sample']>
 
 function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) {
@@ -62,6 +68,8 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
   const geometry = new BufferGeometry()
   const count = motion.skin.length * 9
   const xyz = new Float32BufferAttribute(new Float32Array(count), 3)
+  const visible = new Uint32BufferAttribute(new Uint32Array(count / 3), 1)
+  geometry.setIndex(visible)
   const color = new Float32BufferAttribute(new Float32Array(count), 3)
   geometry.setAttribute('position', xyz)
   geometry.setAttribute('color', color)
@@ -120,7 +128,28 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
     camera.updateProjectionMatrix()
     draw()
   }
+  let following: number[] = []
+  const bands = new Set((track as ReturnType<typeof refine> | undefined)?.bands)
+  const teal = new Color('#0a756e')
+  // Only isolate material neighbours in the renderer. Measurements and
+  // collision tests always use the entire closed, uncut surface.
+  function isolate(ids: number[]) {
+    const near = new Set(ids)
+    if (ids.length === 1) for (let k = ids[0] - 3; k <= ids[0] + 3; k++) near.add(k)
+    let m = 0
+    motion.skin.forEach((face, j) => {
+      if (ids.length && !face.some((i) => near.has(i % motion.n))) return
+      for (let k = 0; k < 3; k++) visible.setX(m++, j * 3 + k)
+    })
+    visible.needsUpdate = true
+    geometry.setDrawRange(0, m)
+  }
   function focus(detail: boolean, head = false) {
+    isolate([])
+    following = []
+    camera.near = 0.1
+    camera.far = 700
+    host.classList.remove('tracking')
     const [x, y] = line
     material.clippingPlanes = detail ? [new Plane(new Vector3(0, 1, 0), -y)] : []
     cap.visible = detail
@@ -154,6 +183,32 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
     hot = new Color('#df1c0b'),
     ink = new Color('#162e65'),
     scratch = new Color()
+  function aim(p: Vector3[]) {
+    const target = new Vector3()
+    for (const i of following) target.add(p[i]).add(p[i + motion.n])
+    target.divideScalar(following.length * 2)
+    const delta = target.sub(controls.target)
+    controls.target.add(delta)
+    camera.position.add(delta)
+  }
+  function locate(indices: number[], pose = current) {
+    if (!current.length) return
+    focus(false)
+    following = indices
+    isolate(indices)
+    aim(pose)
+    const direction = indices
+      .reduce((v, i) => v.add(pose[i]).sub(pose[i + motion.n]), new Vector3())
+      .normalize()
+    camera.position.copy(controls.target).addScaledVector(direction, 200)
+    camera.near = 198
+    camera.far = 202
+    camera.zoom = Math.min(115, span / (indices.length === 1 ? 2.6 : 3.5))
+    camera.updateProjectionMatrix()
+    host.classList.add('tracking')
+    controls.update()
+    draw()
+  }
   function paint({ p, u }: Sample, mode: Mode, next: readonly number[]) {
     if (cap.visible && material.clippingPlanes?.length) {
       const delta = new Vector3(next[0] - line[0], next[1] - line[1], 0)
@@ -161,6 +216,7 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
       controls.target.add(delta)
       camera.position.add(delta)
     }
+    if (following.length) aim(p)
     line = next
     let k = 0,
       paintIndex = 0
@@ -172,15 +228,19 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
       for (const i of tri) {
         p[i].toArray(xyz.array, paintIndex)
         const tint =
-          mode === 'travel'
-            ? scratch.copy(ink).lerp(hot, Math.sqrt(motion.travel[i % motion.n] / peak))
-            : mode === 'surface' && isFace
-              ? scratch.copy(low).lerp(hot, Math.min(1, heat / 0.25))
-              : !isFace
-                ? edge
-                : k % 2
-                  ? back
-                  : front
+          mode === 'bends' && isFace
+            ? bands.has(j)
+              ? teal
+              : low
+            : mode === 'travel'
+              ? scratch.copy(ink).lerp(hot, Math.sqrt(motion.travel[i % motion.n] / peak))
+              : mode === 'surface' && isFace
+                ? scratch.copy(low).lerp(hot, Math.min(1, heat / 0.25))
+                : !isFace
+                  ? edge
+                  : k % 2
+                    ? back
+                    : front
         tint.toArray(color.array, paintIndex)
         paintIndex += 3
       }
@@ -195,6 +255,7 @@ function viewport(host: HTMLElement, motion: Motion, step: Step, track?: Track) 
   return {
     paint,
     focus,
+    locate,
     dispose() {
       observer.disconnect()
       controls.removeEventListener('change', draw)
@@ -269,6 +330,8 @@ function Viewer({
     setT(Math.min(1, Math.max(0, k / spans)))
   }
   const route = 'sample' in row ? row : undefined
+  const refinement = 'refinement' in row ? row.refinement : undefined
+  const wedge = refinement ? wedges.find((w) => w.step === step) : undefined
   const support = useMemo(() => (track ? supports(track, step) : undefined), [track, step])
   const error = route
     ? sample.p[route.tip]
@@ -319,6 +382,7 @@ function Viewer({
               ['paper', '纸张两面'],
               ['surface', '表面变形'],
               ['travel', '节点位移'],
+              ...(refinement ? [['bends', '弯曲带'] as const] : []),
             ] as const
           ).map(([key, label]) => (
             <button key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
@@ -356,11 +420,13 @@ function Viewer({
             </div>
           )}
           <small>
-            {mode === 'paper'
-              ? '拖动旋转 · 滚轮缩放 · 右键平移'
-              : mode === 'surface'
-                ? '灰至红 · 表面最大主应变幅值 0 至 25% 及以上'
-                : '蓝至红 · 网格节点在本段的位移 0 至 ' + row.travel.toFixed(3) + ' mm'}
+            {mode === 'bends'
+              ? '青色 · 已细分的弯曲带，重置视角可退出跟随'
+              : mode === 'paper'
+                ? '拖动旋转 · 滚轮缩放 · 右键平移'
+                : mode === 'surface'
+                  ? '灰至红 · 表面最大主应变幅值 0 至 25% 及以上'
+                  : '蓝至红 · 网格节点在本段的位移 0 至 ' + row.travel.toFixed(3) + ' mm'}
           </small>
           <div>
             <button
@@ -426,6 +492,24 @@ function Viewer({
                 ? '观察上层纸角沿弧线翻起，底层留在下方。'
                 : '观察喙尖如何翻入颈部。点「原试动终点」可对照修正前的位置。'}
             </p>
+            {refinement ? (
+              <Refinement
+                step={step}
+                data={refinement}
+                index={index}
+                seek={seek}
+                motion={motion}
+                p={sample.p}
+                locate={(i) => {
+                  setMode('bends')
+                  view.current?.locate([i])
+                }}
+              />
+            ) : (
+              <p>
+                <a href={'?mode=round&step=' + step}>查看局部弯曲实验与体积对比 →</a>
+              </p>
+            )}
             <div className="body-line">
               {step === 9 ? '纸角' : '喙尖'}距教程终点<b>{error.toFixed(2)} mm</b>
             </div>
@@ -533,13 +617,37 @@ function Viewer({
           表面伸长上界 <b className="body-risk">{percent(r.skin[1] - 1)}</b>
         </div>
         <div className="body-line">
-          实体内部主伸长比{' '}
+          {wedge ? '四面体主伸长比' : '实体内部主伸长比'}{' '}
           <b className="body-risk">
             {bulk.min.toFixed(2)} – {bulk.max.toFixed(2)} 倍
           </b>
         </div>
         {route && (
           <>
+            <button
+              className="measure-toggle"
+              onClick={() => {
+                const frame = route.bulk.peakFrame
+                seek(frame)
+                setMode('surface')
+                view.current?.locate(
+                  motion.faces[Math.floor(route.bulk.peakTet / 3)],
+                  motion.sample(frame / spans).p,
+                )
+              }}
+            >
+              定位四面体伸长峰值 · 第 {route.bulk.peakFrame + 1} 帧
+            </button>
+            {wedge && (
+              <>
+                <div className="body-line">
+                  棱柱模型最大主伸长比<b className="body-risk">{wedge.peak.toFixed(2)} 倍</b>
+                </div>
+                <p>
+                  对照算法直接连接纸张两面，不在棱柱内部划对角线。两种算法都显示变形过大。上方碰撞统计针对四面体模型。
+                </p>
+              </>
+            )}
             {support && (
               <>
                 <h3>其余三个纸角是否固定</h3>
@@ -563,10 +671,10 @@ function Viewer({
               onClick={() => {
                 seek(route.crease.frame)
                 setMode('surface')
-                view.current?.focus(false, step === 17)
+                view.current?.locate(route.crease.edge, motion.sample(route.crease.frame / spans).p)
               }}
             >
-              查看这一帧的纸面变形
+              跟随最急折痕 · 查看纸面变形
             </button>
             <StripView crease={route.crease} faces={motion.faces} u={sample.u} />
           </>
@@ -582,9 +690,12 @@ function Viewer({
 
 export function BodyView() {
   const step: Step = new URLSearchParams(location.search).get('step') === '17' ? 17 : 9
-  const extended = new URLSearchParams(location.search).get('mode') === 'path'
+  const mode = new URLSearchParams(location.search).get('mode')
+  const rounded = mode === 'round'
+  const extended = mode === 'path' || rounded
   const row = report.find((r) => r.step === step)!
-  const route = paths.find((r) => r.step === step)!
+  const updated = rounds.find((r) => r.step === step)!
+  const route = rounded ? updated : paths.find((r) => r.step === step)!
   const [track, setTrack] = useState<Track>()
   const [motion, setMotion] = useState<Motion>(),
     [error, fail] = useState(false)
@@ -611,15 +722,23 @@ export function BodyView() {
         const path = unpack(await new Response(stream).arrayBuffer(), b, step)
         if (path.count !== route.count || path.pivot !== route.pivot) throw Error('route mismatch')
         if (!controller.signal.aborted) {
-          setTrack(path)
-          setMotion(trajectory(path))
+          const plan = plans[step] as Plan
+          if (rounded)
+            await verifyHash(
+              new TextEncoder().encode(JSON.stringify(plan)).buffer,
+              updated.refinement.planHash,
+            )
+          if (controller.signal.aborted) return
+          const ready = rounded ? refine(path, plan) : path
+          setTrack(ready)
+          setMotion(trajectory(ready))
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) fail(true)
       })
     return () => controller.abort()
-  }, [row, step, route, extended])
+  }, [row, step, route, extended, rounded, updated])
   return (
     <main className="body-lab">
       <header>
@@ -631,7 +750,7 @@ export function BodyView() {
           {[9, 17].map((s) => (
             <a
               key={s}
-              href={(extended ? '?mode=path&step=' : '?mode=body&step=') + s}
+              href={'?mode=' + mode + '&step=' + s}
               aria-current={s === step ? 'page' : undefined}
             >
               第 {s} 步

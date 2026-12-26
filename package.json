@@ -14,7 +14,10 @@
     "physics:rolling": "node physics/rolling/audit.ts",
     "physics:bends": "node physics/bend-audit.ts",
     "physics:body": "node physics/body/run.ts",
-    "physics:path": "node physics/path/run.ts"
+    "physics:path": "node physics/path/run.ts",
+    "physics:round": "node physics/path/run.ts --round",
+    "physics:patches": "node physics/round/plan.ts",
+    "physics:wedge": "node physics/round/check.ts"
   },
   "author": "cell",
   "license": "MIT",

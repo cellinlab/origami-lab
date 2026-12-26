@@ -49,6 +49,11 @@ export function unpack(data: ArrayBuffer, base: Sheet, step: Step) {
       offset += 4 * stride
     }
   }
+  return makeTrack(base, series, pivot)
+}
+export function makeTrack(base: Sheet, series: Float64Array[], pivot: number) {
+  const count = series.length,
+    n = base.count
   function frame(k: number): Sheet {
     if (!Number.isInteger(k) || k < 0 || k >= count) throw RangeError('frame')
     if (k === pivot) return base
