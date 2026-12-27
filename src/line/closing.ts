@@ -12,6 +12,7 @@ import settle from '../physics/settle.json' with { type: 'json' }
 import nest from '../physics/nest.json' with { type: 'json' }
 import recover from '../physics/recover.json' with { type: 'json' }
 import rollingLoad from './rollingLoad.json' with { type: 'json' }
+import alternate from './alternate.json' with { type: 'json' }
 import draw from './draw.json' with { type: 'json' }
 import deflection from './deflection.json' with { type: 'json' }
 import { vertices } from './skins.ts'
@@ -30,10 +31,42 @@ export const blocks = Object.entries({
   deflection,
   rollingLoad,
   draw,
+  alternate,
 })
 export const strokes = recover.count - first.count
 export const firstDraw = strokes + deflection.spans + 1,
   lastDraw = firstDraw + draw.spans
+export const changeSide = lastDraw + alternate.spans,
+  lastSide = changeSide + alternate.spans
+// A cubic patch spans four neighbouring poles. Freeze every pole whose
+// support reaches across the material bisector, including both endcaps.
+// Each stored half increment is applied twice at different times.
+function stagger(nets: Float64Array[], bytes: ArrayBuffer) {
+  const initial = nets[lastDraw]
+  if (
+    nets.length !== lastDraw + 1 ||
+    alternate.parent !== draw.hash ||
+    alternate.count !== draw.count + 2 * alternate.spans
+  )
+    throw Error('B09 side source')
+  const path = closureNets({ count: draw.count, poles: () => initial.slice() }, bytes)
+  if (path.length !== alternate.spans) throw Error('B09 side count')
+  for (const right of [true, false]) {
+    const other = nets.at(-1)!
+    for (const sample of path) {
+      const next = other.slice()
+      for (let i = 0; i < 115; i++) {
+        const lo = 3 * (115 * i + Math.max(0, i - 3)),
+          hi = 3 * (115 * i + Math.min(115, i + 4))
+        for (let k = lo; k < hi; k++) if (initial[k] !== sample[k]) throw Error('B09 side seam')
+        const start = right ? 3 * 115 * i : hi,
+          end = right ? lo : 3 * 115 * (i + 1)
+        next.set(sample.subarray(start, end), start)
+      }
+      nets.push(next)
+    }
+  }
+}
 export const screenMM = 1
 // Each increment references its own guided pose. Never accumulate it
 // across stations. The rolling pass must meet both neighbouring actions.
@@ -69,6 +102,7 @@ export function extendForm(base: FormSheet, bytes: ArrayBuffer[], withForce = tr
   const nets = [base.poles(base.last)]
   let hash = first.hash
   blocks.forEach(([name, report], j) => {
+    if (name === 'alternate') return stagger(nets, bytes[j])
     if (name === 'draw') {
       if (draw.parent !== recover.hash || nets.length !== firstDraw) throw Error('draw input')
       const prev = nets[strokes]
@@ -108,31 +142,54 @@ export function inspect(sheet: FormSheet, i: number) {
     !Number.isFinite(i) ||
     i < 0 ||
     (i > strokes + deflection.spans && i < firstDraw) ||
-    i > lastDraw
+    i > lastSide
   )
     throw RangeError('B09 inspection interval')
   const k = sheet.last + i
   const a = sheet.skin(Math.floor(k)),
     b = sheet.skin(Math.ceil(k))
   const u = k % 1
-  const rows = scanColumns(
-    (j) => new Vector3().fromArray(a, 3 * j).lerp(new Vector3().fromArray(b, 3 * j), u),
-    first.count + i,
-    i >= firstDraw ? draw.bands : undefined,
-  )
-  const ready = rows.every(
-    (r) =>
-      r.hits.map((h) => h.label).join() === '10,11,21,20,30,31,41,40' &&
-      r.gaps.length === 3 &&
-      r.gaps.every((v) => v >= 0),
-  )
-  const gap = ready ? Math.max(...rows.map((r) => r.gaps.reduce((x, y) => x + y, 0))) : null
-  const offset = Math.abs(edgeX(a) * (1 - u) + edgeX(b) * u)
+  const point = (j: number) =>
+    new Vector3().fromArray(a, 3 * j).lerp(new Vector3().fromArray(b, 3 * j), u)
+  function gauge(right: boolean) {
+    // Mirror the *probe coordinates* when reading the right packet.
+    // Triangles are looked up on the actual moving side of the sheet.
+    const sample = (j: number) => {
+      if (!right) return point(j)
+      const swapped = j - (j % 50625) + 225 * (j % 225) + Math.floor((j % 50625) / 225)
+      const p = point(swapped)
+      p.x = -p.x
+      return p
+    }
+    const rows = scanColumns(
+      sample,
+      first.count + i,
+      i >= lastDraw ? alternate.bands : i >= firstDraw ? draw.bands : undefined,
+    )
+    const ready = rows.every(
+      (r) =>
+        r.hits.map((h) => h.label).join() === '10,11,21,20,30,31,41,40' &&
+        r.gaps.length === 3 &&
+        r.gaps.every((v) => v >= 0),
+    )
+    const gap = ready ? Math.max(...rows.map((r) => r.gaps.reduce((x, y) => x + y, 0))) : null
+    const offset = Math.abs(edgeX(a, right) * (1 - u) + edgeX(b, right) * u)
+    return { rows, gap, offset }
+  }
+  const left = gauge(false),
+    right = i >= lastDraw ? gauge(true) : left
+  const offset = Math.max(left.offset, right.offset)
+  const gap = left.gap === null || right.gap === null ? null : Math.max(left.gap, right.gap)
   return {
+    left,
+    right,
+    rows: left.rows,
     offset,
     gap,
-    rows,
     pass:
-      (i === strokes || i === lastDraw) && gap !== null && gap <= screenMM && offset <= screenMM,
+      (i === strokes || i === lastDraw || i === lastSide) &&
+      gap !== null &&
+      gap <= screenMM &&
+      offset <= screenMM,
   }
 }

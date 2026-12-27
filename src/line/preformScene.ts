@@ -222,14 +222,20 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     measure.visible = !closeUp && mesh.visible && (q.step === 7 || closing !== undefined)
     for (const p of dots) p.visible = measure.visible
     if (measure.visible) {
-      const value = (i: 0 | 1 | 2) =>
-        T.MathUtils.lerp(edgeCoordinate(a, i), edgeCoordinate(b, i), f)
-      const x = Math.abs(value(0)),
-        y = value(1),
-        z = q.sheetZ + value(2)
-      dots.forEach((p, i) => p.position.set((i - 1) * x, y, z))
-      bar.attributes.position.setXYZ(0, -x, y, z)
-      bar.attributes.position.setXYZ(1, x, y, z)
+      const end = (right: boolean) => {
+        const value = (i: 0 | 1 | 2) =>
+          T.MathUtils.lerp(edgeCoordinate(a, i, right), edgeCoordinate(b, i, right), f)
+        return new T.Vector3(value(0), value(1), q.sheetZ + value(2))
+      }
+      const left = end(false),
+        right = end(true)
+      dots[0].position.copy(left)
+      dots[1].position
+        .copy(left)
+        .lerp(right, right.x === left.x ? 0.5 : -left.x / (right.x - left.x))
+      dots[2].position.copy(right)
+      bar.attributes.position.setXYZ(0, left.x, left.y, left.z)
+      bar.attributes.position.setXYZ(1, right.x, right.y, right.z)
       bar.attributes.position.needsUpdate = true
       measure.computeLineDistances()
     }

@@ -1,5 +1,5 @@
 import { slide, outputAt, outputRig } from './output.ts'
-import { drawRig, drawCenter } from './draw.ts'
+import { headYaw, drawRig, drawCenter, drawEnd, sideHeads, sideSwitch, sideEnd } from './draw.ts'
 import { feederScene } from './feederScene.ts'
 import type { Pick } from './feeder.ts'
 import { nipRig, nipAt, rollAt } from './nip.ts'
@@ -153,7 +153,21 @@ export function drawLine(
     } else if (p.shape === 'bolt')
       geo = new T.CylinderGeometry(h / 2, h / 2, w, 24).rotateZ(Math.PI / 2)
     else if (p.shape === 'ball') geo = new T.SphereGeometry(w / 2, 36, 24)
-    else if (/^turn-\d-bearing/.test(p.id)) {
+    else if (p.id.startsWith('draw-stem')) {
+      // Angular index on the rod. The marker has no additional thickness.
+      geo = new T.CylinderGeometry(w / 2, w / 2, h, 96).rotateX(Math.PI / 2)
+      const pos = geo.getAttribute('position'),
+        ink = new T.Color()
+      const buffer = new T.BufferAttribute(new Float32Array(3 * pos.count), 3)
+      for (let i = 0; i < pos.count; i++) {
+        const angle = Math.atan2(pos.getX(i), -pos.getY(i))
+        ink.set(Math.abs(angle) < 0.115 ? 0x203e3a : colors.steel)
+        buffer.setXYZ(i, ink.r, ink.g, ink.b)
+      }
+      geo.setAttribute('color', buffer)
+      if (!materials.has('rod'))
+        materials.set('rod', new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.48 }))
+    } else if (/^turn-\d-bearing/.test(p.id)) {
       // Same 4.7 x 3.4 through-slot as B10-bushing.stl, along Y.
       const shape = new T.Shape()
       shape.moveTo(-h / 2, -l / 2)
@@ -221,7 +235,12 @@ export function drawLine(
           metalness: p.paint === 'steel' ? 0.36 : 0.06,
         }),
       )
-    const part = new T.Mesh(geo, materials.get(p.id.startsWith('nip-roller') ? 'tread' : p.paint))
+    const part = new T.Mesh(
+      geo,
+      materials.get(
+        p.id.startsWith('draw-stem') ? 'rod' : p.id.startsWith('nip-roller') ? 'tread' : p.paint,
+      ),
+    )
     part.castShadow = part.receiveShadow = true
     part.name = p.id
     hardware.add(part)
@@ -432,8 +451,23 @@ export function drawLine(
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
     if (formSheet) {
       const tools =
-        q.drawStroke === undefined ? parkedTools : drawRig(drawCenter(formSheet, q.drawStroke))
-      tools.forEach((p, i) => drawNodes[i].position.fromArray(p.center))
+        q.drawStroke === undefined
+          ? parkedTools
+          : q.drawStroke > drawEnd
+            ? drawRig(...sideHeads(formSheet, q.drawStroke))
+            : drawRig(drawCenter(formSheet, q.drawStroke))
+      const yaw = headYaw(formSheet, q.drawStroke ?? 0)
+      tools.forEach((p, i) => {
+        if (p.id.startsWith('draw-stem') || p.id.startsWith('draw-tip'))
+          drawNodes[i].rotation.z = yaw[p.id.endsWith('-1') ? 1 : 0]
+        drawNodes[i].position.fromArray(p.center)
+        if (p.id.startsWith('draw-tip')) {
+          const k = q.drawStroke ?? 0
+          const feed =
+            k > drawEnd && k < sideEnd && p.id === (k < sideSwitch ? 'draw-tip1' : 'draw-tip-1')
+          drawNodes[i].material = materials.get(feed ? 'orange' : 'teal')!
+        }
+      })
     }
     if (outputNodes.length) {
       const nest = q.release === undefined ? undefined : outputAt(q.release)
@@ -507,7 +541,7 @@ export function drawLine(
               : mode === 'seal'
                 ? [25, 22]
                 : mode === 'draw'
-                  ? [96, 82]
+                  ? [66, 53]
                   : mode === 'nip'
                     ? [70, 52]
                     : mode === 'edge'
@@ -568,7 +602,7 @@ export function drawLine(
                         : v === 'take'
                           ? new T.Vector3(670, -1020, 740)
                           : v === 'draw'
-                            ? new T.Vector3(780, -1150, 915)
+                            ? new T.Vector3(0, -540, 1350)
                             : v === 'nip'
                               ? new T.Vector3(760, -1020, 335)
                               : v === 'seal'
@@ -593,6 +627,9 @@ export function drawLine(
                                                   ? new T.Vector3(395, -820, 245)
                                                   : new T.Vector3(493, -1290, 750),
       )
+    // Section the foreground only in the close-up. The parked carriage
+    // otherwise covers both contact patches, even when the rods clear it.
+    cam.near = v === 'draw' ? cam.position.distanceTo(target) - 40 : 0.1
     cam.zoom = 1
     orbit.update()
     resize()

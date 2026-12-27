@@ -14,8 +14,18 @@ import { rotating } from '../src/line/turnover.ts'
 import { execFileSync, spawnSync } from 'node:child_process'
 import type { Part } from '../src/line/machine.ts'
 import { closingFiles } from './closing.ts'
-import { extendForm, inspect, firstDraw, lastDraw } from '../src/line/closing.ts'
-import { drawRig, drawCenter, drawEnd, drawFrame, dockDraw } from '../src/line/draw.ts'
+import { extendForm, inspect, firstDraw, lastDraw, lastSide } from '../src/line/closing.ts'
+import {
+  drawRig,
+  drawCenter,
+  drawEnd,
+  drawFrame,
+  dockDraw,
+  sideEnd,
+  sideSwitch,
+  sideHeads,
+  headYaw,
+} from '../src/line/draw.ts'
 import { bridge, closingStop, installedWorld } from '../src/line/bridge.ts'
 import { indices } from '../src/line/skins.ts'
 const bytes = (name: string) =>
@@ -71,22 +81,32 @@ for (let i = 1; i <= clear; i++) {
   press = next
 }
 if (errors.size) throw Error([...errors].join())
-const rows = [[drawEnd + 1, origin.length + b.local.length + docked.length, 0].join(' ')]
-const out = '.work/line/B09-draw',
+// Holds in the controller repeat an unchanged pose. Sweep each motion once.
+const separate = process.argv.includes('--alternate')
+const end = separate ? sideEnd : drawEnd
+const modeName = separate ? 'alternate' : 'draw'
+const rows = [[end + 1, origin.length + b.local.length + docked.length, 0].join(' ')]
+const out = '.work/line/B09-' + modeName,
   grid = out + '.grid'
 mkdirSync('.work/line', { recursive: true })
-writeFileSync(grid, new Uint32Array([101250, 202496, lastDraw - firstDraw]))
+writeFileSync(grid, new Uint32Array([101250, 202496, (separate ? lastSide : lastDraw) - firstDraw]))
 appendFileSync(grid, Buffer.from(indices().all.array.buffer))
-const csv = ['stroke,closing,x,y,z,edge_mm,air_mm']
+const csv = [
+  separate
+    ? 'stroke,closing,right_x,y,right_z,left_x,left_z,right_edge,left_edge,right_air,left_air,right_yaw_rad,left_yaw_rad'
+    : 'stroke,closing,x,y,z,edge_mm,air_mm',
+]
 let last: Part[] | undefined,
   pairs = 0,
   witness = 0
-for (let i = 0; i <= drawEnd; i++) {
-  const k = drawFrame(i).closing,
+for (let i = 0; i <= end; i++) {
+  const k = i <= drawEnd ? drawFrame(i).closing : lastDraw + i - drawEnd,
     q = closingStop(k),
     v = sheet.skin(q.k),
-    tip = drawCenter(sheet, i)
-  const tool = drawRig(tip),
+    tip = i <= drawEnd ? drawCenter(sheet, i) : sideHeads(sheet, i)[0],
+    other: [number, number, number] =
+      i <= drawEnd ? [-tip[0], tip[1], tip[2]] : sideHeads(sheet, i)[1]
+  const tool = drawRig(tip, other),
     local = drive.parts(foldedAt, k),
     parts = local.map((p) => installedWorld(p, q))
   const world = parts.concat(origin, tool)
@@ -108,11 +128,28 @@ for (let i = 0; i <= drawEnd; i++) {
     }
   const r = inspect(sheet, k)
   if (r.gap === null) throw Error('gauge lost')
-  csv.push([i, k, ...tip, r.offset, r.gap].join(','))
-  if ([0, dockDraw, drawEnd].includes(i))
+  csv.push(
+    (separate
+      ? [
+          i,
+          k,
+          ...tip,
+          other[0],
+          other[2],
+          r.right.offset,
+          r.left.offset,
+          r.right.gap,
+          r.left.gap,
+          ...headYaw(sheet, i),
+        ]
+      : [i, k, ...tip, r.offset, r.gap]
+    ).join(','),
+  )
+  if ([0, dockDraw, drawEnd, sideSwitch, sideEnd].includes(i))
     writeFileSync(out + '-' + i + '.json', JSON.stringify({ tool, parts }))
-  if (tip[2] + 1 >= 230 || tip[2] + 115 <= 244 || tip[1] + 20 > 117 || tip[1] < -1)
-    throw Error('slide travel')
+  for (const tip of [other, tool.find((p) => p.id === 'draw-tip1')!.center])
+    if (tip[2] + 1 >= 230 || tip[2] + 115 <= 244 || tip[1] + 20 > 117 || tip[1] < -1)
+      throw Error('slide travel')
   if (last)
     for (let j = 0; j < world.length; j++)
       for (let l = j + 1; l < world.length; l++) {
@@ -145,7 +182,7 @@ console.log(pairs, witness, csv[4], csv.at(-1))
 writeFileSync(out + '.csv', csv.join('\n') + '\n')
 const exe = out + '-check'
 execFileSync('c++', ['-std=c++20', '-O3', 'physics/line/turnover.cpp', '-o', exe])
-for (const mode of ['draw', 'draw-f32']) {
+for (const mode of [modeName, modeName + '-f32']) {
   const r = spawnSync(exe, [grid, mode], { input: rows.join('\n') + '\n', encoding: 'utf8' })
   if (r.status !== 0) throw Error(r.stderr || String(r.error))
   console.log(mode, r.stdout.trim())
@@ -157,7 +194,23 @@ const bad = rows.map((s) => {
   col[4] = String(Number(col[4]) - 1)
   return col.join(' ')
 })
-const failed = spawnSync(exe, [grid, 'draw'], { input: bad.join('\n') + '\n', encoding: 'utf8' })
+const failed = spawnSync(exe, [grid, modeName], { input: bad.join('\n') + '\n', encoding: 'utf8' })
 if (failed.status !== 1 || !failed.stderr.includes('unresolved draw-tip1'))
   throw Error('no draw interference control ' + failed.stderr)
 console.log('negative control', failed.stderr.trim())
+
+if (separate) {
+  let stroke = -1
+  const late = rows.map((row, i) => {
+    if (!i) return row
+    if (row.split(' ').length === 3) stroke++
+    if (stroke <= sideSwitch || !row.startsWith('draw-tip-1 ')) return row
+    const col = row.split(' ')
+    col[4] = String(Number(col[4]) - 1)
+    return col.join(' ')
+  })
+  const r = spawnSync(exe, [grid, modeName], { input: late.join('\n') + '\n', encoding: 'utf8' })
+  if (r.status !== 1 || !r.stderr.includes('unresolved draw-tip-1'))
+    throw Error('no left interference control ' + r.stderr)
+  console.log('left negative control', r.stderr.trim())
+}

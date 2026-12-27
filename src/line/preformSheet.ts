@@ -90,9 +90,9 @@ export function readSite(v: Float64Array, s: Site, j = 0) {
 
 // The two faces of the 72 µm sheet have different projected offsets.
 // Measure the tutorial's edge on the midsurface, grid point (0,112).
-export function edgeCoordinate(v: Float64Array, axis: 0 | 1 | 2) {
-  const a = 3 * 112 * 225 + axis
+export function edgeCoordinate(v: Float64Array, axis: 0 | 1 | 2, right = false) {
+  const a = 3 * 112 * (right ? 1 : 225) + axis
   return (v[a] + v[a + 3 * 225 * 225]) / 2
 }
 
-export const edgeX = (v: Float64Array) => edgeCoordinate(v, 0)
+export const edgeX = (v: Float64Array, right = false) => edgeCoordinate(v, 0, right)

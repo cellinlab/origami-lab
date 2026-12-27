@@ -14,12 +14,14 @@ import {
 } from './nip.ts'
 import { frame, formStart, type Stop } from './cycle.ts'
 import { foldedAt } from './preform.ts'
-import { drawGates, drawEnd, drawFrame } from './draw.ts'
-import { strokes, inspect, lastDraw } from './closing.ts'
+import { drawGates, drawEnd, drawFrame, sideGates, sideEnd, sideFrame } from './draw.ts'
+import { strokes, inspect, lastDraw, lastSide } from './closing.ts'
 import type { FormSheet } from './preformSheet.ts'
 
 export const branch = formStart + foldedAt
-export function inspectionCourse(sheet: FormSheet, limit = 3, draw = false): Course {
+type Draw = boolean | 'alternate'
+const duration = (draw: Draw) => (draw === 'alternate' ? sideEnd + 2 : draw ? drawEnd : 0)
+export function inspectionCourse(sheet: FormSheet, limit = 3, draw: Draw = false): Course {
   if (!(limit > 0 && limit <= 3)) throw RangeError('invalid incremental force limit')
   const maxLoad = Math.max(
     ...Array.from({ length: pressed - touch + 1 }, (_, i) => {
@@ -56,19 +58,27 @@ export function inspectionCourse(sheet: FormSheet, limit = 3, draw = false): Cou
             fault,
           }))
         : []),
+      ...(draw === 'alternate'
+        ? sideGates.map(([i, signal, fault]) => ({
+            at: branch + clear + i,
+            id: 'S-' + (i - drawEnd),
+            signal,
+            fault,
+          }))
+        : []),
       {
         id: 'B09-Q',
-        at: branch + clear + (draw ? drawEnd : 0) + 1,
+        at: branch + clear + duration(draw) + 1,
         signal: '测量纸层、空隙和边距',
         fault: '花瓣折未合拢',
       },
     ],
     times: commissioning.times.slice(0, branch).concat(
       Array.from({ length: clear }, (_, i) => nipDuration(i + 1)),
-      ...(draw ? [3700, 3700, 2450, 2100, ...Array(drawEnd - 4).fill(950)] : []),
+      ...(draw ? [3700, 3700, 2450, 2100, ...Array(duration(draw) - 4).fill(950)] : []),
       200,
     ),
-    finish: () => inspect(sheet, draw ? lastDraw : strokes),
+    finish: () => inspect(sheet, draw === 'alternate' ? lastSide : draw ? lastDraw : strokes),
   }
 }
 // Run all upstream checks on fast-forward. A suppressed signal still stops
@@ -76,7 +86,7 @@ export function inspectionCourse(sheet: FormSheet, limit = 3, draw = false): Cou
 export function prime(
   course: Course,
   fault = '',
-  target: 'draw' | 'edge' | 'press' | 'roll' | 'loaded' | 'clamped' | 'peak' = 'edge',
+  target: 'alternate' | 'draw' | 'edge' | 'press' | 'roll' | 'loaded' | 'clamped' | 'peak' = 'edge',
 ) {
   if (!course.finish) throw Error('inspection only')
   const prior = advanceRun(initial(), 1e6, virtualInput(fault, course), {
@@ -85,30 +95,38 @@ export function prime(
         g.at <=
         (course.prefix ?? 0) +
           branch +
-          (target === 'draw'
-            ? clear
-            : target === 'peak'
-              ? peak
-              : target === 'loaded'
-                ? touch + 145
-                : target === 'roll'
-                  ? touch
-                  : target === 'clamped'
-                    ? pressed
-                    : target === 'press'
-                      ? dock
-                      : 0),
+          (target === 'alternate'
+            ? clear + drawEnd
+            : target === 'draw'
+              ? clear
+              : target === 'peak'
+                ? peak
+                : target === 'loaded'
+                  ? touch + 145
+                  : target === 'roll'
+                    ? touch
+                    : target === 'clamped'
+                      ? pressed
+                      : target === 'press'
+                        ? dock
+                        : 0),
     ),
     times: course.times,
   })
   if (prior.phase === 'done') prior.phase = 'moving'
   return prior
 }
-export function inspectedFrame(t: number, draw = false): Stop {
+export function inspectedFrame(t: number, draw: Draw = false): Stop {
   if (t < branch) return frame(t)
-  if (t > branch + clear + (draw ? drawEnd : 0) + 1) throw RangeError('unverified flip')
+  if (t > branch + clear + duration(draw) + 1) throw RangeError('unverified flip')
   const f = t % 1
   const u = Math.floor(t) - branch + f * f * (3 - 2 * f)
+  if (draw === 'alternate' && t >= branch + clear + drawEnd)
+    return {
+      ...frame(branch),
+      ...nipFrame(clear),
+      ...sideFrame(Math.min(duration(draw), u - clear)),
+    }
   if (draw && t >= branch + clear)
     return { ...frame(branch), ...nipFrame(clear), ...drawFrame(Math.min(drawEnd, u - clear)) }
   return {

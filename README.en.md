@@ -11,6 +11,8 @@ Open `?mode=line&auto=1&run=1` to follow a sheet from the magazine through thick
 
 Open `?mode=line&auto=1&output=1&run=1` for [automatic unloading](specs/OUTPUT.md). Four spring supports take the load before the jaws open. Reset and select a friction coefficient of 0.10 to see the stop before release. The sheet retains its prescribed shape. The drawer must be cleared between trials. [Full STEP assembly and three fit-test STLs](public/line/C13.zip).
 
+Open `?mode=line&inspect=1&draw=2&run=1` for [alternating edge traction](specs/ALTERNATE.md). The right stem moves first, then the left. All eight probes retain their layer order. Edge offset falls from 10.08 to 8.86 mm and the largest combined air gap from 5.50 to 3.80 mm. Turnover remains blocked. [Three assembly poses, fit samples and motion data](public/line/B09-alternate.zip).
+
 Open `?mode=line&inspect=1&draw=1&run=1` for the [two-head traction trial](specs/DRAW.md). Four pairs of clamps follow the sheet. Each edge moves inward by 2.26 mm, leaving a 10.08 mm offset. The interlock prevents turnover. Suction and slip remain unverified. [Installed STEP and two fit-test STLs](public/line/B09-draw.zip).
 
 Add `&double=1` to try a [double pick](specs/FEEDER.md). A 144 μm reading blocks travel to the press. The virtual gauge uses the selected ply count. Real separation and sealing remain untested.

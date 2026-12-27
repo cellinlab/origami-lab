@@ -1,17 +1,12 @@
 """B09-D world-space installation study. Dimensions in mm."""
 
 import json
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import cadquery as cq
 import trimesh
 from pickup import out, root
-
-base = "B09-draw"
-
-
-def filename(suffix):
-    return out / (base + suffix)
 
 
 def build(p):
@@ -53,7 +48,17 @@ def check_overlap(body, others):
             assert body.intersect(other).Volume() < 1e-6, k
 
 
-def publish():
+def publish(alternate=False):
+    base = "B09-alternate" if alternate else "B09-draw"
+    positions = (
+        [(32, "start"), (64, "right"), (96, "both")]
+        if alternate
+        else [(0, "installed"), (4, "contact"), (32, "held")]
+    )
+
+    def filename(suffix):
+        return out / (base + suffix)
+
     paths = [filename(".csv")]
     colors = {
         "teal": "teal",
@@ -61,7 +66,7 @@ def publish():
         "orange": "orange",
         "steel": "lightgray",
     }
-    for i, label in [(0, "installed"), (4, "contact"), (32, "held")]:
+    for i, label in positions:
         scene = cq.Assembly(name="Draw")
         layout = filename(f"-{i}.json")
         paths.append(layout)
@@ -103,11 +108,16 @@ def publish():
         assert len(shapes) == len(volumes) and all(v.isValid() for v in shapes)
         paths.append(target)
         print(target, len(shapes))
-    with ZipFile(root / "public/line/B09-draw.zip", "w", ZIP_DEFLATED) as z:
-        z.write(root / "specs/DRAW.md", "DRAW.md")
+    with ZipFile(root / f"public/line/{base}.zip", "w", ZIP_DEFLATED) as z:
+        spec = "ALTERNATE.md" if alternate else "DRAW.md"
+        z.write(root / "specs" / spec, spec)
+        if alternate:
+            with ZipFile(root / "public/line/B09-draw.zip") as src:
+                for name in ("guide", "bracket"):
+                    z.writestr(f"{base}-{name}.stl", src.read(f"B09-draw-{name}.stl"))
         for item in paths:
             z.write(item, item.name)
 
 
 if __name__ == "__main__":
-    publish()
+    publish("--alternate" in sys.argv)

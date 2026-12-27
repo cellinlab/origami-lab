@@ -335,3 +335,73 @@ test('Traction never skips the caliper, roller return, pressure confirmation or 
   assert.equal(double.phase, 'tripped')
   assert.equal(double.pos, weighAt)
 })
+
+import { changeSide, lastSide } from '../src/line/closing.ts'
+import { sideSwitch, sideEnd, sideHeads, sideFrame, sideGates, headYaw } from '../src/line/draw.ts'
+test('One continuous sheet, right first, both monitored through the two holds', () => {
+  const start = inspect(sheet, lastDraw),
+    mid = inspect(sheet, changeSide),
+    finish = inspect(sheet, lastSide)
+  assert.equal(sideEnd - drawEnd, 64)
+  assert.equal(mid.offset, start.offset)
+  assert.ok(Math.abs(mid.gap! - start.gap!) < 1e-10)
+  assert.equal(mid.right.offset, finish.right.offset)
+  assert.equal(mid.left.offset, start.left.offset)
+  assert.ok(Math.abs(finish.left.offset - 8.85966618) < 1e-7)
+  assert.ok(Math.abs(finish.gap! - 3.803185095) < 1e-7)
+  assert.equal(finish.pass, false)
+  assert.equal(sideFrame(drawEnd + 1).drawStroke, drawEnd)
+  assert.equal(sideFrame(sideSwitch + 1).drawStroke, sideSwitch)
+  assert.equal(sideFrame(sideSwitch + 2).drawStroke, sideSwitch)
+  assert.equal(sideFrame(sideEnd + 2).closing, lastSide)
+  assert.throws(() => sideFrame(sideEnd + 2.1), RangeError)
+  const first = sideHeads(sheet, drawEnd),
+    last = sideHeads(sheet, sideEnd)
+  assert.deepEqual(first[0], drawCenter(sheet, drawEnd))
+  for (let u = drawEnd; u <= sideEnd; u += 0.5) {
+    const [r, l] = sideHeads(sheet, u)
+    assert.equal(r[1], first[0][1])
+    assert.equal(l[1], first[0][1])
+    if (u <= sideSwitch) l.forEach((v, i) => assert.ok(Math.abs(v - first[1][i]) < 1e-9))
+    if (u >= sideSwitch) assert.deepEqual(r, last[0])
+    const s = lastDraw + u - drawEnd
+    const g = inspect(sheet, s)
+    assert.ok(g.gap !== null && !g.pass)
+    for (const packet of [g.left, g.right])
+      assert.ok(packet.rows.length === 4 && packet.rows.every((c) => c.passes.join() === '1,2,3,4'))
+    const [a, b] = headYaw(sheet, u)
+    if (u <= sideSwitch) assert.ok(Math.abs(b) < 1e-10)
+    if (u >= sideSwitch) assert.ok(Math.abs(a + 0.52139113) < 1e-7)
+  }
+  const i = manifest.findIndex(([name]) => name === 'alternate')
+  const wrong = blocks[i].slice(0)
+  new Int32Array(wrong)[4 + 20010 + 1] += 1
+  assert.throws(() => extendForm(base, blocks.with(i, wrong)), /side seam/)
+})
+test('Side holds keep the flip locked even during a shortcut or timeout', () => {
+  const plan = withFeeder(inspectionCourse(sheet, 3, 'alternate'))
+  const entry = prime(plan, '', 'alternate')
+  assert.equal(entry.pos, 1584)
+  const complete = advanceRun(initial(), 1e6, virtualInput('', plan), plan)
+  assert.deepEqual(advanceRun(entry, 1e6, virtualInput('', plan), plan), complete)
+  assert.equal(complete.phase, 'tripped')
+  assert.equal(complete.pos, 1651)
+  assert.match(logCSV(complete, plan), /B09-Q,1651,sheet,.*reject,0,8\.8596\d+,3\.8031/)
+  for (const id of [
+    'F-8',
+    'P-368',
+    'D-4',
+    'D-32',
+    ...sideGates.map(([k]) => 'S-' + (k - drawEnd)),
+  ]) {
+    const fault = advanceRun(prime(plan, id, 'alternate'), 1e6, virtualInput(id, plan), plan)
+    assert.equal(fault.log.at(-1)?.id, id)
+    assert.equal(fault.log.at(-1)?.result, 'timeout')
+    assert.equal(fault.phase, 'tripped')
+    if (id.startsWith('S-')) {
+      const q = inspectedFrame(fault.pos - feedEnd, 'alternate')
+      assert.equal(closingStop(q.closing!).angle, 0)
+      assert.equal(q.drawStroke, id === 'S-1' ? drawEnd : id === 'S-34' ? sideSwitch : sideEnd)
+    }
+  }
+})
