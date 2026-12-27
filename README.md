@@ -13,6 +13,8 @@
 
 用 `?mode=line&auto=1&output=1&run=1` 直达[自动下料](specs/OUTPUT.md)。四个弹性托点承重后夹指才撤出，抽屉把纸送到机前。复位后改选摩擦系数 0.10 可看松夹前停机。尚未模拟纸张回弹，取走试件后才能再上料。[含接料盘的整机 STEP 和三种试配 STL](public/line/C13.zip)。
 
+打开 `?mode=line&inspect=1&draw=3&run=1` 看[中线夹持](specs/BRACE.md)。滚轮停在纸外，两根伸缩指从上下夹住单层纸，等两侧收折后撤回。加 `&slip=1` 可复现摩擦不足时的停机。载荷按每段起点单独估算，整纸仍未合拢。[392 实体整机 STEP、三种试配 STL 和动作表](public/line/B09-brace.zip)。
+
 打开 `?mode=line&inspect=1&draw=2&run=1` 看[第 9 步分侧收折](specs/ALTERNATE.md)。横梁停住，右吸杆先转动收边，左吸杆随后跟进。八处测线层序保持，边距从 10.08 mm 降到 8.86 mm，最大间隙总和从 5.50 mm 降到 3.80 mm，仍未达到翻面条件。[三处装配姿态、试配件和轨迹](public/line/B09-alternate.zip)。
 
 打开 `?mode=line&inspect=1&draw=1&run=1` 看[双侧牵引](specs/DRAW.md)。两只软球头沿纸边向内拉，四对夹指跟随。每侧向中线靠近 2.26 mm，剩余边距 10.08 mm。第 9 步仍禁止翻面。吸力与打滑待实测。[含牵引模块的整机 STEP、导套和支架 STL](public/line/B09-draw.zip)。

@@ -57,16 +57,23 @@ def diff_normal(u, v):
     )
 
 
-def stiffness(q, P, nodes):
+def stiffness(q, P, nodes, *, mirrored=True):
     """First variations of membrane strain and curvature in the flat chart.
-    Integrate the mirrored half once with doubled off-diagonal weights.
+    For symmetric problems double off-diagonal weights on the mirrored half.
+    Independent left/right commands require both halves and no elimination.
     The third component of each strain vector is engineering shear.
     """
     a, w = np.polynomial.legendre.leggauss(nodes)
     t = (np.arange(112)[:, None] + (a + 1) / 2).ravel()
-    i, j = np.triu_indices(len(t))
+    i, j = (
+        np.triu_indices(len(t))
+        if mirrored
+        else np.indices((len(t), len(t))).reshape(2, -1)
+    )
     weight = np.tile(w * 150 / 224, 112)
-    wt = weight[i] * weight[j] * np.where(i == j, 1, 2)
+    wt = weight[i] * weight[j]
+    if mirrored:
+        wt *= np.where(i == j, 1, 2)
     _, U, V, B, C, D = basis(t[i], t[j], 1)
     u, v = U @ q, V @ q
     n, g, k = diff_normal(u, v)

@@ -167,7 +167,11 @@ export function advanceRun(
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '超出单张厚度范围' }
       s.phase = 'tripped'
     } else if (ok && gate.support && !(gate.support.mu >= gate.support.required)) {
-      s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '接料摩擦余量不足' }
+      s.log[s.log.length - 1] = {
+        ...s.log.at(-1)!,
+        result: 'reject',
+        fault: gate.id === 'H-6' ? '中线夹防滑余量不足' : '接料摩擦余量不足',
+      }
       s.phase = 'tripped'
     } else if (ok && gate.lip && (!(gate.lip.min > 0) || !(gate.lip.max <= gate.lip.travel))) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '侧吸唇行程不足' }

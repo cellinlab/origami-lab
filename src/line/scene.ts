@@ -1,3 +1,4 @@
+import { braceAt, cage } from './brace.ts'
 import { slide, outputAt, outputRig } from './output.ts'
 import { headYaw, drawRig, drawCenter, drawEnd, sideHeads, sideSwitch, sideEnd } from './draw.ts'
 import { feederScene } from './feederScene.ts'
@@ -51,6 +52,7 @@ export type View =
   | 'gather'
   | 'form'
   | 'profile'
+  | 'brace'
   | 'nip'
   | 'draw'
   | 'seal'
@@ -64,6 +66,7 @@ export function drawLine(
   gather?: GatherSpline,
   formSheet?: FormSheet,
   magazine?: Pick,
+  withBrace = false,
 ) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
@@ -263,6 +266,8 @@ export function drawLine(
   const drawNodes = formSheet ? parkedTools.map(node) : []
   const receiver = outputRig()
   const outputNodes = formSheet ? receiver.map(node) : []
+  const rests = cage().parts
+  const braceNodes = withBrace ? rests.map(node) : []
   const pressNodes = formSheet ? nipRig().map(node) : []
   const pre = formSheet && formScene(scene, node, formSheet)
   const parked = gather && gatherAt(27, gather)
@@ -386,6 +391,10 @@ export function drawLine(
       target.set(d.pitch, o.paper[1] - 14, 107 + (o.paper[2] - 124) * 0.45)
     }
     if (mode === 'draw') target.set(0, 12, 138)
+    if (mode === 'brace') {
+      const { tipY, upper, lower } = braceAt(q.braceStroke ?? 0)
+      target.set(0, tipY + 6, (upper + lower) / 2)
+    }
     if (mode === 'nip' && q.pressStroke !== undefined) {
       const wheel = nipAt(q.pressStroke)
       target.set(4, wheel.y, (wheel.lo + wheel.hi) / 2)
@@ -479,7 +488,14 @@ export function drawLine(
     }
     if (pressNodes.length) {
       const angle = rollAt(q.pressStroke ?? 0)
-      nipRig(q.pressStroke).forEach((p, i) => {
+      const guide = withBrace ? cage(q.pressStroke, q.braceStroke) : undefined
+      guide?.parts.forEach((p, i) => {
+        const part = braceNodes[i]
+        part.position.fromArray(p.center)
+        part.scale.y = p.size[1] / rests[i].size[1]
+      })
+      const rig = guide?.frame ?? nipRig(q.pressStroke)
+      rig.forEach((p, i) => {
         const node = pressNodes[i]
         node.position.fromArray(p.center)
         if (p.id.startsWith('nip-roller'))
@@ -496,7 +512,7 @@ export function drawLine(
       q.gather === 28 || (q.op >= 3 && q.op <= 7),
       retain,
       q.closing,
-      mode === 'seal' || mode === 'nip',
+      mode === 'seal' || mode === 'nip' || mode === 'brace',
       q.release,
     )
     holes.visible = !!trial
@@ -565,6 +581,7 @@ export function drawLine(
                                     : mode === 'top'
                                       ? [1370, 980]
                                       : [1490, 1000]
+    if (mode === 'brace') range.splice(0, 2, 84, 62)
     if (mode === 'output') range.splice(0, 2, 388, 315)
     if (mode === 'feed') range.splice(0, 2, 470, 420)
     if (infeed && (mode === 'all' || mode === 'top'))
@@ -629,7 +646,12 @@ export function drawLine(
       )
     // Section the foreground only in the close-up. The parked carriage
     // otherwise covers both contact patches, even when the rods clear it.
+    cam.far = v === 'brace' ? 1202.2 : 4500
     cam.near = v === 'draw' ? cam.position.distanceTo(target) - 40 : 0.1
+    if (v === 'brace') {
+      cam.position.copy(target).add(new T.Vector3(1200, 0, 0))
+      cam.near = 1197.8
+    }
     cam.zoom = 1
     orbit.update()
     resize()
@@ -655,6 +677,7 @@ export function drawLine(
       drawNodes.forEach((o) => o.geometry.dispose())
       outputNodes.forEach((o) => o.geometry.dispose())
       pressNodes.forEach((o) => o.geometry.dispose())
+      braceNodes.forEach((o) => o.geometry.dispose())
       pre?.dispose()
       gripper?.dispose()
       infeed?.dispose()

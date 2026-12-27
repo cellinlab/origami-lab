@@ -214,3 +214,8 @@
   padding-inline: 3px;
   font-size: 13px;
 }
+@media (max-width: 840px) {
+  .auto header .draw-shortcut {
+    display: none;
+  }
+}

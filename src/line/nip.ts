@@ -123,8 +123,10 @@ export function nipDuration(i: number) {
 }
 
 export function nipRig(t = 0) {
-  const { lo, hi, y } = nipAt(t),
-    cy = y - punch.span
+  return forkRig(nipAt(t))
+}
+export function forkRig({ lo, hi, y }: Pick<Position, 'lo' | 'hi' | 'y'>) {
+  const cy = y - punch.span
   const parts: Part[] = []
   function add(id: string, center: XYZ, size: XYZ, paint: string, shape: Part['shape'] = 'box') {
     parts.push({ id: 'nip-' + id, group: 'nip', center, size, paint, shape })
