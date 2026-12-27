@@ -86,3 +86,48 @@ class EngineeringDownload(unittest.TestCase):
                 for axis, total in zip("XYZ", [-math.sin(angle), 0, math.cos(angle)]):
                     load = sum(float(row[f"{i} {axis} / weight"]) for i in range(8))
                     self.assertAlmostEqual(load, total, places=7)
+
+    def test_reverse_pick_matches_interlocks_and_balances_the_exported_reactions(self):
+        import csv
+        import json
+
+        root = Path(__file__).resolve().parents[1]
+        with zipfile.ZipFile(root / "public/line/B10-pick.zip") as bundle:
+            self.assertIsNone(bundle.testzip())
+            for name in ["TURNOVER.md", "REVERSE.md"]:
+                self.assertEqual(bundle.read(name), (root / "specs" / name).read_bytes())
+            for name in ["B10-contact.step", "B10-support.step", "B10-guide.stl",
+                         "B10-base.stl", "B10-seat.stl"]:
+                self.assertGreater(bundle.getinfo(name).file_size, 0)
+            motion = json.loads(bundle.read("motion.json"))
+            meta = json.loads((root / "src/line/reactions.json").read_text())
+            self.assertEqual(motion["grid"], meta["grid"])
+            self.assertEqual(motion["track"][-1]["lower"], meta["contact"])
+
+            def read(name):
+                return list(csv.DictReader(bundle.read(name).decode().splitlines()))
+
+            rows = read("travel.csv")
+            self.assertEqual([int(r["index"]) for r in rows], list(range(378, 412)))
+            for i, (row, pose) in enumerate(zip(rows, motion["nodes"], strict=True)):
+                self.assertEqual(float(row["upper Y"]), pose["drive"]["y"])
+                self.assertEqual(float(row["upper Z"]), pose["drive"]["z"])
+                self.assertEqual(float(row["probe Z"]), pose["drive"]["ballZ"])
+                self.assertEqual(row["side lock"], "1")
+                self.assertEqual(row["rear vacuum"], "1")
+                self.assertEqual(int(row["upper vacuum"]), int(6 <= i < 31))
+                self.assertEqual(int(row["front vacuum"]), int(i < 5))
+                self.assertEqual(int(row["probe loaded"]), int(i >= 30))
+            self.assertEqual([int(g["index"]) for g in read("guards.csv")],
+                             [378, 382, 383, 384, 385, 405, 408, 409])
+            reactions = read("reactions.csv")
+            self.assertEqual(len(reactions), 330)
+            for i, row in enumerate(reactions):
+                if row["support"] == "probe":
+                    self.assertEqual(float(row["peak high"]), meta["cases"][i // 22]["probe"])
+                for axis in "XYZ":
+                    force = sum(float(row[f"{j} {axis}"]) for j in range(4))
+                    force += float(row["tool " + axis])
+                    if axis == "Z":
+                        force += float(row["rear / weight"])
+                    self.assertAlmostEqual(force, int(axis == "Z"), places=7)

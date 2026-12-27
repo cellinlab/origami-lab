@@ -1,3 +1,4 @@
+import { rimBinding, type ReversePath, landing } from './reversePath.ts'
 import { rig, type Transfer } from './turnover.ts'
 import { receivingRims } from './receiver.ts'
 import * as T from 'three'
@@ -96,7 +97,8 @@ export function indices() {
     }
   return { all: new T.Uint32BufferAttribute(left.concat(right), 1), half: left.length }
 }
-export function displaySheet(sheet: Kami, scene: T.Scene, turning = false) {
+export function displaySheet(sheet: Kami, scene: T.Scene, reverse?: ReversePath) {
+  const turning = !!reverse
   const geo = new T.BufferGeometry(),
     faces = indices()
   geo.setIndex(faces.all)
@@ -123,13 +125,16 @@ export function displaySheet(sheet: Kami, scene: T.Scene, turning = false) {
   function frame(k: number) {
     if (!cache.has(k)) {
       if (cache.size >= 4) cache.delete(cache.keys().next().value!)
-      cache.set(k, vertices(sheet.poles(k)))
+      cache.set(k, vertices(k > landing ? reverse!.poles(k - landing) : sheet.poles(k)))
     }
     return cache.get(k)!
   }
   let last = -1
   function update(q: Drive, cut: boolean) {
-    geo.setDrawRange(0, cut ? faces.half : faces.all.count)
+    geo.setDrawRange(
+      cut && Math.cos(mesh.rotation.y) < 0 ? faces.half : 0,
+      cut ? faces.half : faces.all.count,
+    )
     if (q.k === last) return
     const a = frame(Math.floor(q.k)),
       b = frame(Math.ceil(q.k)),
@@ -141,6 +146,9 @@ export function displaySheet(sheet: Kami, scene: T.Scene, turning = false) {
     last = q.k
   }
   const rims = turning ? receivingRims(frame(510), faces.all.array) : null
+  const bound = reverse
+    ? rimBinding(frame(landing), faces.all.array, reverse.pose(0).upper.y)
+    : null
   const hoses = (turning ? [true, false, false] : [true, false]).map((top) => {
     const g = new T.BufferGeometry()
     const ids: number[] = []
@@ -170,11 +178,36 @@ export function displaySheet(sheet: Kami, scene: T.Scene, turning = false) {
     mesh.rotation.y = pose?.angle ?? 0
     mesh.position.z = d.deck + (pose?.height ?? f.datum)
     update(q, cut)
-    const a = lips(sheet, l),
-      b = lips(sheet, r)
+    const lip = (v: Drive) => lips(sheet, v.k > landing ? { ...v, k: landing } : v)
+    const a = lip(l),
+      b = lip(r)
     hoses.forEach(({ cup, p }, i) => {
       const type = i ? 'lower' : 'upper'
       let points = a[type].map((x, j) => x.lerp(b[type][j], u))
+      if (!i && bound && pose?.angle === Math.PI && pose.height === rig.landZ) {
+        // During approach the mouth is open until the paper intercepts
+        // the free lip. Release reverses this before the head traverses.
+        if (q.y < -50 || q.z === d.park) {
+          points = points.map(
+            (_, j) =>
+              new T.Vector3(
+                4 * Math.cos((j * 2 * Math.PI) / sectors),
+                q.y + 4 * Math.sin((j * 2 * Math.PI) / sectors),
+                q.z,
+              ),
+          )
+        } else {
+          const next = bound(frame(r.k))
+          points = bound(frame(l.k)).map((v, j) => {
+            const w = v.lerp(next[j], u),
+              angle = (j * 2 * Math.PI) / sectors
+            const s = Math.min(1, Math.max(0, (q.z - w.z) / 2))
+            return w
+              .lerp(new T.Vector3(4 * Math.cos(angle), q.y + 4 * Math.sin(angle), q.z), s)
+              .setZ(Math.max(q.z, w.z))
+          })
+        }
+      }
       let wall = bellows(q, points, i === 0)
       if (i && pose && rims && (i === 2 || pose.drive.k >= 384)) {
         const rear = i === 2

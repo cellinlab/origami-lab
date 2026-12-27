@@ -386,3 +386,25 @@
   background: var(--accent);
   color: white;
 }
+.cell-page .line-reverse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  background: #e7f2ed;
+  color: #125850;
+  font-weight: 600;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.cell-page .line-reverse:hover {
+  background: #cde6db;
+}
+@media (max-width: 510px) {
+  .cell-page .line-views button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}

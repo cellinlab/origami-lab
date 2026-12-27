@@ -1,4 +1,5 @@
-import { turnParts, rotating, world, type TurnPlan } from './turnover.ts'
+import { turnParts, rotating, world } from './turnover.ts'
+import type { reversePlan } from './reverse.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -21,12 +22,12 @@ const colors: Record<string, number> = {
   dark: 0x192328,
   steel: 0x9babb6,
 }
-export type View = 'all' | 'work' | 'top' | 'shoe' | 'section' | 'dock'
+export type View = 'all' | 'work' | 'top' | 'shoe' | 'section' | 'dock' | 'corner'
 
 export function drawLine(
   el: HTMLCanvasElement,
   initial: Stop,
-  trial?: { sheet: Kami; plan: Program; turn?: TurnPlan },
+  trial?: { sheet: Kami; plan: Program; turn?: ReturnType<typeof reversePlan> },
 ) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
@@ -34,7 +35,7 @@ export function drawLine(
   const renderer = new T.WebGLRenderer({ canvas: el, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFSoftShadowMap
+  renderer.shadowMap.type = T.PCFShadowMap
   const orbit = new OrbitControls(cam, el)
   orbit.maxZoom = 12
   orbit.minZoom = 0.35
@@ -132,7 +133,7 @@ export function drawLine(
   scene.add(holes)
   const paper = makePaper(crane)
   scene.add(paper.mesh)
-  const paper72 = trial && displaySheet(trial.sheet, scene, !!trial.turn)
+  const paper72 = trial && displaySheet(trial.sheet, scene, trial.turn?.path)
   let live = trial?.plan.nodes[0]
   let index = 0
   function sheetUpdate() {
@@ -144,7 +145,12 @@ export function drawLine(
         o.name !== 'socket-cup' &&
         o.name !== 'catch-cup' &&
         !(o.name.startsWith('socket-plunger') && o.scale.z === 0) &&
-        !(mode === 'section' && (o.name.startsWith('finger') || o.position.x > 100))
+        !(
+          mode === 'section' &&
+          (o.name.startsWith('finger') ||
+            o.position.x > 100 ||
+            (turning && o.name.startsWith('turn-') && o.position.x > 0))
+        )
     })
     const nodes = trial.turn?.all.map((t) => t.drive) ?? trial.plan.nodes
     paper72.draw(
@@ -177,7 +183,9 @@ export function drawLine(
       turning && mode !== 'dock'
         ? mode === 'shoe'
           ? world(turning, turning.hands[1].point)
-          : new T.Vector3(0, 13, turning.height + d.deck + 4)
+          : mode === 'corner'
+            ? new T.Vector3(0, -36, d.deck + 69)
+            : new T.Vector3(0, 13, turning.height + d.deck + 4)
         : live
           ? mode === 'dock'
             ? new T.Vector3(0, -90, 155)
@@ -226,7 +234,9 @@ export function drawLine(
       turning && mode !== 'dock'
         ? mode === 'shoe'
           ? [115, 117]
-          : [300, 288]
+          : mode === 'corner'
+            ? [92, 92]
+            : [300, 288]
         : live
           ? mode === 'dock'
             ? [1120, 850]
@@ -257,19 +267,21 @@ export function drawLine(
       .add(
         turning && v === 'work'
           ? new T.Vector3(810, -906, 545)
-          : turning && v === 'shoe'
-            ? new T.Vector3(-470, 920, 430)
-            : v === 'section'
-              ? new T.Vector3(1240, -12, 10)
-              : live && v === 'shoe'
-                ? new T.Vector3(950, -570, 175)
-                : live && v === 'work'
-                  ? new T.Vector3(975, -780, 477)
-                  : v === 'top'
-                    ? new T.Vector3(0, -0.01, 1450)
-                    : v === 'shoe'
-                      ? new T.Vector3(395, -820, 245)
-                      : new T.Vector3(493, -1290, 750),
+          : turning && v === 'corner'
+            ? new T.Vector3(965, -440, 95)
+            : turning && v === 'shoe'
+              ? new T.Vector3(-470, 920, 430)
+              : v === 'section'
+                ? new T.Vector3(1240, -12, 10)
+                : live && v === 'shoe'
+                  ? new T.Vector3(950, -570, 175)
+                  : live && v === 'work'
+                    ? new T.Vector3(975, -780, 477)
+                    : v === 'top'
+                      ? new T.Vector3(0, -0.01, 1450)
+                      : v === 'shoe'
+                        ? new T.Vector3(395, -820, 245)
+                        : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()

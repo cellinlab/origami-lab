@@ -15,6 +15,8 @@ Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for th
 
 [Turnover rig, STLs and loads](public/line/B10.zip) · [Transfer and grip checks](specs/TURNOVER.md). Open `?mode=line&station=B&turn=1` for the continuous lift, four-point transfer and half turn of the same sheet. Flattening and folding the reverse side remain open.
 
+[Reverse pickup CAD and motion](public/line/B10-pick.zip) · [Single-ply and force checks](specs/REVERSE.md). Open `?mode=line&station=B&turn=1&reverse=1` for a 9 mm test lift and probe handoff after landing. The reverse precrease and petal fold remain open.
+
 [C17 STEP, STL and travel table](public/line/C17.zip) · [Neck test stand and sweep checks](specs/C17.md). Station C follows a 72 μm neck coupon through the precrease, opening and reverse fold. The coupon covers 13.82% of the sheet. Springback and full-sheet operation remain unverified.
 
 ## Run locally

@@ -3,7 +3,9 @@ import { decodeKami } from '../physics/kami.ts'
 import kami from '../physics/kami.json' with { type: 'json' }
 import src from '../physics/relieve.json' with { type: 'json' }
 import { verifyHash } from '../physics/playback.ts'
-export async function loadMotion() {
+import { decodeReverse } from './reversePath.ts'
+import spec from './reverse.json' with { type: 'json' }
+export async function loadMotion(turning = false) {
   async function get(name: string, hash: string) {
     const res = await fetch('./physics/' + name + '.bin')
     if (!res.ok) throw Error(name)
@@ -13,12 +15,15 @@ export async function loadMotion() {
       new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),
     ).arrayBuffer()
   }
-  const [base, tail, gather, relief, edits] = await Promise.all([
+  const [base, tail, gather, relief, edits, reverse] = await Promise.all([
     get('petal', src.hash),
     get('retained', src.tail),
     get('gather', src.gather),
     get('relieve', src.relief),
     get('kami', kami.hash),
+    turning ? get('reverse', spec.hash) : undefined,
   ])
-  return decodeKami(decodePetal(retained(base, tail), gather, relief), edits)
+  const sheet = decodeKami(decodePetal(retained(base, tail), gather, relief), edits)
+  if (reverse) await verifyHash(sheet.poles(sheet.count).slice().buffer, spec.seed)
+  return { sheet, reverse: reverse ? decodeReverse(sheet, reverse) : undefined }
 }

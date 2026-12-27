@@ -17,7 +17,8 @@ struct Pair {
   Bounds swept;
 };
 int main(int argc, char **argv) {
-  if (argc != 2)
+  const bool reverse = argc == 3 && string(argv[2]) == "reverse";
+  if (argc != 2 && !reverse)
     return 2;
   ifstream f(argv[1], ios::binary);
   f.exceptions(ios::badbit | ios::failbit);
@@ -27,7 +28,7 @@ int main(int argc, char **argv) {
   array<unsigned, 3> dims;
   read(dims);
   auto [n, m, last] = dims;
-  if (n != 101250 || m != 202496 || last != 510)
+  if (n != 101250 || m != 202496 || last != (reverse ? 20 : 510))
     throw runtime_error("wrong skin");
   vector<Face> tri(m);
   read(tri);
@@ -35,7 +36,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (frames != 381 || count != 166 || hold != 241)
+  if (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -54,6 +55,12 @@ int main(int argc, char **argv) {
         t.p.z -= travel * .5;
         t.s.z -= travel;
       }
+      if (reverse && t.name == "tool1-cup") {
+        // The compliant upper lip can move up 2.25 and radially 0.2.
+        t.p.z += 2.25 * .5;
+        t.s.z -= 2.25;
+        t.s.x = t.s.y = 8.4;
+      }
       if (!t.rotor) {
         t.p.z -= q.z;
         if (q.flipped) {
@@ -70,9 +77,11 @@ int main(int argc, char **argv) {
   int turns = 0;
   for (int t = 0; t < frames; t++) {
     step(b);
-    if (b.k > 510 || (t && (b.k < a.k || b.k > a.k + 1)))
+    if (reverse && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
+      throw runtime_error("wrong reverse motion");
+    if (b.k > (reverse ? 530 : 510) || (t && (b.k < a.k || b.k > a.k + 1)))
       throw runtime_error("frame jump");
-    f.seekg(start + streamoff(n * b.k * sizeof(V)));
+    f.seekg(start + streamoff(n * (b.k - (reverse ? 510 : 0)) * sizeof(V)));
     read(r);
     Bounds paper;
     double mr = 0;
@@ -164,7 +173,7 @@ int main(int argc, char **argv) {
                     clear = false;
                 ok |= clear;
               }
-            if (!ok && (l.name == "catch-cup" || l.name == "socket-cup")) {
+            if (!ok && (l.name == "catch-cup" || l.name == "socket-cup" || (reverse && l.name == "tool1-cup"))) {
               // Tighten the AABB using support planes of a vertical cylinder.
               auto separates = [&](V axis) {
                 for (int j = 0; j < 6; j++) {
@@ -201,8 +210,12 @@ int main(int argc, char **argv) {
     swap(a, b);
     swap(p, r);
   }
-  if (turns != 1 || minZ < 5 || minOld >= 0)
+  if (turns != (reverse ? 0 : 1) || minZ < 5 || (!reverse && minOld >= 0))
     throw runtime_error("deck control");
+  if (reverse) {
+    cout << "reverse faces " << pairs << " nearby " << narrow << " minZ " << minZ << endl;
+    return 0;
+  }
   cout << "faces " << pairs << " nearby " << narrow << " minZ " << minZ
        << " old " << minOld << " lifted " << minFold << " spin radius "
        << radius << endl;

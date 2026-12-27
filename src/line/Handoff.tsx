@@ -1,5 +1,16 @@
 import { Grip } from './Grip.tsx'
-import { turnaround, stops, gates as turnGates, sequence, offset, advance } from './turnover.ts'
+import { turnaround, offset } from './turnover.ts'
+import {
+  reversePlan,
+  advance,
+  stops,
+  actions as sequence,
+  gates as turnGates,
+  supports,
+  dockIndex,
+  startStep,
+} from './reverse.ts'
+import { stroke, type ReversePath } from './reversePath.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -25,20 +36,28 @@ import {
 } from './handoff.ts'
 import './line.css'
 export { loadMotion } from './load.ts'
-export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boolean }) {
+export function Handoff({
+  sheet,
+  reverse,
+  closeUp = false,
+}: {
+  sheet: Kami
+  reverse?: ReversePath
+  closeUp?: boolean
+}) {
   const plan = useMemo(() => program(sheet), [sheet])
   const turn = useMemo(
-    () => (turning ? turnaround(sheet, plan) : undefined),
-    [turning, plan, sheet],
+    () => (reverse ? reversePlan(turnaround(sheet, plan), reverse) : undefined),
+    [reverse, plan, sheet],
   )
   const beats = turn ? stops : pickBeats,
     actions = turn ? sequence : pickActions
-  const gates = turn ? turnGates.map((g) => ({ ...g, at: g.at + 7, fault: g.reason })) : pickGates
+  const gates = turn ? turnGates : pickGates
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<ReturnType<typeof drawLine> | null>(null)
-  const [time, set] = useState(turn ? offset + 20 : beats[4]),
+  const [time, set] = useState(turn ? (closeUp ? stops[25] : offset + 20) : beats[4]),
     [playing, run] = useState(false),
-    [view, select] = useState<View>('work')
+    [view, select] = useState<View>(closeUp ? 'corner' : 'work')
   const [fault, inject] = useState(-1),
     [alarm, trip] = useState(false)
   const [loadN, force] = useState(0.1)
@@ -48,6 +67,10 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
   const rotor = turn?.sample(index)
   const q = rotor?.drive ?? plan.at(index)
   const [title, detail] = actions[step]
+  const picking = !!turn && index > dockIndex
+  const { front, upper, probe } = supports(index)
+  const lift =
+    picking && reverse && index >= dockIndex + 3 ? q.upper.z - reverse.pose(0).upper.z : 0
   const end = beats.at(-1)!
   useEffect(() => {
     const scene = drawLine(canvas.current!, dock(plan.nodes[0]), { sheet, plan, turn })
@@ -69,11 +92,8 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
       id = 0
     function tick(now: number) {
       const dt = Math.max(0, Math.min(100, now - last)) / 1000
-      const res = turn
-        ? advance(pos.current - offset, dt, fault)
-        : checkpoint(pos.current, dt, fault)
-      const t = turn ? res.time + offset : res.time,
-        halt = 'stop' in res ? res.stop : res.halt
+      const res = turn ? advance(pos.current, dt, fault) : checkpoint(pos.current, dt, fault)
+      const { time: t, halt } = res
       last = now
       pos.current = t
       set(t)
@@ -106,6 +126,22 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
       i <= 2 ? '支撑' : i < 5 ? '退出' : '退清',
       i <= 6 ? '下吸' : i < 136 ? '待命' : i < 137 ? '对位' : '双吸',
     )
+    if (picking) {
+      heads.splice(0, 3, '前吸座', '上吸头', '托杆')
+      states.splice(
+        0,
+        3,
+        front ? '吸持' : rotor!.seat === fixture.lowerSeat ? '已退清' : '常压',
+        upper
+          ? '吸持'
+          : index >= dockIndex + 11 + stroke
+            ? '释放'
+            : index >= dockIndex + 4
+              ? '常压'
+              : '接近',
+        probe ? '支撑' : index > dockIndex + 7 + stroke ? '送入' : '待命',
+      )
+    }
     if (alarm) states.fill('停机')
   } else if (alarm) {
     if (fault === 0) states[0] = '未吸住'
@@ -136,7 +172,7 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
                   ['work', '工位'],
                   ['section', '半剖'],
                   ['shoe', turn ? '后夹点' : '跟随纸角'],
-                  ...(turn ? [['top', '俯视'] as const] : []),
+                  ...(turn ? [['corner', '背面'] as const, ['top', '俯视'] as const] : []),
                   ['dock', '整机'],
                 ] as const
               ).map(([v, name]) => (
@@ -196,24 +232,34 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
           <div className="line-card">
             <small>{turn ? '教程 09 → 10　/　B 站翻面架' : '教程 09　/　B09 · 第二版'}</small>
             <h2>{title}</h2>
-            <strong>{turn ? '四点夹持 · 双座接纸' : '双路吸附 · 正面插入托杆'}</strong>
+            <strong>
+              {picking
+                ? '两侧夹持 · 后座保持'
+                : turn
+                  ? '四点夹持 · 双座接纸'
+                  : '双路吸附 · 正面插入托杆'}
+            </strong>
             <p>{detail}</p>
             <dl>
-              {(rotor
-                ? ['翻面角度', '转轴高度', '后夹球间距']
-                : ['提角点升高', '托杆球心 Y', '托杆球心 Z']
+              {(picking
+                ? ['背面试提', '前座回缩', '球心高度']
+                : rotor
+                  ? ['翻面角度', '转轴高度', '后夹球间距']
+                  : ['提角点升高', '托杆球心 Y', '托杆球心 Z']
               ).map((name, i) => (
                 <div key={name}>
                   <dt>{name}</dt>
                   <dd>
-                    {(rotor
-                      ? [
-                          (rotor.angle * 180) / Math.PI,
-                          rotor.height,
-                          rotor.hands[0].ends[1].distanceTo(rotor.hands[1].ends[1]),
-                        ]
-                      : [height, q.ballY, q.ballZ])[i].toFixed(2)}{' '}
-                    <small>{rotor && !i ? '°' : 'mm'}</small>
+                    {(picking
+                      ? [lift, 60.7 - rotor!.seat, q.ballZ]
+                      : rotor
+                        ? [
+                            (rotor.angle * 180) / Math.PI,
+                            rotor.height,
+                            rotor.hands[0].ends[1].distanceTo(rotor.hands[1].ends[1]),
+                          ]
+                        : [height, q.ballY, q.ballZ])[i].toFixed(2)}{' '}
+                    <small>{rotor && !picking && !i ? '°' : 'mm'}</small>
                   </dd>
                 </div>
               ))}
@@ -230,12 +276,25 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
               整纸节点 {q.k.toFixed(1)}　·　
               {alarm
                 ? '动作已锁定'
-                : turn && time >= offset
-                  ? '四个材料点 · 整纸未压平'
-                  : load
-                    ? '球头跟随同一处纸背'
-                    : '球面到目标点 ' + Math.max(0, gap).toFixed(2) + ' mm'}
+                : picking
+                  ? '托杆换手试验 · 未做背面预折'
+                  : turn && time >= offset
+                    ? '四个材料点 · 整纸未压平'
+                    : load
+                      ? '球头跟随同一处纸背'
+                      : '球面到目标点 ' + Math.max(0, gap).toFixed(2) + ' mm'}
             </p>
+            {turn && (
+              <button
+                className="line-reverse"
+                onClick={() => {
+                  select('corner')
+                  jump(stops[startStep], true)
+                }}
+              >
+                <Play size={14} /> 从双座接纸播放背面试提
+              </button>
+            )}
             <div className={'line-gate' + (alarm ? ' tripped' : '')}>
               <b>{alarm ? '模拟停机 · ' + gates[fault].fault : '故障演练'}</b>
               <p>
@@ -253,7 +312,7 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
                 <button onClick={() => jump(time)}>结束演练</button>
               )}
             </div>
-            <h3>{turn ? '提角、翻面与接纸' : '提角与交接'}</h3>
+            <h3>{turn ? '提角、翻面与背面试提' : '提角与交接'}</h3>
             <div className="line-list">
               {actions.map(([name], i) => (
                 <button key={name} onClick={() => jump(beats[i])} aria-pressed={step === i}>
@@ -270,7 +329,16 @@ export function Handoff({ sheet, turning = false }: { sheet: Kami; turning?: boo
             </a>
             {turn ? (
               <>
-                <Grip angle={rotor!.angle} />
+                <h3>背面如何换手</h3>
+                <p>
+                  前座泄压后，直径 8 mm
+                  的上吸头试提同一页纸，托杆从前端接住。两侧夹持不变。试提用于检查选层和可达性，尚未执行背面预折。
+                </p>
+                <a className="line-download" href="./line/B10-pick.zip" download>
+                  <ArrowDownToLine size={18} />
+                  下载接力位 STEP、行程与联锁表
+                </a>
+                <Grip angle={rotor!.angle} picking={picking} />
                 <h3>转架与接纸座</h3>
                 <p>
                   先抬高 12 mm 让下页收折，再把转轴升到台面上方 128

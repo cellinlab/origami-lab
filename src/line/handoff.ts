@@ -49,7 +49,7 @@ export function contact(mesh: Kami, k: number): Contact {
   }
 }
 export type Drive = Contact & { y: number; z: number; ballY: number; ballZ: number }
-function blend(a: Drive, b: Drive, u: number): Drive {
+export function blend(a: Drive, b: Drive, u: number): Drive {
   const point = (p: Point, q: Point) => ({ y: mix(p.y, q.y, u), z: mix(p.z, q.z, u) })
   return {
     k: mix(a.k, b.k, u),

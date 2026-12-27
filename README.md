@@ -17,6 +17,8 @@
 
 [翻面架装配、打印件与夹力表](public/line/B10.zip) · [夹持、转运与静力检查](specs/TURNOVER.md)。用 `?mode=line&station=B&turn=1` 从提角连续播放到背面接纸。四对夹指跟随整纸，未完成压平和背面折叠。
 
+[背面试提与接力图纸](public/line/B10-pick.zip) · [单页检查与侧夹受力](specs/REVERSE.md)。用 `?mode=line&station=B&turn=1&reverse=1` 看翻面后试提约 9 mm、托杆接住纸角。背面预折和内收仍待验证。
+
 [C 站折喙试台图纸与行程表](public/line/C17.zip) · [双面开缝与两轴侧推](specs/C17.md)。按 72 微米颈部裁片检查夹指让路和进退杆。裁片只占整纸 13.82%，整纸可折性和回弹待验证。
 
 ## 在本地打开

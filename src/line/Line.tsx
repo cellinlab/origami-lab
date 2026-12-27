@@ -236,6 +236,9 @@ export function Line() {
             <a className="bench-link" href="?mode=line&station=B&turn=1">
               B 站 · 提角、翻面与接纸 ↗
             </a>
+            <a className="bench-link" href="?mode=line&station=B&turn=1&reverse=1">
+              B 站 · 背面试提与托杆接力 ↗
+            </a>
             <a className="bench-link" href="?mode=line&station=C">
               C 站 · 开缝与折喙试台 ↗
             </a>
