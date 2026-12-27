@@ -53,9 +53,10 @@ def subdivision(coarse, fine, parents, original):
     return exact
 
 
-def verify():
-    coarse, C = load("unrefined")
-    faces, T = load("tuck")
+def verify(rolling=False):
+    coarse, C = load("spine-control" if rolling else "unrefined")
+    name = "spine" if rolling else "tuck"
+    faces, T = load(name)
     original, A = load("assemble")
     if (
         not np.array_equal(coarse, original)
@@ -68,7 +69,8 @@ def verify():
         collision_mesh(coarse, C[0]), np.asfortranarray(C[-1], dtype=float)
     )
     print("unrefined final intersection", hit, flush=True)
-    parents = np.fromfile(".work/sequence/parents.dat", "<u4").reshape(-1, 2)
+    file = "spine-parents.dat" if rolling else "parents.dat"
+    parents = np.fromfile(Path(".work/sequence") / file, "<u4").reshape(-1, 2)
     exact = subdivision(coarse, faces, parents, C[0])
     if exact.astype("<f4").tobytes() != T[0].tobytes():
         raise ValueError("handoff changed")
@@ -84,10 +86,10 @@ def verify():
     ):
         raise ValueError("rounding sweep unresolved")
     orientation("rounding", faces, [exact, rounded])
-    orientation("tuck", faces, T)
+    orientation(name, faces, T)
     if not hit:
         raise ValueError("missing coarse negative control")
 
 
 if __name__ == "__main__":
-    verify()
+    verify("--spine" in sys.argv)

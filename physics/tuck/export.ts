@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import { reverseMesh } from '../../src/physics/tuckMesh.ts'
+import { spineMesh } from '../../src/physics/spineMesh.ts'
+const rolling = process.argv.includes('--spine')
 const root = '.work/sequence/'
 mkdirSync(root, { recursive: true })
 for (const fine of [true, false]) {
-  const file = root + (fine ? 'tuck' : 'unrefined') + '.grid'
-  const mesh = reverseMesh(undefined, fine)
+  const name = rolling ? (fine ? 'spine' : 'spine-control') : fine ? 'tuck' : 'unrefined'
+  const file = root + name + '.grid'
+  const mesh = (rolling ? spineMesh : reverseMesh)(undefined, fine)
   if (fine)
-    writeFileSync(root + 'parents.dat', Buffer.from(Uint32Array.from(mesh.parents.flat()).buffer))
+    writeFileSync(
+      root + (rolling ? 'spine-parents.dat' : 'parents.dat'),
+      Buffer.from(Uint32Array.from(mesh.parents.flat()).buffer),
+    )
   const count = fine ? mesh.steps : 1
   const hash = createHash('sha256')
   writeFileSync(file, Buffer.alloc(0))

@@ -165,7 +165,7 @@ export function SequenceView({ data }: { data: Field }) {
             <span>局部 · 0.071 mm</span>
           </h2>
           <p>{nodes[now][2]}</p>
-          <a className="body-link" href="?mode=tuck">
+          <a className="body-link" href="?mode=spine">
             看开层内翻，核对十六层 →
           </a>
           <div className="seq-jumps">

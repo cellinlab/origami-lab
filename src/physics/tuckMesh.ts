@@ -7,7 +7,12 @@ import { knots, cols } from './feed.ts'
 // Split shared edges once, including on both cut rims. Every child at
 // the open-neck handoff is contained in its parent triangle before
 // rounding. Label interpolation retains the original sector indices.
-export function refine(p: Float32Array, start: number[], size = 0.12) {
+export function refine(
+  p: Float32Array,
+  start: number[],
+  size = 0.12,
+  band = { across: 1.65, along: 1.7, until: -8 },
+) {
   const data = Array.from(p),
     rows = Array.from({ length: p.length / 3 }, (_, i) =>
       unbase(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]),
@@ -30,9 +35,9 @@ export function refine(p: Float32Array, start: number[], size = 0.12) {
       const b1 = (y - billSlope * Math.abs(x)) / 1.704,
         b2 = (v - billSlope * Math.abs(u)) / 1.704
       if (!(
-        (U < 1.65 && diff > size) ||
+        (U < band.across && diff > size) ||
         (Math.min(b1, b2) < 1.5 && Math.max(b1, b2) > -1.5 && Math.abs(b1 - b2) > size) ||
-        (Math.abs(v - y) > 1.0 && U < 1.7 && Math.max(y, v) > -8)
+        (Math.abs(v - y) > 1.0 && U < band.along && Math.max(y, v) > band.until)
       ))
         return -1
       const k = rows.length

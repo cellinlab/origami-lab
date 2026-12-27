@@ -13,7 +13,7 @@ def check(index):
         if index == "feed"
         else Path(".work/wrap") / f"{index}.grid"
     )
-    if index in ("assemble", "squeeze", "tuck"):
+    if index in ("assemble", "squeeze", "tuck", "spine"):
         source = Path(".work/sequence") / f"{index}.grid"
     data = source.read_bytes()
     n, m, count = map(int, np.frombuffer(data, "<u4", 3))
@@ -65,4 +65,4 @@ def check(index):
 
 
 for arg in sys.argv[1:] or range(5):
-    check(arg if arg in {"feed", "assemble", "squeeze", "tuck"} else int(arg))
+    check(arg if arg in {"feed", "assemble", "squeeze", "tuck", "spine"} else int(arg))

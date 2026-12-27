@@ -121,5 +121,5 @@ export function sequenceMesh() {
       return out
     },
   }
-  return { first, second, columns: w }
+  return { first, second, columns: w, raw }
 }

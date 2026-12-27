@@ -23,6 +23,7 @@ export function section(
   a: number,
   b: number,
   pos = mesh.frame(mesh.steps),
+  probe = { transverse, radius },
 ) {
   const hits = []
   const f = mesh.faces
@@ -48,7 +49,11 @@ export function section(
     const X = mix(xy[x].x, xy[y].x, xy[z].x),
       Y = mix(xy[x].y, xy[y].y, xy[z].y)
     const j = mix(mesh.labels[x], mesh.labels[y], mesh.labels[z])
-    const arm = mix(transverse(mesh.rows[x]), transverse(mesh.rows[y]), transverse(mesh.rows[z]))
+    const arm = mix(
+      probe.transverse(mesh.rows[x]),
+      probe.transverse(mesh.rows[y]),
+      probe.transverse(mesh.rows[z]),
+    )
     hits.push({
       z: mix(pos[p + 2], pos[q + 2], pos[r + 2]),
       sector: 5 + Math.floor((16 * Math.atan2(Y, X)) / Math.PI),
@@ -72,7 +77,7 @@ export function section(
       first.sector !== last.sector ||
       first.label !== last.label ||
       Math.sign(first.arm) !== Math.sign(last.arm) ||
-      Math.min(Math.abs(first.arm), Math.abs(last.arm)) < (radius * Math.PI) / 2
+      Math.min(Math.abs(first.arm), Math.abs(last.arm)) < (probe.radius * Math.PI) / 2
     )
       throw Error('not a regular transverse section')
     layers.push({

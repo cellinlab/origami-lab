@@ -34,6 +34,8 @@ Open `?mode=sequence&step=9` during the lift or `?mode=sequence&cut=1` for the e
 
 ### Inspect the inside reverse
 
+Open `?mode=spine` to follow two marked spots from the beak back to the petal fold. Select 72 and 73 to inspect the lift. Moving the bend along the spine keeps two central strips within the 2% trial limit across their full thickness. After correcting a vertex piercing a face, the refined shell clears both collision checks over 60 intervals. **The crop still fails the material screen.** An earlier crease exceeds the limit during the precrease in step 7 and again in step 9. See the [mark history, counterexample and reproduction steps](specs/SPINE.md).
+
 Open `?mode=tuck`. Select 开中缝 to open the spine, press play and select 层序 to inspect the final stack. This branch releases the broad precrease without tightening it. The refined shell clears 60 additional continuous collision intervals. All 121 sampled lines find eight beak plies between two groups of four neck plies. Sliding the material reduces compression at one mid-surface probe from 60.64% to 21.28%. **The material screen still fails.** With fixed endpoints in the current neck patch, a 4.4 mm line must span at least 5.118 mm. This remains a local simulation without a physical test. See the [inside reverse, layer tracing and length bound](specs/TUCK.md).
 
 ### Test the petal and the beak in cross-section

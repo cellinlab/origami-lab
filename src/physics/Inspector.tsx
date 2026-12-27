@@ -82,7 +82,7 @@ export function Inspector({
             </a>
           )}
           {step === 17 && (
-            <a className="body-link" href="?mode=tuck">
+            <a className="body-link" href="?mode=spine">
               看喙尖翻入颈部，核对十六层 →
             </a>
           )}

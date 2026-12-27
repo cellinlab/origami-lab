@@ -17,17 +17,28 @@ import { flow } from './tuckSlip.ts'
 import { transverse, hinge, project } from './tuck.ts'
 import { materialCoordinates, section, station } from './tuckProbe.ts'
 
-export function tuckModel() {
+import { spineMesh } from './spineMesh.ts'
+import { spinePlane, spineStation, traceReturn } from './spineProbe.ts'
+export function tuckModel(moving = false) {
   const source = sequenceMesh()
-  const tuck = reverseMesh(source)
-  const layers = section(tuck, materialCoordinates(tuck, source.first.frame(0)), ...station)
-  return { ...source, tuck, layers }
+  const tuck = moving ? spineMesh(source) : reverseMesh(source)
+  const at = moving ? spineStation : station
+  const layers = section(
+    tuck,
+    materialCoordinates(tuck, source.first.frame(0)),
+    at[0],
+    at[1],
+    undefined,
+    moving ? spinePlane : undefined,
+  )
+  return { first: source.first, second: source.second, tuck, layers, at, moving }
 }
 
 export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckModel>) {
   const { mesh, scene, fit, recenter, camera, controls, center, dispose } = rig(host)
   mesh.scale.x = axialSign
   mesh.geometry.dispose()
+  const { moving, at } = model
   const box = new Box3()
   const neck = new Color(0x238c81),
     bill = new Color(0xe76833),
@@ -40,7 +51,7 @@ export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckMod
     for (let i = 0; i < data.count; i++) {
       // Fixed material labels. The same coarse vertices retain their
       // color across the handoff; no swap from the outer to inner packet.
-      const u = transverse(model.tuck.rows[i])
+      const u = (moving ? spinePlane.transverse : transverse)(model.tuck.rows[i])
       const color = Math.abs(u) < 0.44 ? bend : u > 0 ? bill : neck
       color.toArray(ink.array, 3 * i)
     }
@@ -50,15 +61,17 @@ export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckMod
   }
   const coarse = geometry(model.first),
     fine = geometry(model.tuck)
-  const target = new Vector3(axialSign * station[0], station[1], 0)
+  const target = new Vector3(axialSign * at[0], at[1], 0)
   const scale = new Line(
-    new BufferGeometry().setFromPoints([-2, 2].map((z) => target.clone().setZ(z))),
+    new BufferGeometry().setFromPoints(
+      (moving ? [-4.5, 4.5] : [-2, 2]).map((z) => target.clone().setZ(z)),
+    ),
     new LineBasicMaterial({ color: 0x42299d, depthTest: false, transparent: true }),
   )
   scale.renderOrder = 2
   scene.add(scale)
   const samples = new BufferGeometry()
-  const track = new Float32BufferAttribute(new Float32Array(12), 3)
+  const track = new Float32BufferAttribute(new Float32Array(moving ? 6 : 12), 3)
   samples.setAttribute('position', track)
   const dots = [
     new Points(
@@ -97,9 +110,13 @@ export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckMod
       box.setFromArray(pos.array)
       last = k
     }
-    const mark = part === 'tuck' && !close
+    const trace = moving && !close ? traceReturn(k) : null
+    const mark = moving ? trace !== null : part === 'tuck' && !close
     dots.forEach((p) => (p.visible = mark))
-    if (mark) {
+    if (trace) {
+      trace.points.forEach(({ x, y, z }, i) => track.setXYZ(i, x, y, z))
+      track.needsUpdate = true
+    } else if (mark) {
       const bend = hinge(inclination(step))
       const { carrier } = flow(step)
       for (let i = 0; i < 4; i++) {
@@ -113,7 +130,7 @@ export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckMod
     if (focus) center.copy(target)
     else box.getCenter(center).multiply(mesh.scale)
     recenter()
-    fit(focus ? 3.8 : box.getSize(new Vector3()).length() * 0.51)
+    fit(focus ? (moving ? 5.7 : 3.8) : box.getSize(new Vector3()).length() * 0.51)
   }
   return {
     update,
