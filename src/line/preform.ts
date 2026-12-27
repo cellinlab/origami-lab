@@ -5,7 +5,17 @@ import type { Part, XYZ } from './machine.ts'
 
 // B07 / B08. Machine mm, global Z. The upper head is the existing
 // B09 slide. Its rigid stem ends 8 mm above the nominal tool origin.
+// Absolute heights. The receiver translates on a separate rear guide.
+export const station = { home: 202, close: 80, gather: 120, turn: 186, land: 124, dock: 196 }
 export const rest = {
+  axis: station.home,
+  angle: 0,
+  spread: 1,
+  outside: 1,
+  receiver: station.dock,
+  sheetZ: station.close,
+  jawK: 0,
+
   ...rodHome,
   sx: 40,
   sy: 92,
@@ -33,11 +43,27 @@ type Pose = typeof rest & {
   prop: boolean
   tip: boolean
   rod: boolean
+  grip: boolean
+  lower: boolean
+  landed: boolean
+  paper: boolean
 }
 export type Form = Pose & { action: string; gate: string; step: number }
 export const sequence: Form[] = [],
   phases: { label: string; at: number }[] = []
-let q: Pose = { ...rest, k: 0, sides: false, top: false, prop: false, tip: false, rod: false }
+let q: Pose = {
+  ...rest,
+  k: 0,
+  sides: false,
+  top: false,
+  prop: false,
+  tip: false,
+  rod: false,
+  grip: false,
+  lower: true,
+  landed: false,
+  paper: true,
+}
 let step = 7
 function emit(action: string, change: Partial<Pose> = {}, gate = '') {
   q = { ...q, ...change }
@@ -118,25 +144,90 @@ for (let k = trialKnot + 1; k <= lastKnot; k++) {
   emit(
     i <= 270 ? '托杆抬起纸角' : '托杆送向背面',
     { k, ...follow(k) },
-    k === lastKnot ? '折边未固定' : '',
+    k === lastKnot ? '夹指通道受阻' : '',
   )
   if (i === 270) mark('翻过竖直位')
 }
 export const heldAt = sequence.length - 1
 mark('送到背面')
-emit('假定折边已固定，向上脱开球头', { rod: false, ballZ: q.ballZ + 20 })
+emit('翻面架下降，夹指在纸外张开', { axis: station.close }, '转架未对准')
+emit('前后四对夹指伸入', { outside: 0 })
+emit('夹住纸边，托杆仍保持', { spread: 0, grip: true }, '夹持不足')
+export const clampAt = sequence.length - 1
+mark('四点夹持')
+emit('四对夹指接手，向上脱开球头', { rod: false, ballZ: q.ballZ + 20 })
 emit('向前抽出托杆', { ballY: f.parkY })
 emit('球头降低到停放高度', { ballZ: rodHome.ballZ })
 emit('托杆退出移载区', { ballY: rodHome.ballY }, '托杆未退清')
-emit('上吸头复位，等待取走试件', { y: rest.y }, '取件未确认')
+export const rodClear = sequence.length - 1
 mark('退杆回位')
+emit('上吸头避开翻面区', { y: -95 }, '上吸头未退清')
+emit('下吸座泄压，四对夹指保持', { lower: false }, '下吸座未释放')
+export const detachAt = sequence.length - 1
+emit('抬离下吸座', { axis: station.gather, sheetZ: station.gather })
+export const gatherAtB = sequence.length - 1
+for (let i = 1; i <= 126; i++)
+  emit('四对夹指跟随纸边收折', { k: lastKnot + i, jawK: i }, i === 126 ? '夹指滑移' : '')
+export const foldedAt = sequence.length - 1
+mark('收折到位')
+step = 10
+emit('抬升转架，锁定夹距', { axis: station.turn, sheetZ: station.turn }, '升程不足')
+export const raisedAt = sequence.length - 1
+mark('翻面准备')
+emit('带纸翻转 180°', { angle: Math.PI }, '翻面偏位')
+export const turnedAt = sequence.length - 1
+mark('翻面到位')
+emit('从后方送入双吸座', { receiver: 0 }, '双座未到位')
+emit(
+  '转架下降，前后座分别吸附',
+  { axis: station.land, sheetZ: station.land, landed: true },
+  '接纸失压',
+)
+export const landedAt = sequence.length - 1
+mark('双座接纸')
+emit('双座保持，松开夹指', { grip: false, spread: 1 })
+emit('四对夹指向外撤出', { outside: 1 }, '夹指未退清')
+export const withdrawAt = sequence.length - 1
+mark('夹指退清')
+// Actual delivery to the next folding operation is still open. Only
+// reset the empty machine after a distinct, acknowledged unload.
+emit('假定试件已取走，释放双座', { landed: false, paper: false }, '取件未确认')
+emit('空架升起', { axis: station.turn })
+emit('接纸座退出', { receiver: station.dock })
+emit('空夹指收回转动范围', { outside: 0 })
+emit('锁紧空夹指', { spread: 0 })
+emit('空架回转', { angle: 0 })
+emit('空架升至停车位', { axis: station.home })
+emit('复位夹指导轨', { jawK: 0 })
+emit('张开空夹指', { spread: 1 })
+emit('夹指回到纸外', { outside: 1 })
+emit('上吸头复位，结束带纸试验', { y: rest.y }, '复位未确认')
+mark('空架复位')
 export const formLast = sequence.length - 1
 export function formAt(t: number): Form {
   if (!(t >= 0 && t <= formLast)) throw RangeError('preform time')
   const a = sequence[Math.floor(t)],
     b = sequence[Math.ceil(t)]
-  const out = { ...b }
-  for (const key of ['ballY', 'ballZ', 'sx', 'sy', 'sz', 'py', 'pz', 'y', 'z', 'k'] as const)
+  const out = { ...b, grip: a.grip && b.grip, landed: a.landed && b.landed }
+  for (const key of [
+    'axis',
+    'angle',
+    'spread',
+    'outside',
+    'receiver',
+    'sheetZ',
+    'jawK',
+    'ballY',
+    'ballZ',
+    'sx',
+    'sy',
+    'sz',
+    'py',
+    'pz',
+    'y',
+    'z',
+    'k',
+  ] as const)
     out[key] = a[key] + (b[key] - a[key]) * (t % 1)
   return out
 }

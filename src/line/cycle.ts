@@ -1,4 +1,4 @@
-import { sequence as formSteps, liftAt, releaseAt, heldAt } from './preform.ts'
+import { sequence as formSteps, liftAt, releaseAt, heldAt, gatherAtB, foldedAt } from './preform.ts'
 import { gatherTimeline } from './gather.ts'
 // Dry-run engineering coordinates in mm. Z up, X along the shuttle.
 // A gate describes the measurement required in a future machine.
@@ -88,7 +88,8 @@ export const operations = [
     steps: '10–12',
     tool: '双导指 · 换面夹具',
     gate: '折边与中线对齐',
-    detail: '左右导指沿口袋收边，退回后换面重复，再分别收窄。翻面夹具尚未装入。',
+    detail:
+      '左右导指沿口袋收边，退回后换面重复，再分别收窄。这里演示导指空行程。带纸翻面见前一段。',
     risk: '叠层起皱',
   },
   {
@@ -133,8 +134,8 @@ export const operations = [
   {
     bay: 1,
     name: '预折与托杆接力',
-    steps: '07–09',
-    tool: 'B07 侧折 · B08 托顶 · B09 提角',
+    steps: '07–10',
+    tool: 'B07 侧折 · B08 托顶 · B09 提角 · B10 翻面',
     gate: '逐层检查',
     risk: '抓取偏移',
     detail: '预折展开后只提起最上层。球头托住纸背，上吸头释放，再由托杆把纸角送向背面。',
@@ -292,6 +293,12 @@ export function previewDelta(t: number, ms: number) {
     const i = target.form,
       a = formSteps[Math.max(0, i - 1)],
       b = formSteps[i]
+    if (i > heldAt) {
+      if (a.angle !== b.angle) return ms / 4100
+      if (i > gatherAtB && i <= foldedAt) return ms / 45
+      if (a.axis !== b.axis || a.receiver !== b.receiver) return ms / 1550
+      return ms / (b.gate ? 980 : 860)
+    }
     if (i > liftAt)
       return ms / (i > releaseAt && i <= heldAt ? 48 : b.ballY !== a.ballY ? 1050 : 740)
     return ms / (a.k !== b.k ? (b.step === 9 ? 105 : 61) : b.gate ? 480 : 720)

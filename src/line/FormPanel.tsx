@@ -1,3 +1,4 @@
+import { Grip } from './Grip.tsx'
 import { ArrowDownToLine } from 'lucide-react'
 import {
   phases,
@@ -5,6 +6,14 @@ import {
   formLast,
   liftAt,
   heldAt,
+  clampAt,
+  rodClear,
+  detachAt,
+  raisedAt,
+  turnedAt,
+  landedAt,
+  withdrawAt,
+  foldedAt,
   exchangeAt,
   releaseAt,
   sideLoad,
@@ -50,47 +59,73 @@ export function FormPanel({
     readSite(a, site)
       .lerp(readSite(b, site), q.k % 1)
       .sub(readSite(sheet.skin(0), site))
+  const flipping = time >= heldAt
   const relay = time >= liftAt
-  const stops = relay ? phases.filter((p) => p.at >= liftAt) : phases.filter((p) => p.at <= liftAt)
+  const stops = flipping
+    ? phases.filter((p) => p.at >= heldAt)
+    : relay
+      ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
+      : phases.filter((p) => p.at <= liftAt)
   const load = sideLoad(sidePressure)
-  const numbers = relay
+  const numbers = flipping
     ? [
-        ['球心 Y', q.ballY],
-        ['球心 Z', q.ballZ],
-        ['纸角升高', dr('tip').z],
+        ['转轴高度', q.axis],
+        ['翻转角', (q.angle * 180) / Math.PI],
+        ['双座距接纸位', q.receiver],
       ]
-    : q.step === 9
+    : relay
       ? [
-          ['上层升高', dr('tip').z],
-          ['底层移动', dr('lower').length()],
-          ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+          ['球心 Y', q.ballY],
+          ['球心 Z', q.ballZ],
+          ['纸角升高', dr('tip').z],
         ]
-      : [
-          ['纸边距中线', Math.abs(offset)],
-          ['背面移动', dr('back').length()],
-          ['托臂高度', q.pz],
-        ]
+      : q.step === 9
+        ? [
+            ['上层升高', dr('tip').z],
+            ['底层移动', dr('lower').length()],
+            ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+          ]
+        : [
+            ['纸边距中线', Math.abs(offset)],
+            ['背面移动', dr('back').length()],
+            ['托臂高度', q.pz],
+          ]
   return (
     <>
       <div className="leaf-run">
-        <button onClick={() => jump(relay ? liftAt : 0, true)}>
-          {relay ? '从试提播放' : '从接纸播放'}
+        <button onClick={() => jump(flipping ? heldAt : relay ? liftAt : 0, true)}>
+          {flipping ? '从夹持播放' : relay ? '从试提播放' : '从接纸播放'}
         </button>
-        <button onClick={toggle}>
-          {profile ? '回到斜视' : relay ? '半剖看交接' : '侧看上下层'}
-        </button>
+        {flipping ? (
+          <button onClick={() => jump(raisedAt + 0.5)}>看翻面中途</button>
+        ) : (
+          <button onClick={toggle}>
+            {profile ? '回到斜视' : relay ? '半剖看交接' : '侧看上下层'}
+          </button>
+        )}
       </div>
       <div className="leaf-holds">
         {!relay && <span data-on={q.sides && load.pass}>两侧</span>}
-        <span data-on={(q.top || q.tip || fault === '上吸头未释放') && fault !== '上层失压'}>
-          上吸头
-        </span>
-        {relay ? (
-          <span data-on={q.rod && time >= exchangeAt && fault !== '托杆未承载'}>托杆</span>
+        {flipping ? (
+          <>
+            <span data-on={q.rod}>托杆</span>
+            <span data-on={time < detachAt || fault === '下吸座未释放'}>下吸座</span>
+            <span data-on={q.grip && time >= clampAt && fault !== '夹持不足'}>四对夹指</span>
+            <span data-on={q.landed && time >= landedAt && fault !== '接纸失压'}>双座</span>
+          </>
         ) : (
-          <span data-on={q.prop}>下托臂</span>
+          <>
+            <span data-on={(q.top || q.tip || fault === '上吸头未释放') && fault !== '上层失压'}>
+              上吸头
+            </span>
+            {relay ? (
+              <span data-on={q.rod && time >= exchangeAt && fault !== '托杆未承载'}>托杆</span>
+            ) : (
+              <span data-on={q.prop}>下托臂</span>
+            )}
+            <span data-on={vacuum >= limit && fault !== '底层失压'}>下吸座</span>
+          </>
         )}
-        <span data-on={vacuum >= limit && fault !== '底层失压'}>下吸座</span>
       </div>
       <div className="line-list">
         {stops.map(({ label, at }, i) => (
@@ -103,14 +138,18 @@ export function FormPanel({
           </button>
         ))}
         {!relay && <button onClick={() => jump(exchangeAt)}>托杆交接</button>}
-        {relay && <button onClick={() => jump(0)}>回到接纸</button>}
+        {flipping ? (
+          <button onClick={() => jump(exchangeAt)}>回到试提</button>
+        ) : (
+          relay && <button onClick={() => jump(0)}>回到接纸</button>
+        )}
       </div>
       <dl>
         {numbers.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>
-              {Number(value).toFixed(2)} <small>mm</small>
+              {Number(value).toFixed(2)} <small>{label === '翻转角' ? '°' : 'mm'}</small>
             </dd>
           </div>
         ))}
@@ -128,12 +167,28 @@ export function FormPanel({
       <p>
         {fault === '托杆未承载' ? (
           '上吸头保持吸附。先检查球头高度和承载信号，不得泄压。'
+        ) : flipping ? (
+          fault === '夹持不足' ? (
+            '保留托杆和下吸座支撑。四对夹指尚未确认承载，不得退杆。'
+          ) : fault === '接纸失压' ? (
+            '前后座须分别确认吸附。保持夹指闭合，禁止松开。'
+          ) : time <= clampAt ? (
+            '两侧先从纸外伸入，夹住同一张纸的四处边缘。夹持不足时，托杆不得撤出。'
+          ) : time <= rodClear ? (
+            '夹持已确认，球头上抬 20 mm，再退出移载区域。'
+          ) : time <= foldedAt ? (
+            '下吸座泄压后抬高 40 mm，再沿预设纸形收折。纸层仍拱起，尚未压实。'
+          ) : time <= turnedAt ? (
+            '夹距锁定。绕纵轴转过半圈，开口仍朝向前端。下方可查看各角度的静态夹力试算。'
+          ) : time < withdrawAt ? (
+            '双座从后方伸入 196 mm。两路吸附都确认后，四对夹指才能张开。'
+          ) : time === withdrawAt ? (
+            '已送到背面接纸位。整机在此等待取件。继续会假定取走试件，空架回转。'
+          ) : (
+            '空载回程。背面试提目前可在独立试台查看。'
+          )
         ) : relay ? (
-          time === heldAt ? (
-            '折边还没有压紧。整机在此停住。继续播放将假定外部夹具已接住纸角，再抬起并抽回托杆。'
-          ) : time > heldAt ? (
-            '假定外部夹具已接手。球头抬起 20 mm 再退出，收回到前排立柱的运动范围以外。'
-          ) : time < exchangeAt ? (
+          time < exchangeAt ? (
             '球头先在纸角下方留出 5 mm，进入后再抬起。坐标原点位于主底板下表面中心。'
           ) : time <= releaseAt ? (
             '球头托住纸角后，上吸头先泄压再向上退出。可模拟承载不足，检查是否会提前释放。'
@@ -152,22 +207,35 @@ export function FormPanel({
           '下托臂和上吸头分别支撑两面。顶角已弯起，横折痕尚未压实。'
         )}
       </p>
-      {relay ? (
-        time >= heldAt ? (
-          <a className="bench-link" href="?mode=line&station=B&turn=1&fromRod=1">
-            切到翻面试台，查看四点夹持 ↗
+      {flipping ? (
+        time >= withdrawAt ? (
+          <a className="bench-link" href="?mode=line&station=B&turn=1&reverse=1">
+            独立试台 · 看背面试提 ↗
           </a>
         ) : (
-          <button className="bench-link" onClick={() => jump(time, true)}>
-            接着看{time < exchangeAt ? '托杆进入' : '纸角翻起'}
+          <button className="bench-link" disabled={!!fault} onClick={() => jump(time, true)}>
+            继续到双座接纸
           </button>
         )
+      ) : relay ? (
+        <button className="bench-link" onClick={() => jump(time, true)}>
+          接着看{time < exchangeAt ? '托杆进入' : '纸角翻起'}
+        </button>
       ) : (
         <button className="bench-link" onClick={() => jump(liftAt)}>
           看第 9 步试提终点
         </button>
       )}
-      {relay && (
+      {flipping && (
+        <>
+          <a className="line-download" href="./line/B10-installed.zip" download>
+            <ArrowDownToLine size={18} />
+            整机翻面架 STEP、导套和轴表
+          </a>
+          {q.paper && <Grip angle={q.angle} />}
+        </>
+      )}
+      {relay && time <= clampAt && (
         <div className="cell-load">
           <label>
             托杆假设端载　<b>{flex.force.toFixed(2)} N</b>
@@ -187,7 +255,7 @@ export function FormPanel({
           </p>
         </div>
       )}
-      {q.step !== 9 && (
+      {!relay && q.step !== 9 && (
         <div className="cell-load">
           <label>
             侧吸头假设压差　<b>{sidePressure.toFixed(1)} kPa</b>
@@ -208,21 +276,23 @@ export function FormPanel({
           </p>
         </div>
       )}
-      <div className="cell-load">
-        <label>
-          下吸座假设压差　<b>{vacuum.toFixed(1)} kPa</b>
-          <input
-            aria-label="下吸座假设压差"
-            type="range"
-            min="0"
-            max="15"
-            step="0.1"
-            value={vacuum}
-            onChange={(e) => change(+e.target.value)}
-          />
-        </label>
-        <p>沿用接纸时的自重筛查线 {limit.toFixed(2)} kPa。未计折叠力和吸头漏气。</p>
-      </div>
+      {time < detachAt && (
+        <div className="cell-load">
+          <label>
+            下吸座假设压差　<b>{vacuum.toFixed(1)} kPa</b>
+            <input
+              aria-label="下吸座假设压差"
+              type="range"
+              min="0"
+              max="15"
+              step="0.1"
+              value={vacuum}
+              onChange={(e) => change(+e.target.value)}
+            />
+          </label>
+          <p>沿用接纸时的自重筛查线 {limit.toFixed(2)} kPa。未计折叠力和吸头漏气。</p>
+        </div>
+      )}
       <a className="line-download" href="./line/B07.zip" download>
         <ArrowDownToLine size={18} />
         预折与托杆 STEP、夹块 STL 和行程表

@@ -3,9 +3,10 @@ import { type FormSheet, readSite } from '../src/line/preformSheet.ts'
 import { fixture, contact, program } from '../src/line/handoff.ts'
 import d from '../src/line/dimensions.json' with { type: 'json' }
 export function driveData(s: Kami, sheet: FormSheet) {
-  const { peak, open, last } = sheet
+  const { peak, open } = sheet
+  const last = open + fixture.stop - fixture.first
   const path = program(s)
-  if (last - open !== fixture.stop - fixture.first) throw Error('B09 length')
+  if (sheet.last - open !== s.count - fixture.first) throw Error('B09 length')
   return Array.from({ length: peak + 2 + last - open }, (_, i) => {
     const k = i <= peak ? i : open + i - peak - 1
     if (k >= open + fixture.liftEnd - fixture.first) {

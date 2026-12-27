@@ -17,6 +17,14 @@ import {
   releaseAt,
   exchangeAt,
   heldAt,
+  clampAt,
+  detachAt,
+  gatherAtB,
+  foldedAt,
+  raisedAt,
+  landedAt,
+  withdrawAt,
+  station,
   turn,
   peak,
   sideAt,
@@ -30,7 +38,12 @@ function assertApart(a: Part, b: Part, c: Part, e: Part, index: number) {
   if (crossing(a, b, c, e)) throw Error(['B07', index, a.id, b.id].join(' '))
 }
 export function interlocks(q: Form) {
-  if (q.k < 0 || q.k > lastKnot) throw Error('paper span')
+  if (q.k < 0 || q.k > lastKnot + 126) throw Error('paper span')
+  if (q.k > lastKnot && q.k < lastKnot + 126 && !q.grip) throw Error('unclamped fold')
+  if (q.paper && !q.lower && !q.grip && !q.landed) throw Error('unsupported sheet')
+  if (q.grip && (q.outside || q.spread)) throw Error('open grip')
+  if (q.landed && (q.receiver || q.angle !== Math.PI || q.sheetZ !== station.land))
+    throw Error('landing mismatch')
   if (q.k > 0 && q.k < open && !(q.sides && q.top && q.prop && !q.tip))
     throw Error('precrease grip')
   if (q.k > open && q.k < trialKnot && !q.tip) throw Error('trial grip')
@@ -170,7 +183,26 @@ export function checkTransfer(prev: Form, q: Form, t: number) {
   if (t > exchangeAt && t <= heldAt && (!prev.rod || !q.rod)) throw Error('rod lost')
   if (t >= releaseAt && (q.tip || q.z !== d.park + d.deck)) throw Error('upper not clear')
   if (t > liftAt && t <= releaseAt && q.k !== trialKnot) throw Error('handoff motion')
-  if (t > heldAt && q.k !== lastKnot) throw Error('flap not retained')
+  if (t > heldAt && t <= clampAt && !q.rod) throw Error('unconfirmed handoff')
+  if (t > clampAt && t <= landedAt && (!prev.grip || !q.grip)) throw Error('lost side grip')
+  if (t > heldAt && q.k !== lastKnot + Math.max(0, Math.min(126, t - gatherAtB)))
+    throw Error('flap not retained')
+  if (t > detachAt && t <= landedAt && q.sheetZ !== q.axis) throw Error('shaft misaligned')
+  if (t > gatherAtB && t <= foldedAt && q.jawK !== q.k - lastKnot) throw Error('jaw tracking')
+  if (t <= detachAt && t > 0 && !prev.lower) throw Error('early base release')
+  if (t > landedAt && t <= withdrawAt && (!prev.landed || !q.landed)) throw Error('receiver lost')
+  if (t > detachAt && (q.rod || q.ballY !== rodHome.ballY || q.lower)) throw Error('obstruction')
+  if (
+    q.angle !== prev.angle &&
+    (prev.axis !== station.turn ||
+      q.axis !== station.turn ||
+      q.outside ||
+      q.spread ||
+      q.receiver !== station.dock ||
+      q.y !== -95 ||
+      (q.paper && t !== raisedAt + 1))
+  )
+    throw Error('rotation interlock')
   if (t > releaseAt && t <= heldAt && q.k !== prev.k + 1) throw Error('paper not following')
 }
 // The upper flexible lip follows material until vented. During
@@ -187,7 +219,7 @@ function bounds(p: Part, q: Part) {
   const h = (i: number) => Math.max(p.center[i] + p.size[i] / 2, q.center[i] + q.size[i] / 2)
   return { id: p.id, x: l(0), X: h(0), y: l(1), Y: h(1), z: l(2) - datum, Z: h(2) - datum }
 }
-export function validateForm(sheet: FormSheet, spline: GatherSpline) {
+export function validateForm(sheet: FormSheet, spline: GatherSpline, idle: Part[] = []) {
   const fixed = gatherRig(gatherAt(27, spline)),
     parked = formRig(formAt(0)).concat(probeRig(rodHome))
   const faces = indices().all.array
@@ -232,6 +264,8 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
       b = skins(q),
       right = at(t)
     checkTransfer(prev, q, t)
+    // Subsequent strokes move the entire sheet. Check in the rotating frame.
+    if (t > detachAt) continue
     if (Math.abs(q.k - prev.k) > 1) throw Error('skipped knot')
     const m = parked.length
     for (let i = 0; i < m; i++)
@@ -256,7 +290,8 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
     // All rigid surfaces except the replaceable flexible bellows. Bound
     // every triangle by the hull of its six endpoints, including sidewalls.
     const obstacles = left
-      .map((p, j) => bounds(p, right[j]))
+      .concat(t <= heldAt ? idle : [])
+      .map((p, j) => bounds(p, right[j] ?? p))
       .filter(
         (p) =>
           p.id !== 'tool1-cup' &&
@@ -346,7 +381,7 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
   }
   return {
     parts: parked.length,
-    intervals: sequence.length - 1,
+    intervals: detachAt,
     pairs,
     cells,
     rays,

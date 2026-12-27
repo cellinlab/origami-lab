@@ -19,6 +19,8 @@ import {
   lastKnot,
   trialKnot,
   heldAt,
+  clampAt,
+  detachAt,
   exchangeAt,
   releaseAt,
   insertAt,
@@ -51,12 +53,12 @@ test('B07 keeps the A04 entry and B09 proof lift exact while extending both prec
   const reference = lineSheet(),
     plan = program(reference)
   assert.equal(createHash('sha256').update(bytes).digest('hex'), data.hash)
-  for (let k = 0; k <= f.stop; k++) {
+  for (let k = 0; k <= reference.count; k++) {
     if (k > 34 && k < 148) continue
     const src = reference.poles(k)
     assert.ok(sheet.poles(k <= 34 ? k : open + k - 148).every((v, i) => v === src[i]))
   }
-  assert.throws(() => sheet.poles(lastKnot + 1))
+  assert.throws(() => sheet.poles(lastKnot + 127))
   assert.throws(() => unpackForm(new ArrayBuffer(12)))
   assert.equal(sheet.turn, turn)
   assert.equal(sheet.peak, peak)
@@ -109,9 +111,9 @@ test('B07 rejects a moving obstruction between two clear endpoint rays', () => {
 test('B07 all swept rigid boxes, closed skin triangles and active contact markers', () => {
   const spline = decodeGather(Uint8Array.from(readFileSync('public/physics/square.bin')).buffer)
   const audit = validateForm(sheet, spline)
-  assert.equal(audit.cells, 202496 * 558)
+  assert.equal(audit.cells, 202496 * detachAt)
   assert.ok(audit.minCup > 1.6 && audit.tongue > 1.42 && audit.liftedDrift < 0.641)
-  assert.equal(audit.rays, 87318)
+  assert.equal(audit.rays, 87514)
   assert.ok(audit.drift7 < 0.042 && audit.seatMove < 0.006)
   assert.ok(audit.minBoot > 2 && audit.maxBoot < 8.86)
   assert.ok(audit.upper > 8.18 && audit.lower > 6.21)
@@ -150,7 +152,8 @@ test('B07 lateral holding screen uses bore area and a simultaneous pull and shea
 test('B09 enters after the lift, vents under dual support and hands off at the B10 pose', () => {
   const { nodes, marks } = program(lineSheet())
   for (let j = marks[2]; j < nodes.length; j++) {
-    const t = liftAt + 1 + j - marks[2] + Number(j > marks[4])
+    const t =
+      liftAt + 1 + j - marks[2] + Number(j > marks[4]) + (j > marks[7] ? clampAt - heldAt : 0)
     const q = sequence[t],
       p = nodes[j]
     assert.equal(q.k - open, p.k - f.first)
@@ -161,7 +164,7 @@ test('B09 enters after the lift, vents under dual support and hands off at the B
   assert.ok(sequence[exchangeAt].tip && sequence[exchangeAt].rod)
   assert.ok(!sequence[releaseAt].tip && sequence[releaseAt].rod)
   assert.equal(sequence[heldAt].k, lastKnot)
-  assert.equal(sequence[heldAt + 1].ballZ - sequence[heldAt].ballZ, 20)
+  assert.equal(sequence[clampAt + 1].ballZ - sequence[clampAt].ballZ, 20)
   assert.equal(sequence[liftAt].k, trialKnot)
   assert.equal(sequence[formLast].ballY, rodHome.ballY)
   assert.deepEqual(probeRig(sequence[0]), probeRig(sequence[formLast]))

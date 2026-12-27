@@ -10,6 +10,7 @@ from stylus import export_press
 from leaf import read_inputs, mounted
 import gather
 import preform
+import bridge as installed
 import rod
 from pickup import assemble, components, d, out, root, verify
 
@@ -99,6 +100,10 @@ def layout():
         insert(name, body, color)
     for name, body, color in rod.installed(stage, rod.carriage(rod.data()["fixture"])):
         insert(name, body, color)
+    orient = installed.layouts()[0]
+    assert orient["i"] == stage["i"]
+    for name, body, color in installed.mounted(orient["parts"]):
+        insert(name, body, color)
     dst = out / "Line-01.step"
     machine.export(str(dst))
     back = cq.importers.importStep(str(dst))
@@ -120,11 +125,13 @@ def package():
     preform.package(stages)
     export_bench()
     layout()
+    installed.package(palette)
     files = [
         out / name
         for name in [
             "Line-01.step",
             *preform.files,
+            *installed.files,
             "A04-layout.json",
             "A04-travel.csv",
             "A04-report.json",
@@ -159,6 +166,7 @@ def package():
             "fixtures/parts.csv",
             "specs/LINE.md",
             "specs/PREFORM.md",
+            "specs/BRIDGE.md",
             "specs/SCORE.md",
             "specs/FOLDING.md",
             "specs/COLLAPSE.md",

@@ -41,7 +41,7 @@ function hold(q: Gather) {
       throw Error('slide overrun ' + q.t)
   }
 }
-export function checkGather(spline: GatherSpline, park = rodHome) {
+export function checkGather(spline: GatherSpline, park = rodHome, idle: Part[] = []) {
   const home = gatherRig(gatherAt(0, spline)).map((a) => box(a)),
     leaf = rig(program[0]).map((a) => box(a))
   let pairs = 0,
@@ -134,7 +134,7 @@ export function checkGather(spline: GatherSpline, park = rodHome) {
     cells += 112 ** 2
   }
   const stops = path.filter((q) => q.gather !== undefined)
-  const idleForm = formRig(formAt(0)).concat(probeRig(park))
+  const idleForm = formRig(formAt(0)).concat(probeRig(park), idle)
   const route = (i: number) => machine(stops[i]).concat(leaf, idleForm)
   const knotSpeed = Array.from({ length: f.spans }, (_, i) => speed(spline, i))
   for (let step = 0; step < stops.length - 1; step++) {

@@ -1,3 +1,5 @@
+import { exportBridge } from './bridge.ts'
+import { bridge, installedWorld } from '../src/line/bridge.ts'
 import { sweepProbe } from './probe.ts'
 import { installedProbe, probeRig } from '../src/line/probe.ts'
 import { gatherAt, gatherRig } from '../src/line/gather.ts'
@@ -18,6 +20,7 @@ import {
   insertAt,
   releaseAt,
   heldAt,
+  clampAt,
   formRig,
   sideAt,
   topAt,
@@ -38,7 +41,7 @@ export function exportForm() {
   if (createHash('sha256').update(file).digest('hex') !== reference.hash) throw Error('B07 data')
   const sheet = unpackForm(Uint8Array.from(gunzipSync(file)).buffer)
   const full = lineSheet()
-  for (let k = 0; k <= fixture.stop; k++) {
+  for (let k = 0; k <= full.count; k++) {
     if (k > 34 && k < fixture.first) continue
     const source = full.poles(k)
     if (sheet.poles(k <= 34 ? k : open + k - fixture.first).some((x, i) => x !== source[i]))
@@ -74,7 +77,8 @@ export function exportForm() {
   // All motion after staging at Y=-78 must agree with the proven bench.
   for (let i = plan.marks[2]; i < plan.nodes.length; i++) {
     const p = plan.nodes[i]
-    const index = liftAt + 1 + i - plan.marks[2] + Number(i > plan.marks[4])
+    const raw = liftAt + 1 + i - plan.marks[2] + Number(i > plan.marks[4])
+    const index = raw + (raw > heldAt ? clampAt - heldAt : 0)
     const q = sequence[index]
     if (p.k !== q.k - open + fixture.first) throw Error('changed sheet index ' + i)
     deviation = Math.max(
@@ -86,6 +90,7 @@ export function exportForm() {
   if (!(deviation < 1e-9 && beam.margin > 0)) throw Error('B07 transfer')
   const spline = decodeGather(Uint8Array.from(readFileSync('public/physics/square.bin')).buffer)
   if (sheet.peak !== peak || sheet.turn !== turn) throw Error('stale timeline')
+  exportBridge(sheet, spline)
   const contact = diskAudit(sheet),
     display = diskAudit(sheet, undefined, true)
   const railMargin = Math.min(...sequence.map((q) => q.sx - 5 - railMin))
@@ -97,7 +102,13 @@ export function exportForm() {
     load: sideLoad(),
     gap: Math.abs(edgeX(sheet.skin(turn))),
     oldGap: Math.abs(edgeX(sheet.skin(34))),
-    ...validateForm(sheet, spline),
+    ...validateForm(
+      sheet,
+      spline,
+      bridge(sheet)
+        .parts(0)
+        .map((p) => installedWorld(p, sequence[0])),
+    ),
     deviation,
     beam,
     hash: reference.hash,
@@ -107,7 +118,7 @@ export function exportForm() {
     writeFileSync('.work/line/B07-' + name, typeof data === 'string' ? data : JSON.stringify(data))
   save('report.json', report)
   save('cycle.json', { phases, liftAt, exchangeAt, heldAt, sequence })
-  const stations = [liftAt, insertAt, exchangeAt, releaseAt, heldAt, heldAt + 3]
+  const stations = [liftAt, insertAt, exchangeAt, releaseAt, heldAt, clampAt + 3]
   writeFileSync(
     '.work/line/B09-installed.json',
     JSON.stringify({

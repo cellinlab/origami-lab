@@ -180,28 +180,7 @@ export function turnParts(q: Transfer) {
   add('turn-cradle', 'cross', [0, 98, 0], [156, 8, 12], 'teal')
   for (const s of [-1, 1])
     add('turn-cradle', 'rail' + s, [s * rig.rail, 28, 0], [8, 132, 8], 'slate')
-  q.hands.forEach((h, j) => {
-    const g = grips[Math.floor(j / 2)],
-      s = h.side,
-      grp = 'turn-' + j
-    const cy = h.point.y
-    add(grp, 'mast', [66 * s, cy - 9, h.wing ? 29 : -3], [8, 6, h.wing ? 58 : 38], 'teal')
-    h.ends.forEach((p, t) => {
-      const a = t ? 1 : -1
-      const level = p.z + a * g.offset
-      add(grp, 'bearing' + t, [62 * s, cy - 0.5, level], [8, 11, 6], 'orange')
-      add(grp, 'rod' + t, [p.x + (s * g.length) / 2, p.y, level], [g.length, 3, 3], 'steel', 'bolt')
-      add(
-        grp,
-        'stem' + t,
-        [p.x, p.y, p.z + (a * g.offset) / 2],
-        [2, 2, g.offset],
-        'charcoal',
-        'round',
-      )
-      add(grp, 'pad' + t, p.toArray(), [3.6, 3.6, 3.6], 'teal', 'ball')
-    })
-  })
+  list.push(...fingerParts(q.hands))
   const z0 = d.deck
   // Four nested plunger sections, 20.5 mm collapsed. Moving sections
   // slide inside each other. The solid volumes here bound their exposed lengths.
@@ -236,3 +215,43 @@ export function world(q: Transfer, p: V) {
 export const sequence = [...actions.slice(0, 7), ...steps]
 export const stops = [...beats.slice(0, 7), ...times.map((t) => t + beats[7])]
 export const offset = beats[7]
+
+// Both the isolated bench and the shared machine use these identical
+// four end effectors. Coordinates are local to the rotary shaft.
+export function fingerParts(hands: Grip[], frontLength = grips[1].length) {
+  const list: Part[] = []
+  function add(
+    group: string,
+    id: string,
+    center: XYZ,
+    size: XYZ,
+    paint: string,
+    shape: Part['shape'] = 'box',
+  ) {
+    list.push({ id: group + '-' + id, group, center, size, paint, shape })
+  }
+  hands.forEach((h, j) => {
+    const g = grips[Math.floor(j / 2)],
+      s = h.side,
+      grp = 'turn-' + j
+    const cy = h.point.y
+    add(grp, 'mast', [66 * s, cy - 9, h.wing ? 29 : -3], [8, 6, h.wing ? 58 : 38], 'teal')
+    h.ends.forEach((p, t) => {
+      const a = t ? 1 : -1
+      const level = p.z + a * g.offset,
+        length = g.wing ? g.length : frontLength
+      add(grp, 'bearing' + t, [62 * s, cy - 0.5, level], [8, 11, 6], 'orange')
+      add(grp, 'rod' + t, [p.x + (s * length) / 2, p.y, level], [length, 3, 3], 'steel', 'bolt')
+      add(
+        grp,
+        'stem' + t,
+        [p.x, p.y, p.z + (a * g.offset) / 2],
+        [2, 2, g.offset],
+        'charcoal',
+        'round',
+      )
+      add(grp, 'pad' + t, p.toArray(), [3.6, 3.6, 3.6], 'teal', 'ball')
+    })
+  })
+  return list
+}

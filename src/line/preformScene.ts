@@ -1,3 +1,7 @@
+import { bridge, installedWorld } from './bridge.ts'
+import { rotating, rig as rotor } from './turnover.ts'
+import { receivingRims } from './receiver.ts'
+import { heldAt, landedAt, station, detachAt } from './preform.ts'
 import { probeRig } from './probe.ts'
 import * as T from 'three'
 import type { Part } from './machine.ts'
@@ -16,7 +20,8 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
   const isSide = site === 'left' || site === 'right',
     lower = site === 'lower',
     prop = site === 'prop'
-  const engaged = lower || (isSide ? q.sides : prop ? q.prop : site === 'tip' ? q.tip : q.top)
+  const engaged =
+    (lower && q.lower) || (isSide ? q.sides : prop ? q.prop : site === 'tip' ? q.tip : q.top)
   const x = isSide ? q.sx * (site === 'right' ? 1 : -1) : 0
   const y = lower ? travel.lowerY : isSide ? q.sy : prop ? q.py : q.y
   const z = lower ? d.deck + travel.lowerSeat : isSide ? q.sz + 6 : prop ? q.pz - 3 : q.z + 8
@@ -26,7 +31,11 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
     w = Math.sin(a) * (up ? 1 : -1)
   const r = sites[site][2]
   const root = isSide ? 1.5 : prop ? 2.3 : lower ? 3.8 : 2.9
-  const free = new T.Vector3(x + r * u, y + r * w, isSide ? q.sz : prop ? q.pz : q.z)
+  const free = new T.Vector3(
+    x + r * u,
+    y + r * w,
+    lower ? z + 6.5 : isSide ? q.sz : prop ? q.pz : q.z,
+  )
   const marker = readSite(v, site, i + 1)
   // The seating and venting stops have identical axes to their active neighbours.
   const on =
@@ -50,6 +59,12 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   const geo = new T.BufferGeometry()
   const faces = indices()
   geo.setIndex(faces.all)
+  const flip = bridge(sheet)
+  const endRims = receivingRims(sheet.skin(sequence[landedAt].k), faces.all.array)
+  const assembly = flip.parts(0).map((p) => {
+    if (p.id === 'socket-cup' || p.id === 'catch-cup') return null
+    return create(p)
+  })
   const pos = new T.BufferAttribute(new Float32Array(225 * 225 * 6), 3)
   const rgb = new Float32Array(pos.array.length)
   for (let j = 0; j < 2; j++) {
@@ -66,7 +81,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   mesh.castShadow = mesh.receiveShadow = true
   mesh.position.z = datum
   scene.add(mesh)
-  const cups = headNames.map((name) => {
+  const cups = ([...headNames, 'frontSeat', 'rearSeat'] as const).map((name) => {
     const wall = new T.BufferGeometry()
     const ix: number[] = []
     for (let j = 0; j < sectors; j++) {
@@ -123,9 +138,19 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   ) {
     const q = formAt(t ?? 0)
     rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
-    const start = cut ? faces.half : 0
+    const section = cut && (t ?? 0) <= heldAt
+    flip.parts(t ?? 0).forEach((p, i) => {
+      const o = assembly[i]
+      if (!o) return
+      o.position.fromArray(installedWorld(p, q).center)
+      o.rotation.y = rotating(p) ? q.angle : 0
+      o.visible = !(section && rotating(p) && o.position.x < 0)
+    })
+    mesh.rotation.y = q.angle
+    mesh.position.z = q.sheetZ
+    const start = section ? faces.half : 0
     geo.setDrawRange(start, faces.all.count - start)
-    mesh.visible = t !== undefined && show
+    mesh.visible = t !== undefined && show && q.paper
     // Side and prop bellows remain fitted to the parked hardware.
     const l = sequence[Math.floor(t ?? 0)],
       r = sequence[Math.ceil(t ?? 0)],
@@ -155,9 +180,39 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     for (const { cup, name, p } of cups) {
       cup.visible = t !== undefined || (name !== 'crown' && name !== 'lower')
       if (!cup.visible) continue
+      if (name === 'frontSeat' || name === 'rearSeat') {
+        const rear = name === 'rearSeat'
+        const cy = q.receiver + (rear ? rotor.rearY : rotor.frontY)
+        const seat = station.land - rotor.landZ + (rear ? 38.5 : 60.7)
+        const free = seat + (rear ? 6.5 : 8)
+        endRims[Number(rear)].forEach((rim, i) => {
+          const angle = (-i * 2 * Math.PI) / sectors,
+            r = rear ? 1.85 : 3.8
+          const height =
+            q.receiver === 0 && q.angle === Math.PI && q.paper
+              ? Math.min(free, rim.z + q.sheetZ - rotor.landZ)
+              : free
+          p.setXYZ(i * 2, r * Math.cos(angle), cy + r * Math.sin(angle), seat)
+          p.setXYZ(i * 2 + 1, rim.x, rim.y + q.receiver, height)
+        })
+        cup.material.color.set(q.landed && (t ?? 0) >= landedAt ? 0x00836b : 0x25383a)
+        p.needsUpdate = true
+        cup.geometry.computeVertexNormals()
+        continue
+      }
       for (let i = 0; i < sectors; i++) {
         const left = rimPoint(name, i, l, a),
           right = rimPoint(name, i, r, b)
+        // A04 vents at constant height, then extends only to its free rim.
+        if (name === 'lower' && t !== undefined && t > detachAt - 1 && t <= detachAt + 1) {
+          const v = readSite(sheet.skin(sequence[detachAt].k), 'lower', i + 1)
+          const lift = Math.max(0, q.sheetZ - datum)
+          const u = Math.min(1, lift / 2)
+          const tip = v.clone().lerp(right.contact, u)
+          tip.z = Math.min(v.z + lift, tip.z)
+          left.contact.copy(tip)
+          right.contact.copy(tip)
+        }
         const x = left.base.lerp(right.base, f),
           y = left.contact.lerp(right.contact, f)
         p.setXYZ(2 * i, x.x, x.y, x.z)
@@ -178,6 +233,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   return {
     update,
     dispose() {
+      assembly.forEach((o) => o?.geometry.dispose())
       nodes.forEach((o) => o.geometry.dispose())
       for (const ob of [mesh, measure, ...dots, ...cups.map((x) => x.cup)]) {
         ob.geometry.dispose()

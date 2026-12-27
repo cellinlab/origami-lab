@@ -10,7 +10,15 @@ import {
   probeDeflection,
   fixture,
 } from '../src/line/probe.ts'
-import { sequence, sealAt, exchangeAt, heldAt, liftAt, open } from '../src/line/preform.ts'
+import {
+  sequence,
+  sealAt,
+  exchangeAt,
+  heldAt,
+  rodClear,
+  liftAt,
+  open,
+} from '../src/line/preform.ts'
 import { d } from '../src/line/cycle.ts'
 import ref from '../src/line/preform.json' with { type: 'json' }
 
@@ -34,7 +42,7 @@ export function sweepProbe() {
   )
     throw Error('check probe envelopes')
   const boxes = ['rod 2 -2.1 -50 -2.1 2.1 0 2.1', 'tube 2 -6.1 -244 -6.1 6.1 -50 6.1']
-  const nodes = sequence.slice(sealAt)
+  const nodes = sequence.slice(sealAt, rodClear + 1)
   const input = (dz: number) =>
     [
       [nodes.length, f.datum, f.uv, 3.18, 3.5, boxes.length].join(' '),

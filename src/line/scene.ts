@@ -1,4 +1,4 @@
-import { liftAt } from './preform.ts'
+import { liftAt, heldAt, formAt } from './preform.ts'
 import { formScene } from './preformScene.ts'
 import type { FormSheet } from './preformSheet.ts'
 import { gatherScene } from './gatherScene.ts'
@@ -101,7 +101,23 @@ export function drawLine(
     } else if (p.shape === 'bolt')
       geo = new T.CylinderGeometry(h / 2, h / 2, w, 24).rotateZ(Math.PI / 2)
     else if (p.shape === 'ball') geo = new T.SphereGeometry(w / 2, 36, 24)
-    else if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
+    else if (/^turn-\d-bearing/.test(p.id)) {
+      // Same 4.7 x 3.4 through-slot as B10-bushing.stl, along Y.
+      const shape = new T.Shape()
+      shape.moveTo(-h / 2, -l / 2)
+      shape.lineTo(h / 2, -l / 2)
+      shape.lineTo(h / 2, l / 2)
+      shape.lineTo(-h / 2, l / 2)
+      shape.closePath()
+      const hole = new T.Path()
+      hole.absarc(0, 1.15, 1.7, 0, Math.PI, false)
+      hole.absarc(0, -0.15, 1.7, Math.PI, 2 * Math.PI, false)
+      hole.closePath()
+      shape.holes.push(hole)
+      geo = new T.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: 24 })
+        .translate(0, 0, -w / 2)
+        .rotateY(Math.PI / 2)
+    } else if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
     else if (p.shape === 'plate') {
       const outline = new T.Shape()
       outline.moveTo(-18, -14)
@@ -213,7 +229,7 @@ export function drawLine(
     // In the side cut the A station would obscure the tip near its apex.
     // Restore visibility immediately so orbiting the complete cell is unchanged.
     const hidden =
-      mode === 'profile' && q.form !== undefined && q.form >= liftAt
+      mode === 'profile' && q.form !== undefined && q.form >= liftAt && q.form <= heldAt
         ? hardware.children.filter((p) => p.visible && p.position.x < -96)
         : []
     for (const part of hidden) part.visible = false
@@ -241,7 +257,12 @@ export function drawLine(
                 ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
                 : new T.Vector3(0, -6, 98)
           : mode === 'form' || mode === 'profile'
-            ? new T.Vector3(0, 0, mode === 'profile' ? 98 : 92)
+            ? new T.Vector3(
+                0,
+                0,
+                (mode === 'profile' ? 98 : 92) +
+                  (q.form === undefined ? 0 : formAt(q.form).sheetZ - 80),
+              )
             : mode === 'gather'
               ? new T.Vector3(b, 0, 102)
               : mode === 'leaf'
@@ -278,7 +299,7 @@ export function drawLine(
       if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
       if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
     })
-    const cut = mode === 'profile' && q.form !== undefined && q.form >= liftAt
+    const cut = mode === 'profile' && q.form !== undefined && q.form >= liftAt && q.form <= heldAt
     const flat = !live && q.op <= 1
     if (!live)
       for (const o of objects) {
@@ -336,7 +357,7 @@ export function drawLine(
           : mode === 'leaf'
             ? [422, 395]
             : mode === 'form'
-              ? [222, 194]
+              ? [276, 242]
               : mode === 'profile'
                 ? [206, 180]
                 : mode === 'gather'
@@ -379,7 +400,7 @@ export function drawLine(
                   : live && v === 'work'
                     ? new T.Vector3(975, -780, 477)
                     : v === 'form'
-                      ? new T.Vector3(544, -963, 503)
+                      ? new T.Vector3(790, -950, 495)
                       : v === 'profile'
                         ? new T.Vector3(-950, -69, 77)
                         : v === 'gather'

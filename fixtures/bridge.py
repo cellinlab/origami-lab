@@ -1,0 +1,93 @@
+"""Integrated B10 rotary bridge and rear receiving fork, dimensions in mm."""
+
+import csv
+import json
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import cadquery as cq
+import trimesh
+from pickup import out, root, verify
+
+files = ["B10-layout.json", "B10-travel.csv", "B10-report.json", "B10-bushing.stl"]
+
+
+def layouts():
+    return json.loads((out / files[0]).read_text())
+
+
+def bushing():
+    # Local Y of the guide hole is offset from the carriage by 0.5.
+    slot = cq.Workplane("YZ").center(0.5, 0).slot2D(4.7, 3.4).extrude(6, both=True)
+    return cq.Workplane("XY").box(8, 11, 6).edges("|X").fillet(0.5).cut(slot)
+
+
+def mounted(parts):
+    group = {}
+    colors = {}
+    for p in parts:
+        name = p["id"]
+        w, l, h = p["size"]
+        if name.startswith("turn-") and "bearing" in name:
+            shape = bushing()
+        elif p["shape"] == "bolt":
+            shape = cq.Workplane("YZ").circle(h / 2).extrude(w / 2, both=True)
+        elif p["shape"] == "round":
+            shape = cq.Workplane("XY").circle(w / 2).extrude(h / 2, both=True)
+        elif p["shape"] == "wheel":
+            shape = cq.Workplane("XZ").circle(w / 2).extrude(l / 2, both=True)
+        elif p["shape"] == "ball":
+            shape = cq.Workplane("XY").sphere(w / 2)
+        else:
+            shape = cq.Workplane("XY").box(w, l, h)
+            if name.startswith("arch-foot"):
+                shape = (
+                    shape.edges("|Z").fillet(1)
+                    .faces(">Z").workplane()
+                    .pushPoints([(0, -10.5), (0, 10.5)]).hole(3.4)
+                )
+        group[name] = shape.translate(tuple(p["center"]))
+        colors[name] = p["paint"]
+    for i in range(4):
+        for j in range(2):
+            rod, stem, pad = [f"turn-{i}-{k}{j}" for k in ("rod", "stem", "pad")]
+            group[rod] = group[rod].union(group.pop(stem)).union(group.pop(pad))
+    for name, body in group.items():
+        yield name, body, colors[name]
+
+
+def package(palette):
+    guide = bushing().val()
+    assert not guide.isInside((0, 0.5, 0)) and guide.isInside((0, -4, 0))
+    guide = guide.rotate((0, 0, 0), (0, 1, 0), 90).translate((0, 0, 4))
+    guide.exportStl(str(out / files[-1]), tolerance=0.01, angularTolerance=0.07)
+    stl = trimesh.load_mesh(out / files[-1])
+    assert stl.is_volume and stl.body_count == 1 and abs(stl.volume / guide.Volume() - 1) < 0.001
+    with (out / "B10-travel.csv").open() as f:
+        trace = list(csv.DictReader(f))
+    bundle = [out / name for name in files]
+    for q in layouts():
+        i = q["i"]
+        row = trace[i]
+        assert float(row["angle_rad"]) in (0, 3.141592653589793)
+        for p in q["parts"]:
+            for label, center in zip("XYZ", p["center"]):
+                key = p["id"] + "-" + label
+                if key in row:
+                    assert float(row[key]) == center
+        group = list(mounted(q["parts"]))
+        verify({k: b for k, b, _ in group})
+        stage = cq.Assembly(name="B10-installed")
+        for name, body, shade in group:
+            stage.add(body, name=name, color=cq.Color(palette[shade]))
+        path = out / ("B10-%03d.step" % i)
+        stage.export(str(path))
+        solids = cq.importers.importStep(str(path)).solids().vals()
+        assert len(solids) == len(group) == 40 and all(s.isValid() for s in solids)
+        bundle.append(path)
+        print(path.name, len(solids))
+    bundle.extend([root / "fixtures/parts.csv", root / "specs/BRIDGE.md", root / "LICENSE"])
+    with ZipFile(root / "public/line/B10-installed.zip", "w", ZIP_DEFLATED) as target:
+        for p in bundle:
+            target.write(p, p.name)
+    with ZipFile(root / "public/line/B10-installed.zip") as target:
+        assert target.testzip() is None and len(target.namelist()) == len(bundle)

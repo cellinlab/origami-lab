@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
   read(&n);
   read(&m);
   read(&spans);
-  if (n != 101250 || m != 202496 || spans != (installed ? 236u : 510u))
+  if (n != 101250 || m != 202496 || spans != (installed ? 362u : 510u))
     throw runtime_error("grid dimensions");
   vector<Face> faces(m);
   read(faces.data(), m);
@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
   vector<Node> motion(count);
   for (auto &q : motion)
     cin >> q.k >> q.head.y >> q.head.z >> q.ball.y >> q.ball.z;
-  if (installed && (motion.front().k != 0 || motion.back().k != int(spans)))
+  if (installed && (motion.front().k != 0 || motion.back().k != 236))
     throw runtime_error("incomplete installed lift");
   vector<V> a(n), b(n);
   auto get = [&](int k, vector<V> &s) {

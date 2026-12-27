@@ -28,7 +28,7 @@ const proposal = () => {
   }
 }
 const { turn, peak, fold } = proposal()
-const lifts = fixture.stop - fixture.first
+const lifts = s.count - fixture.first
 const dataFile = 'public/physics/preform.bin'
 const delta = new Int32Array(((peak + lifts) * 3 * 115 * 116) / 2)
 const net = (k: number) =>
