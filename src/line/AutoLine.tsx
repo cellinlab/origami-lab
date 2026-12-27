@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
+import { inspect, screenMM } from './closing.ts'
+import { inspectedFrame, branch, inspectionCourse, prime } from './inspection.ts'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import { ArrowDownToLine, Pause, Play, RotateCcw } from 'lucide-react'
 import { type GatherSpline } from './gather.ts'
 import { type FormSheet } from './preformSheet.ts'
 import { drawLine, type View } from './scene.ts'
-import { frame, path, last, formStart, type Stop } from './cycle.ts'
+import { frame, path, formStart, type Stop } from './cycle.ts'
 import {
   landedAt,
   heldAt,
@@ -21,7 +23,7 @@ import {
 import {
   advanceRun,
   initial,
-  requests,
+  commissioning,
   virtualInput,
   stock,
   currentRequest,
@@ -41,7 +43,7 @@ function follow(q: Stop): View {
   if (q.op === 1) return 'press'
   return q.paper ? 'work' : 'all'
 }
-const stages = [
+const route = [
   [0, 'A', '方纸定位与压痕'],
   [path.findIndex((q) => q.leaf === 0), 'A', '双向折边与收角'],
   [formStart, 'B', '侧折与顶折'],
@@ -55,7 +57,26 @@ const stages = [
   [path.findIndex((q) => q.op === 3), 'B', '吸头与导指空跑'],
   [path.findIndex((q) => q.op === 5), 'C', '颈喙空跑与回盘'],
 ] as const
-export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+const acceptance = [
+  ...route.filter(([i]) => i < branch),
+  [branch, 'B', '第 9 步 · 收边验收'],
+] as const
+export function AutoLine({
+  spline,
+  sheet,
+  quality = false,
+}: {
+  spline: GatherSpline
+  sheet: FormSheet
+  quality?: boolean
+}) {
+  const course = useMemo(
+    () => (quality ? inspectionCourse(sheet) : commissioning),
+    [sheet, quality],
+  )
+  const requests = course.gates
+  const last = requests.at(-1)!.at
+  const stages = quality ? acceptance : route
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
   const [state, set] = useState(initial)
@@ -63,19 +84,20 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
   const [speed, rate] = useState(8)
   const [fault, inject] = useState('')
   const [camera, select] = useState<'all' | 'top' | 'auto'>('auto')
-  const q = frame(state.pos),
+  const q = quality ? inspectedFrame(state.pos) : frame(state.pos),
     done = state.phase === 'done',
     alarm = state.phase === 'tripped'
-  const gate = currentRequest(state)
-  const material = stock(
-    state.pos,
-    state.phase === 'waiting' || alarm || !Number.isInteger(state.pos),
-  )
+  const gate = currentRequest(state, course)
+  const failedShape = state.log.at(-1)?.result === 'reject'
+  const reading = q.closing === undefined ? undefined : inspect(sheet, q.closing)
+  const material = quality
+    ? 'sheet'
+    : stock(state.pos, state.phase === 'waiting' || alarm || !Number.isInteger(state.pos))
   const loaded = material === 'sheet'
   const focus = camera === 'auto' ? (state.pos === 0 || done ? 'all' : follow(q)) : camera
   const active = stages.findLastIndex(([start]) => state.pos >= start)
   const sample = state.log.filter((e) => e.result === 'ack').length
-  const stage = done ? '已回到 A 站' : stages[active][2]
+  const stage = done ? (quality ? '验收结束' : '已回到 A 站') : stages[active][2]
   const status = alarm
     ? '联锁停机'
     : done
@@ -112,12 +134,12 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
     const tick = (now: number) => {
       const delta = Math.max(0, Math.min(100, now - lastTime)) * speed
       lastTime = now
-      set((prev) => advanceRun(prev, delta, read))
+      set((prev) => advanceRun(prev, delta, read, course))
       id = requestAnimationFrame(tick)
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, done, alarm, speed, fault])
+  }, [playing, done, alarm, speed, fault, course])
   function reset() {
     play(false)
     set(initial())
@@ -126,7 +148,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
   const msg = alarm
     ? gate.fault
     : done
-      ? '空托盘归位 · 无成品'
+      ? quality
+        ? '保持夹持 · 等待下一工序验证'
+        : '空托盘归位 · 无成品'
       : state.phase === 'waiting'
         ? gate.signal
         : q.action
@@ -137,7 +161,10 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
           <img src="./crane.svg" alt="" />
           折纸实验室
         </h1>
-        <span>整线试运行</span>
+        <span>{quality ? '收边验收' : '整线试运行'}</span>
+        <a href={quality ? '?mode=line&auto=1' : '?mode=line&inspect=1'}>
+          {quality ? '整线试运行' : '第 9 步验收'}
+        </a>
         <a href="?mode=line">分站调试</a>
         <a href="./">返回教程</a>
       </header>
@@ -212,18 +239,52 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
             <small className={alarm ? 'attention' : ''}>{status}　/　虚拟信号 · 未连接硬件</small>
             <h2>{stage}</h2>
             <p>
-              {alarm
-                ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
-                : done
-                  ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
-                  : loaded
-                    ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
-                    : material === 'unknown'
-                      ? '等待取件区清空确认。'
-                      : material === 'gripped'
-                        ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
-                        : '试件由前方夹架保持。后续为空载行程。'}
+              {failedShape
+                ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
+                : alarm
+                  ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
+                  : quality
+                    ? reading
+                      ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
+                      : '从 A 站开始，或快进至翻面前。第 9 步收边后根据纸形停机检查。'
+                    : done
+                      ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
+                      : loaded
+                        ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
+                        : material === 'unknown'
+                          ? '等待取件区清空确认。'
+                          : material === 'gripped'
+                            ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
+                            : '试件由前方夹架保持。后续为空载行程。'}
             </p>
+            {quality && !state.pos && (
+              <button
+                className="jump-close"
+                disabled={playing}
+                onClick={() => {
+                  set(prime(course, fault))
+                  play(false)
+                }}
+              >
+                直达收边
+              </button>
+            )}
+            {quality && reading && (
+              <div className="inspection">
+                <div>
+                  侧边距中线 <b>{reading.offset.toFixed(2)} mm</b>
+                </div>
+                <div>
+                  四层顺序正确{' '}
+                  <b>{reading.rows.filter((r) => r.gaps.length === 3).length} / 4 处</b>
+                </div>
+                <div>
+                  最大间隙总和{' '}
+                  <b>{reading.gap === null ? '纸层未齐' : reading.gap.toFixed(2) + ' mm'}</b>
+                </div>
+                <small>试用筛查线 · 边距与间隙总和各 ≤ {screenMM} mm</small>
+              </div>
+            )}
             <div className={'line-gate' + (alarm ? ' tripped' : '')}>
               <b>
                 {alarm
@@ -233,7 +294,7 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
                     : '待确认 · ' + gate.signal}
               </b>
               <div className="receipts">
-                <span>{done ? '空盘已归位' : gate.id}</span>
+                <span>{done ? (quality ? '验收结束' : '空盘已归位') : gate.id}</span>
                 <span>
                   {sample} / {requests.length} 项确认
                 </span>
@@ -259,17 +320,21 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
                 onChange={(e) => inject(e.target.value)}
               >
                 <option value="">全部模拟正常</option>
-                {requests.map((g) => (
-                  <option value={g.id} key={g.id}>
-                    {g.id} · {g.fault}
-                  </option>
-                ))}
+                {requests
+                  .filter((g) => g.id !== 'B09-Q')
+                  .map((g) => (
+                    <option value={g.id} key={g.id}>
+                      {g.id} · {g.fault}
+                    </option>
+                  ))}
               </select>
             </label>
             <a
               className="bench-link"
               download="line-virtual-io.csv"
-              href={'data:text/csv;charset=utf-8,%EF%BB%BF' + encodeURIComponent(logCSV(state))}
+              href={
+                'data:text/csv;charset=utf-8,%EF%BB%BF' + encodeURIComponent(logCSV(state, course))
+              }
             >
               <ArrowDownToLine size={17} />
               导出本轮确认记录
@@ -305,8 +370,8 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
               ))}
             </div>
             <p>
-              本轮只检查动作顺序与交接。第 7 步纸边离中线仍有 22.18 mm。第 17
-              步只在独立试台上模拟颈部裁片。
+              {quality ? '收边按给定位移演示，未求解夹力和回弹。' : '本轮只检查动作顺序与交接。'}第
+              7 步纸边离中线仍有 22.18 mm。第 17 步只在独立试台上模拟颈部裁片。
             </p>
             <a href="?mode=line&relay=1">第 9 步半剖 ↗</a>　
             <a href="?mode=line&station=C">第 17 步试台 ↗</a>

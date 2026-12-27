@@ -150,6 +150,7 @@ export type Stop = Pose & {
   paper: number
   score?: Score
   form?: number
+  closing?: number
   gather?: number
   leaf?: number
 }

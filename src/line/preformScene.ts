@@ -1,6 +1,6 @@
 import { takeRig, carried } from './take.ts'
 import { rimBinding } from './reversePath.ts'
-import { bridge, installedWorld } from './bridge.ts'
+import { bridge, installedWorld, closingStop } from './bridge.ts'
 import { rotating, rig as rotor } from './turnover.ts'
 import { receivingRims } from './receiver.ts'
 import { edgePoint } from './edgeCup.ts'
@@ -163,13 +163,14 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     failure?: string,
     afterForm = false,
     retain = false,
+    closing?: number,
   ) {
     const at = t ?? (afterForm ? formLast : 0)
     const q = formAt(at, failure)
     takeRig(flip, q).forEach((p, i) => takeNodes[i].position.fromArray(p.center))
     rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
     const section = cut
-    flip.parts(t ?? 0).forEach((p, i) => {
+    flip.parts(t ?? 0, closing).forEach((p, i) => {
       const o = assembly[i]
       if (!o) return
       o.position.fromArray(installedWorld(p, q).center)
@@ -185,19 +186,21 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     geo.setDrawRange(start, section ? faces.half : faces.all.count)
     mesh.visible = (t !== undefined && show && q.paper) || (q.takeHold && (show || retain))
     // Side and prop bellows remain fitted to the parked hardware.
-    const l = sequence[Math.floor(at)],
-      r = sequence[Math.ceil(at)],
-      f = (t ?? 0) % 1
+    const u = closing ?? at
+    const sample = (i: number) => (closing === undefined ? sequence[i] : closingStop(i))
+    const l = sample(Math.floor(u)),
+      r = sample(Math.ceil(u)),
+      f = u % 1
     const a = sheet.skin(l.k, l.reverseK, l.curlK),
       b = sheet.skin(r.k, r.reverseK, r.curlK)
-    measure.visible = mesh.visible && q.step === 7
+    measure.visible = mesh.visible && (q.step === 7 || closing !== undefined)
     for (const p of dots) p.visible = measure.visible
     if (measure.visible) {
       const value = (i: 0 | 1 | 2) =>
         T.MathUtils.lerp(edgeCoordinate(a, i), edgeCoordinate(b, i), f)
       const x = Math.abs(value(0)),
         y = value(1),
-        z = datum + value(2)
+        z = q.sheetZ + value(2)
       dots.forEach((p, i) => p.position.set((i - 1) * x, y, z))
       bar.attributes.position.setXYZ(0, -x, y, z)
       bar.attributes.position.setXYZ(1, x, y, z)
@@ -244,8 +247,9 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       mark(dots[0], 224)
       mark(dots[1], 112 + 56 * (1 - H))
     }
-    if (mesh.visible && last !== q.k + q.reverseK + q.curlK) {
-      last = q.k + q.reverseK + q.curlK
+    const key = closing === undefined ? q.k + q.reverseK + q.curlK : -2 - closing
+    if (mesh.visible && last !== key) {
+      last = key
       for (let i = 0; i < a.length; i++) pos.array[i] = a[i] + (b[i] - a[i]) * f
       pos.needsUpdate = true
       geo.computeVertexNormals()

@@ -1,3 +1,4 @@
+import { exportClosing } from './closing.ts'
 import { takeCheck } from '../src/line/takeCheck.ts'
 import { takePlan } from './takeSweep.ts'
 import { takeRig } from '../src/line/take.ts'
@@ -307,6 +308,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     carrySweeps,
     take,
     takeSweeps,
+    closing: exportClosing(sheet, poses[foldedAt], check),
     coverage,
     reverse: rev,
     hash: ref.hash,

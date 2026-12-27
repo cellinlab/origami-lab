@@ -218,7 +218,7 @@ export const offset = beats[7]
 
 // Both the isolated bench and the shared machine use these identical
 // four end effectors. Coordinates are local to the rotary shaft.
-export function fingerParts(hands: Grip[], frontLength = grips[1].length) {
+export function fingerParts(hands: Grip[], frontLength = grips[1].length, frontGuide = 62) {
   const list: Part[] = []
   function add(
     group: string,
@@ -240,7 +240,13 @@ export function fingerParts(hands: Grip[], frontLength = grips[1].length) {
       const a = t ? 1 : -1
       const level = p.z + a * g.offset,
         length = g.wing ? g.length : frontLength
-      add(grp, 'bearing' + t, [62 * s, cy - 0.5, level], [8, 11, 6], 'orange')
+      add(
+        grp,
+        'bearing' + t,
+        [(h.wing ? 62 : frontGuide) * s, cy - 0.5, level],
+        [8, 11, 6],
+        'orange',
+      )
       add(grp, 'rod' + t, [p.x + (s * length) / 2, p.y, level], [length, 3, 3], 'steel', 'bolt')
       add(
         grp,

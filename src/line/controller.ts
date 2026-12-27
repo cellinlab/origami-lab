@@ -55,7 +55,18 @@ export const requests = compile()
 export const scanMs = 20,
   timeoutMs = 1000
 const duration = path.map((_, i) => (i === last ? 0 : 1 / previewDelta(i, 1)))
-export type Entry = Request & { result: 'ack' | 'timeout'; ms: number }
+export type Course = {
+  gates: Request[]
+  times: number[]
+  finish?: () => { pass: boolean; offset: number; gap: number | null }
+}
+export const commissioning: Course = { gates: requests, times: duration }
+export type Entry = Request & {
+  result: 'ack' | 'timeout' | 'reject'
+  ms: number
+  offset?: number
+  gap?: number | null
+}
 export type Run = {
   pos: number
   elapsed: number
@@ -79,25 +90,37 @@ export function virtualInput(missing?: string): Read {
 }
 // Scan the feedback at fixed boundaries, even if a single render frame
 // advances past multiple moves. No read is carried across a handoff.
-export function advanceRun(state: Run, ms: number, read: Read): Run {
+export function advanceRun(
+  state: Run,
+  ms: number,
+  read: Read,
+  course: Course = commissioning,
+): Run {
   if (!Number.isFinite(ms) || ms < 0) throw RangeError('invalid preview time')
   const s = { ...state }
+  const { gates, times, finish } = course
+  const end = gates.at(-1)!.at
   while (ms > 0 && (s.phase === 'moving' || s.phase === 'waiting')) {
-    const gate = requests[s.log.length]
+    const gate = gates[s.log.length]
     if (s.phase === 'moving') {
       const i = Math.floor(s.pos)
-      const left = duration[i] - s.elapsed
+      const left = times[i] - s.elapsed
       const dt = Math.min(ms, left)
       s.clock += dt
       ms -= dt
       if (dt < left) {
         s.elapsed += dt
-        s.pos = i + Math.min(1 - 1e-12, s.elapsed / duration[i])
+        s.pos = i + Math.min(1 - 1e-12, s.elapsed / times[i])
         break
       }
       s.pos = i + 1
       s.elapsed = 0
-      if (s.pos === gate.at) s.phase = 'waiting'
+      if (s.pos === end && finish) {
+        // A geometry decision is local and cannot be overridden by a virtual input.
+        const { pass, offset, gap } = finish()
+        s.log = [...s.log, { ...gate, result: pass ? 'ack' : 'reject', ms: 0, offset, gap }]
+        s.phase = pass ? 'done' : 'tripped'
+      } else if (s.pos === gate.at) s.phase = 'waiting'
       continue
     }
     const dt = Math.min(ms, scanMs - s.elapsed)
@@ -115,13 +138,13 @@ export function advanceRun(state: Run, ms: number, read: Read): Run {
     if (!ok) s.phase = 'tripped'
     else {
       s.wait = s.stable = 0
-      s.phase = s.pos === last ? 'done' : requests[s.log.length].at === s.pos ? 'waiting' : 'moving'
+      s.phase = s.pos === end ? 'done' : gates[s.log.length].at === s.pos ? 'waiting' : 'moving'
     }
   }
   return s
 }
-export function currentRequest(s: Run) {
-  return s.phase === 'tripped' ? requests[s.log.length - 1] : requests[s.log.length]
+export function currentRequest(s: Run, { gates }: Course = commissioning) {
+  return s.phase === 'tripped' ? gates[s.log.length - 1] : gates[s.log.length]
 }
 export function stock(pos: number, occupied = false) {
   if (pos <= unload) return 'sheet'
@@ -129,14 +152,22 @@ export function stock(pos: number, occupied = false) {
   if (pos < clearance) return 'gripped'
   return 'empty'
 }
-export function logCSV(run: Run) {
+export function logCSV(run: Run, course: Course = commissioning) {
   return (
     [
-      'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms',
+      'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms' +
+        (course.finish ? ',edge_mm,air_mm' : ''),
       ...run.log.map((e) =>
-        [e.id, e.at, stock(e.at, e.result === 'timeout'), e.signal, e.fault, e.result, e.ms].join(
-          ',',
-        ),
+        [
+          e.id,
+          e.at,
+          course.finish ? 'sheet' : stock(e.at, e.result === 'timeout'),
+          e.signal,
+          e.fault,
+          e.result,
+          e.ms,
+          ...(course.finish ? [e.offset, e.gap] : []),
+        ].join(','),
       ),
     ].join('\r\n') + '\r\n'
   )

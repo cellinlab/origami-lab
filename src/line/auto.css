@@ -123,3 +123,41 @@
     white-space: nowrap;
   }
 }
+.auto .jump-close {
+  width: 100%;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: #eff7f4;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+.auto .jump-close:hover {
+  background: #dcefe8;
+}
+.auto .inspection {
+  padding: 12px 0;
+  border-top: 1px solid #d8e4de;
+  font-size: 14px;
+}
+.auto .inspection div {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+.auto .inspection small {
+  color: #5b645f;
+}
+@media (max-width: 550px) {
+  .auto header a {
+    font-size: 12px;
+  }
+  .auto header {
+    gap: 10px;
+  }
+  .auto header a:last-child {
+    display: none;
+  }
+}

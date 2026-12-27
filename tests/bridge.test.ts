@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Vector3 } from 'three'
 import { lineSheet } from '../scripts/lineSheet.ts'
-import { bridge, installedWorld, forkFlex } from '../src/line/bridge.ts'
+import { bridge, installedWorld, forkFlex, frontGuide, frontRod } from '../src/line/bridge.ts'
 import { checkBridge } from '../src/line/bridgeCheck.ts'
 import { decodeGather } from '../src/line/gather.ts'
 import { unpackForm } from '../src/line/preformSheet.ts'
@@ -71,11 +71,12 @@ test('The four material grips track the actual front and back skins through all 
       assert.ok(h.point.distanceTo(original.hands[i].point) < 1e-9)
       for (const n of [0, 1]) assert.ok(h.ends[n].distanceTo(original.hands[i].ends[n]) < 1e-9)
       assert.ok(Math.abs(h.ends[0].distanceTo(h.ends[1]) - 3.672) < 1e-9)
-      if (!h.wing) for (const p of h.ends) margin = Math.min(margin, Math.abs(p.x) + 37 - 66)
+      if (!h.wing)
+        for (const p of h.ends) margin = Math.min(margin, Math.abs(p.x) + frontRod - frontGuide - 4)
     }
   }
-  assert.ok(margin > 1.23 && margin < 1.24)
-  assert.ok(margin - 2 < 0, 'original 35 mm rod runs short')
+  assert.ok(margin > 2.73 && margin < 2.74)
+  assert.ok(margin - 3.5 < 0, 'original 35 mm rod and guide location run short')
 })
 test('The rotary shaft and sheet move together with all four pairs locked through a true half turn', () => {
   const p = tool.parts(raisedAt).filter((p) => p.shape === 'ball')

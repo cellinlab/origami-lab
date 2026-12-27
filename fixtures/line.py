@@ -169,6 +169,7 @@ def package():
             "specs/LINE.md",
             "specs/PREFORM.md",
             "specs/BRIDGE.md",
+            "specs/CLOSING.md",
             "specs/TAKE.md",
             "specs/SCORE.md",
             "specs/FOLDING.md",

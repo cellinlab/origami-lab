@@ -85,7 +85,7 @@ export async function loadGather() {
   await verifyHash(bytes, square.hash)
   return decodeGather(bytes)
 }
-async function compressed(name: string, hash: string) {
+export async function compressed(name: string, hash: string) {
   const response = await fetch('./physics/' + name + '.bin')
   if (!response.ok) throw Error(name + ' file')
   const bytes = await response.arrayBuffer()

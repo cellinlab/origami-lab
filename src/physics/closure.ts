@@ -28,7 +28,7 @@ export const stations = rays.bands.map((b) => b.x)
 export const hubY = 75 / Math.SQRT2
 
 // The first encoded net is a seam check and is never replayed twice.
-export function extendKami(base: Kami, bytes: ArrayBuffer): Kami {
+export function closureNets(base: Pick<Kami, 'count' | 'poles'>, bytes: ArrayBuffer) {
   if (bytes.byteLength < 16 || bytes.byteLength % 4) throw Error('invalid closure data')
   const [tag, start, n, size] = new Uint32Array(bytes, 0, 4)
   if (
@@ -41,7 +41,7 @@ export function extendKami(base: Kami, bytes: ArrayBuffer): Kami {
   )
     throw Error('closure dimensions')
   const previous = base.poles(start),
-    added: Float64Array[] = []
+    added: Float64Array<ArrayBuffer>[] = []
   for (let k = 0; k <= n; k++) {
     const net = added.at(-1) ?? previous
     const values = new Int32Array(bytes, 16 + 4 * k * size, size)
@@ -66,6 +66,13 @@ export function extendKami(base: Kami, bytes: ArrayBuffer): Kami {
         }
     if (k) added.push(next)
   }
+  return added
+}
+
+export function extendKami(base: Kami, bytes: ArrayBuffer): Kami {
+  const added = closureNets(base, bytes)
+  const start = base.count,
+    n = added.length
   const count = start + n,
     last = base.labels[start]
   const labels = base.labels.concat(added.map((_, i) => last + i + 1))
@@ -176,6 +183,10 @@ function material(i: number, j: number, k: number, r: number, s: number, t: numb
 
 export function columns(path: Kami, k: number, first: number) {
   const point = sample(path, k, first)
+  return scanColumns(point, k)
+}
+
+export function scanColumns(point: (id: number) => Vector3, k: number) {
   const scan =
     k > nested.count
       ? recover

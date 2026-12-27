@@ -50,11 +50,20 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
     </p>,
   )
   import('./line/Line.tsx')
-    .then(async ({ Line, loadGather, loadForm }) => {
+    .then(async ({ Line, loadGather, loadForm, compressed }) => {
       const [spline, sheet] = await Promise.all([loadGather(), loadForm()])
-      if (new URLSearchParams(location.search).get('auto') === '1') {
+      const query = new URLSearchParams(location.search)
+      const quality = query.get('inspect') === '1'
+      if (quality || query.get('auto') === '1') {
         const { AutoLine } = await import('./line/AutoLine.tsx')
-        root.render(<AutoLine spline={spline} sheet={sheet} />)
+        if (quality) {
+          const { extendForm, blocks } = await import('./line/closing.ts')
+          const extended = extendForm(
+            sheet,
+            await Promise.all(blocks.map(([name, report]) => compressed(name, report.hash))),
+          )
+          root.render(<AutoLine spline={spline} sheet={extended} quality />)
+        } else root.render(<AutoLine spline={spline} sheet={sheet} />)
       } else root.render(<Line spline={spline} sheet={sheet} />)
     })
     .catch(() =>

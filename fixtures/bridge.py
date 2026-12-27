@@ -14,6 +14,8 @@ files = [
     "B10-layout.json",
     "B10-travel.csv",
     "B10-report.json",
+    "B09-close-layout.json",
+    "B09-close.csv",
     "B10-sleeve-fit.stl",
     "B11-bore-fit.stl",
     "B10-bushing.stl",
@@ -182,9 +184,13 @@ def package(palette):
     with (out / "B10-travel.csv").open() as f:
         trace = list(csv.DictReader(f))
     bundle = [out / name for name in files]
-    for q in layouts():
+    with (out / "B09-close.csv").open() as f:
+        close = list(csv.DictReader(f))
+    end = json.loads((out / "B09-close-layout.json").read_text())
+    assert len(close) == end["i"] + 1 == 383
+    for q in [*layouts(), end]:
         i = q["i"]
-        row = trace[i]
+        row = close[i] if q is end else trace[i]
         assert float(row["angle_rad"]) in (0, 3.141592653589793)
         for p in q["parts"]:
             for label, center in zip("XYZ", p["center"]):
@@ -198,7 +204,7 @@ def package(palette):
         shapes = {k: b for k, b, _ in group}
         stem = shapes["fork-stem0"].val().BoundingBox()
         shaft = shapes["fork-piston"].val().BoundingBox()
-        assert abs(stem.zmax - shaft.zmin - 3.7 - float(row["drop"])) < 1e-6
+        assert abs(stem.zmax - shaft.zmin - 3.7 - float(row.get("drop", 0))) < 1e-6
         assert shaft.zmin > stem.zmin and shaft.zmax > stem.zmax
         if "take" in q and "carrier" in q:
             group.extend(take_parts(q["take"]))
@@ -222,7 +228,7 @@ def package(palette):
         stage = cq.Assembly(name="B10-installed")
         for name, body, shade in group:
             stage.add(body, name=name, color=cq.Color(palette[shade]))
-        path = out / ("B10-%03d.step" % i)
+        path = out / ("B09-close.step" if q is end else "B10-%03d.step" % i)
         stage.export(str(path))
         solids = cq.importers.importStep(str(path)).solids().vals()
         assert len(solids) == len(group) and all(s.isValid() for s in solids)
@@ -233,6 +239,7 @@ def package(palette):
             root / "fixtures/parts.csv",
             root / "specs/BRIDGE.md",
             root / "specs/TAKE.md",
+            root / "specs/CLOSING.md",
             root / "LICENSE",
         ]
     )

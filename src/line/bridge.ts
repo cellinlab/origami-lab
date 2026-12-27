@@ -4,9 +4,16 @@ import { kamiGauge } from '../physics/kami.ts'
 import { Vector3 as V } from 'three'
 import { grips, rig, fingerParts, rotating } from './turnover.ts'
 import type { Part, XYZ } from './machine.ts'
-import { type Form, sequence, lastKnot, station } from './preform.ts'
+import { type Form, sequence, lastKnot, station, foldedAt } from './preform.ts'
 import type { FormSheet } from './preformSheet.ts'
 
+export const frontGuide = 60.5
+export const frontRod = 37
+export const relief = 0.005
+export function closingStop(i: number) {
+  const q = sequence[foldedAt]
+  return { ...q, k: q.k + i, jawK: q.jawK + i }
+}
 const n = 225,
   N = n * n
 function targets(v: Float64Array) {
@@ -38,6 +45,13 @@ export function bridge(sheet: FormSheet) {
       ...h,
       ends: h.ends.map((p, i) => {
         const v = p.clone()
+        // The curved underside approaches the hard core during the extended
+        // closure. Relieve only the two lower wing pads, along their normals.
+        if (!i && h.wing && q.jawK > 126)
+          v.addScaledVector(
+            p.clone().sub(h.point).normalize(),
+            relief * Math.min(1, (q.jawK - 126) / 40),
+          )
         v.z += (i ? 1 : -1) * h.open * (h.wing ? Math.max(q.rearOpen, q.spread) : q.spread)
         v.x +=
           h.side *
@@ -47,10 +61,13 @@ export function bridge(sheet: FormSheet) {
       }),
     }))
   }
-  function parts(t: number) {
-    const a = sequence[Math.floor(t)],
-      b = sequence[Math.ceil(t)],
-      f = t % 1
+  function parts(t: number, closing?: number) {
+    if (closing !== undefined && t !== foldedAt) throw Error('B10 shaft must be locked')
+    const at = closing ?? t
+    const stop = (i: number) => (closing === undefined ? sequence[i] : closingStop(i))
+    const a = stop(Math.floor(at)),
+      b = stop(Math.ceil(at)),
+      f = at % 1
     const left = pose(a),
       right = pose(b)
     const jaws = left.map((h, i) => ({
@@ -58,7 +75,7 @@ export function bridge(sheet: FormSheet) {
       point: h.point.clone().lerp(right[i].point, f),
       ends: h.ends.map((p, j) => p.lerp(right[i].ends[j], f)),
     }))
-    const list = fingerParts(jaws, 37)
+    const list = fingerParts(jaws, frontRod, frontGuide)
     function add(
       group: string,
       id: string,

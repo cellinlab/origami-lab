@@ -369,6 +369,7 @@ export function drawLine(
       failure,
       q.gather === 28 || (q.op >= 3 && q.op <= 7),
       retain,
+      q.closing,
     )
     holes.visible = !!trial
     paper.mesh.visible =
