@@ -4,7 +4,7 @@ import { gauge, screen } from './prefold.ts'
 // Return the extrema of the distance between the two endpoints of each
 // original through-sheet segment. No triangle normals or tets enter this
 // computation. The motion is piecewise affine in these tracks.
-export function fibers(rows: Track['series'], n: number) {
+export function throughRanges(rows: Track['series'], n: number) {
   if (!Number.isInteger(n) || n < 1 || rows.length < 2 || rows.some((row) => row.length !== 6 * n))
     throw Error('paired points')
   const ranges = Array.from({ length: n }, (_, i) => ({
@@ -48,12 +48,15 @@ export function fibers(rows: Track['series'], n: number) {
       }
     }
   }
-  let always = 0
   for (const r of ranges) {
     r.min = 2 * Math.sqrt(r.min)
     r.max = 2 * Math.sqrt(r.max)
-    if (r.min > gauge * (1 + screen) + 1e-9) always++
   }
+  return ranges
+}
+export function fibers(rows: Track['series'], n: number) {
+  const ranges = throughRanges(rows, n)
+  const always = ranges.filter((r) => r.min > gauge * (1 + screen) + 1e-9).length
   const fixed = ranges.reduce((a, b) => (a.min >= b.min ? a : b))
   const peak = ranges.reduce((a, b) => (a.max >= b.max ? a : b))
   return { fixed, peak, always, n }

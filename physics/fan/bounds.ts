@@ -142,3 +142,54 @@ export function hingeRange(track: Track, faces: number[][]) {
     ranges,
   }
 }
+
+// At a material vertex every incident face must accept the same director.
+// Find the strongest two-face obstruction per time slab, allowing the pair
+// to change between slabs. Faces need not share a whole edge.
+export function normalConflict(track: Track, strain: number) {
+  const first = track.frame(0)
+  const incident = Array.from({ length: first.count }, () => [] as number[])
+  first.faces.forEach((f, i) => f.forEach((v) => incident[v].push(i)))
+  const upper = new Float64Array(first.count).fill(-1)
+  let a = first
+  for (let k = 1; k < track.count; k++) {
+    const b = track.frame(k)
+    if (a.faces !== b.faces) throw Error('different topologies')
+    const normals = a.faces.map(([i, j, l]) =>
+      normal([a.x[i], a.x[j], a.x[l]], [b.x[i], b.x[j], b.x[l]]),
+    )
+    const sq = normals.map((n) => product(n, n))
+    const lo = sq.map((s) => Math.min(...s)),
+      hi = sq.map((s) => Math.max(...s))
+    if (lo.some((v) => !(v > 0))) throw Error('normal interval requires subdivision')
+    for (let v = 0; v < incident.length; v++) {
+      const star = incident[v]
+      let smallest = 1
+      for (let i = 0; i < star.length; i++)
+        for (let j = 0; j < i; j++) {
+          const x = star[i],
+            y = star[j]
+          const numerator = Math.max(...product(normals[x], normals[y]))
+          const den = numerator < 0 ? hi : lo
+          smallest = Math.min(smallest, numerator / Math.sqrt(den[x] * den[y]) + 1e-10)
+        }
+      upper[v] = Math.max(upper[v], smallest)
+    }
+    a = b
+  }
+  // If D is a vector spanning both surfaces, D·n and D·m are each
+  // >= h, hence |D|/h >= 2/|n+m|. Repeat with a thinner projection.
+  const ids: number[] = []
+  const compressed: number[] = []
+  let worst = 0
+  for (let i = 0; i < upper.length; i++) {
+    if (upper[i] < upper[worst]) worst = i
+    const c = Math.sqrt((1 + upper[i]) / 2)
+    if (!(c > 0)) throw Error('opposing normals')
+    if (c * (1 + strain) < 1 - 1e-9) ids.push(i)
+    if (c * (1 + strain) < 1 - strain - 1e-9) compressed.push(i)
+  }
+  // Round down for display, never increase a lower bound.
+  const milli = ids.map((i) => Math.floor(1000 * Math.sqrt(2 / (1 + upper[i]))))
+  return { ids, compressed, worst, milli, ratio: Math.sqrt(2 / (1 + upper[worst])) }
+}

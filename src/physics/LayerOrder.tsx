@@ -1,26 +1,32 @@
 import type { Step } from './body.ts'
 import order from './order.json' with { type: 'json' }
 
+import directorOrder from './directorOrder.json' with { type: 'json' }
 import joinOrder from './joinOrder.json' with { type: 'json' }
 
-export function example(step: Step, joint = false) {
-  return (joint ? joinOrder : order).find((r) => r.step === step)!.skin.witness
+export function example(step: Step, joint = false, fitted = false) {
+  return (fitted ? directorOrder : joint ? joinOrder : order).find((r) => r.step === step)!.skin
+    .witness
 }
 
 export function LayerOrder({
   step,
   active,
   joint,
+  fitted,
   index,
   select,
 }: {
   step: Step
   active: boolean
+  fitted: boolean
   joint: boolean
   index: number
   select: (k: number | null) => void
 }) {
-  const { mid, skin } = (joint ? joinOrder : order).find((r) => r.step === step)!
+  const { mid, skin } = (fitted ? directorOrder : joint ? joinOrder : order).find(
+    (r) => r.step === step,
+  )!
   const w = skin.witness
   const frames = [Math.floor(w.t), w.t, Math.ceil(w.t)]
   return (

@@ -19,6 +19,8 @@
     "physics:patches": "node physics/round/plan.ts",
     "physics:angles": "node physics/fan/envelope.ts",
     "physics:join": "node physics/path/run.ts --join",
+    "physics:directors": "node physics/path/run.ts --directors",
+    "physics:director-order": "node physics/fan/order.ts --directors",
     "physics:join-angle": "node physics/fan/joint.ts",
     "physics:join-order": "node physics/fan/order.ts --join",
     "physics:fan": "node physics/path/run.ts --fan",

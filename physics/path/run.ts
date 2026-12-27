@@ -21,34 +21,44 @@ import { correct } from '../../src/physics/beak.ts'
 import { progress } from '../beak/check.ts'
 import { wedgeCheck } from '../round/wedge.ts'
 import { adjust } from '../../src/physics/fan.ts'
-const joined = process.argv.includes('--join')
+import { directors } from '../../src/physics/directors.ts'
+import { fibers } from '../../src/physics/fibers.ts'
+const fitted = process.argv.includes('--directors')
+const joined = fitted || process.argv.includes('--join')
 const fan = joined || process.argv.includes('--fan')
 const beak = process.argv.includes('--beak')
 const rounded = fan || beak || process.argv.includes('--round')
 const flags = process.argv
   .slice(2)
-  .filter((s) => s !== '--round' && s !== '--beak' && s !== '--fan' && s !== '--join')
+  .filter(
+    (s) =>
+      s !== '--round' && s !== '--beak' && s !== '--fan' && s !== '--join' && s !== '--directors',
+  )
 assert(!rounded || !flags.includes('--candidate'))
 assert(flags.every((f) => ['--record', '--accept', '--candidate'].includes(f)) && flags.length <= 1)
 assert.equal(endianness(), 'LE')
-const root = joined
-  ? '.work/join'
-  : fan
-    ? '.work/fan'
-    : beak
-      ? '.work/beak'
-      : rounded
-        ? '.work/round'
-        : '.work/path'
-const file = joined
-  ? 'src/physics/join.json'
-  : fan
-    ? 'src/physics/fan.json'
-    : beak
-      ? 'src/physics/beak.json'
-      : rounded
-        ? 'src/physics/rounds.json'
-        : 'src/physics/paths.json'
+const root = fitted
+  ? '.work/directors'
+  : joined
+    ? '.work/join'
+    : fan
+      ? '.work/fan'
+      : beak
+        ? '.work/beak'
+        : rounded
+          ? '.work/round'
+          : '.work/path'
+const file = fitted
+  ? 'src/physics/directors.json'
+  : joined
+    ? 'src/physics/join.json'
+    : fan
+      ? 'src/physics/fan.json'
+      : beak
+        ? 'src/physics/beak.json'
+        : rounded
+          ? 'src/physics/rounds.json'
+          : 'src/physics/paths.json'
 const audit = root + '/sweep'
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 mkdirSync(root, { recursive: true })
@@ -91,7 +101,9 @@ async function inspect(step: Step) {
     ? readFileSync((joined ? 'public/physics/join-' : 'public/physics/fan-') + step + '.bin')
     : undefined
   const input = edit ? adjust(raw, step, Uint8Array.from(gunzipSync(edit)).buffer) : raw
-  const track = rounded ? refine(input, plan) : source
+  const prior = rounded ? refine(input, plan) : source
+  const layer = fitted ? readFileSync('public/physics/directors-' + step + '.bin') : undefined
+  const track = layer ? directors(prior, step, Uint8Array.from(gunzipSync(layer)).buffer) : prior
   const b = track.frame(track.pivot)
   const { count, pivot, series, frame } = track
   const motion = trajectory(track)
@@ -255,6 +267,7 @@ async function inspect(step: Step) {
     crease,
     headings,
     hash: hash(bytes),
+    ...(layer ? { directors: { hash: hash(layer), points: fibers(series, b.count) } } : {}),
     ...(correction ? { beak: correction } : {}),
     ...(edit
       ? { fan: { hash: hash(edit), wedge: wedge!, nodes: gunzipSync(edit).readInt32LE(20) } }

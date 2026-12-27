@@ -32,7 +32,7 @@ Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from
 
 Track the same four material points into the independent trials for steps 9 and 17. The [local rigid patch](specs/FIBERS.md) preserves thickness and lengths. It is a local target.
 
-Open `?mode=round&step=9&joint=1` or `?mode=round&step=17&joint=1` for the [whole-sheet refit](specs/JOIN.md). Scrub the timeline to compare the same edge before and after the change. Two collision checks found no boundary crossings over 246 intervals. No distinct crease regions appeared out of order along 441 probes per step. At the end of step 9 all probes matched the six-layer reference. In step 17, 108 probes still cross the same region more than once. Select 定位重复片区 to inspect one case. **Material deformation still exceeds the limits.** The largest distances between paired surface points are 0.1996 and 0.1753 mm.
+Open `?mode=round&step=9&joint=1` or `?mode=round&step=17&joint=1` for the [paired-surface corrections](specs/DIRECTORS.md). Scrub the timeline to compare distances at a fixed material point. Select a point on the unfolded map to locate a conflicting bend in 3D. Append `&original=1` for the [previous fit](specs/JOIN.md). Two collision checks found no boundary crossings over 246 intervals. No distinct crease regions appeared out of order along 441 probes per step. At the end of step 9 all probes matched the six-layer reference. In step 17, 108 probes still cross the same region more than once. Select 定位重复片区 to inspect one case. **Material deformation still exceeds the limits.** The largest distances between paired surface points are 0.1960 and 0.1728 mm.
 
 ### Local bends in a full sheet
 

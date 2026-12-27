@@ -30,30 +30,13 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import {
-  bodyMotion,
-  decode,
-  station,
-  slice,
-  distortion,
-  measure,
-  type Motion,
-  type Step,
-} from './body.ts'
-import { verifyHash } from './playback.ts'
-import report from './body.json' with { type: 'json' }
-import paths from './paths.json' with { type: 'json' }
-import { trajectory, unpack, follow, supports, type Track } from './path.ts'
-import { refine, type Plan } from './round.ts'
+import { station, slice, distortion, measure, type Motion, type Step } from './body.ts'
+import { follow, supports, type Track } from './path.ts'
+import type { refine } from './round.ts'
 import wedges from './wedges.json' with { type: 'json' }
-import plans from './patches.json' with { type: 'json' }
-import rounds from './rounds.json' with { type: 'json' }
-import corrected from './beak.json' with { type: 'json' }
-import { correct } from './beak.ts'
+import { DirectorView } from './DirectorView.tsx'
 import { JoinView } from './JoinView.tsx'
-import joined from './join.json' with { type: 'json' }
-import fan from './fan.json' with { type: 'json' }
-import { adjust } from './fan.ts'
+import { useBodyTrack, type Row } from './useBodyTrack.ts'
 import { RegionOrder, repeatedLine } from './RegionOrder.tsx'
 import { LayerOrder, example } from './LayerOrder.tsx'
 import { HistoryView } from './HistoryView.tsx'
@@ -65,12 +48,6 @@ import { Refinement } from './Refinement.tsx'
 import { StripView } from './StripView.tsx'
 import './body.css'
 
-type Row =
-  | (typeof fan)[number]
-  | (typeof corrected)[number]
-  | (typeof rounds)[number]
-  | (typeof report)[number]
-  | (typeof paths)[number]
 type Mode = 'bends' | 'paper' | 'surface' | 'travel'
 type Sample = ReturnType<Motion['sample']>
 
@@ -380,6 +357,7 @@ function section(motion: Motion, { p }: Sample, [x, y]: readonly number[]) {
 const percent = (r: number) => (100 * r).toFixed(2) + '%'
 function Viewer({
   joint,
+  fitted,
   motion,
   step,
   row,
@@ -387,6 +365,7 @@ function Viewer({
 }: {
   motion: Motion
   step: Step
+  fitted: boolean
   joint: boolean
   row: Row
   track?: Track
@@ -405,9 +384,9 @@ function Viewer({
   const [repeat, setRepeat] = useState(false)
   const line = useMemo(() => {
     const [x, y] = track && !fixed ? follow(track, step, t) : station[step]
-    const w = repeat ? repeatedLine(step) : offset ? example(step, joint) : undefined
+    const w = repeat ? repeatedLine(step) : offset ? example(step, joint, fitted) : undefined
     return [x + (w?.x ?? 0), y + (w?.y ?? 0)] as const
-  }, [track, step, t, fixed, offset, joint, repeat])
+  }, [track, step, t, fixed, offset, joint, fitted, repeat])
   const { cuts, gaps, path, ambiguous } = useMemo(
     () => section(motion, sample, line),
     [motion, sample, line],
@@ -618,14 +597,37 @@ function Viewer({
             {'fan' in row ? (
               <>
                 {joint ? (
-                  <JoinView
-                    step={step}
-                    index={index}
-                    mid={mid}
-                    locate={locate}
-                    sharpest={sharpest}
-                    peak={peak}
-                  />
+                  <>
+                    {fitted ? (
+                      <DirectorView
+                        u={sample.u}
+                        step={step}
+                        index={index}
+                        p={sample.p}
+                        locate={(id) => {
+                          setPlay(false)
+                          setMode('paper')
+                          view.current?.gaugeView(id, sample.p)
+                        }}
+                      />
+                    ) : (
+                      <a
+                        className="measure-toggle"
+                        href={'?mode=round&step=' + step + '&joint=1&time=' + t}
+                      >
+                        查看正反面间距修正 →
+                      </a>
+                    )}
+                    <JoinView
+                      fitted={fitted}
+                      step={step}
+                      index={index}
+                      mid={mid}
+                      locate={locate}
+                      sharpest={sharpest}
+                      peak={peak}
+                    />
+                  </>
                 ) : (
                   <>
                     <a
@@ -761,6 +763,7 @@ function Viewer({
         </small>
         {'fan' in row && (
           <LayerOrder
+            fitted={fitted}
             joint={joint}
             step={step}
             active={offset}
@@ -888,73 +891,7 @@ function Viewer({
 }
 
 export function BodyView() {
-  const step: Step = new URLSearchParams(location.search).get('step') === '17' ? 17 : 9
-  const mode = new URLSearchParams(location.search).get('mode')
-  const rounded = mode === 'round'
-  const extended = mode === 'path' || rounded
-  const row = report.find((r) => r.step === step)!
-  const beak =
-    rounded && step === 17 && new URLSearchParams(location.search).get('before') !== '1'
-      ? corrected[0]
-      : undefined
-  const prior = new URLSearchParams(location.search).get('before')
-  const joint = rounded && !prior && new URLSearchParams(location.search).get('joint') === '1'
-  const edit =
-    rounded && prior !== '1' && prior !== '2'
-      ? (joint ? joined : fan).find((r) => r.step === step)
-      : undefined
-  const updated = edit ?? beak ?? rounds.find((r) => r.step === step)!
-  const route = rounded ? updated : paths.find((r) => r.step === step)!
-  const [track, setTrack] = useState<Track>()
-  const [motion, setMotion] = useState<Motion>(),
-    [error, fail] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    async function load(name: string, hash: string) {
-      const res = await fetch('./physics/' + name + '.bin', { signal: controller.signal })
-      if (!res.ok) throw Error('missing geometry')
-      const data = await res.arrayBuffer()
-      await verifyHash(data, hash)
-      return data
-    }
-    const unzip = async (data: ArrayBuffer) => {
-      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-      return new Response(stream).arrayBuffer()
-    }
-    Promise.all([
-      extended ? load('path-' + step, route.hash) : load('body-' + step + '-a', row.hash[0]),
-      load('body-' + step + '-b', row.hash[1]),
-      beak ? load('beak', beak.beak.hash).then(unzip) : undefined,
-      edit ? load((joint ? 'join-' : 'fan-') + step, edit.fan.hash).then(unzip) : undefined,
-    ])
-      .then(async ([data, end, delta, patch]) => {
-        const b = decode(end)
-        if (!extended) {
-          setMotion(bodyMotion(decode(data), b))
-          return
-        }
-        const raw = unpack(await unzip(data), b, step)
-        const source = delta ? correct(raw, delta) : raw
-        const path = patch ? adjust(source, step, patch) : source
-        if (path.count !== route.count || path.pivot !== route.pivot) throw Error('route mismatch')
-        if (!controller.signal.aborted) {
-          const plan = plans[step] as Plan
-          if (rounded)
-            await verifyHash(
-              new TextEncoder().encode(JSON.stringify(plan)).buffer,
-              updated.refinement.planHash,
-            )
-          if (controller.signal.aborted) return
-          const ready = rounded ? refine(path, plan) : path
-          setTrack(ready)
-          setMotion(trajectory(ready))
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) fail(true)
-      })
-    return () => controller.abort()
-  }, [row, step, route, extended, rounded, updated, beak, edit, joint])
+  const { step, mode, joint, fitted, motion, track, row, error } = useBodyTrack()
   return (
     <main className="body-lab">
       <header>
@@ -967,7 +904,13 @@ export function BodyView() {
           {[9, 17].map((s) => (
             <a
               key={s}
-              href={'?mode=' + mode + '&step=' + s + (joint ? '&joint=1' : '')}
+              href={
+                '?mode=' +
+                mode +
+                '&step=' +
+                s +
+                (joint ? '&joint=1' + (fitted ? '' : '&original=1') : '')
+              }
               aria-current={s === step ? 'page' : undefined}
             >
               第 {s} 步
@@ -980,13 +923,7 @@ export function BodyView() {
         </a>
       </header>
       {motion ? (
-        <Viewer
-          joint={joint}
-          motion={motion}
-          step={step}
-          row={extended ? route : row}
-          track={track}
-        />
+        <Viewer fitted={fitted} joint={joint} motion={motion} step={step} row={row} track={track} />
       ) : (
         <p role="status">
           {error ? '无法核对实体数据，请使用本机地址或 HTTPS。' : '正在核对实体网格…'}

@@ -3,10 +3,12 @@ import type { Step } from './body.ts'
 import { bendAngle } from './HistoryView.tsx'
 import history from './history.json' with { type: 'json' }
 import report from './joint.json' with { type: 'json' }
+import directorReport from './directors.json' with { type: 'json' }
 import joined from './join.json' with { type: 'json' }
 import baseline from './fan.json' with { type: 'json' }
 
 type Props = {
+  fitted: boolean
   step: Step
   index: number
   mid: (id: number) => Vector3
@@ -15,10 +17,15 @@ type Props = {
   peak: () => void
 }
 
-export function JoinView({ step, index, mid, locate, sharpest, peak }: Props) {
+export function JoinView({ fitted, step, index, mid, locate, sharpest, peak }: Props) {
   const patch = history.find((r) => r.step === step)!
   const { original, before, after } = report.find((r) => r.step === step)!
-  const [prior, current] = [baseline, joined].map((set) => set.find((r) => r.step === step)!)
+  const [prior, current] = [baseline, fitted ? directorReport : joined].map((set) =>
+    set.find((r) => r.step === step)!,
+  )
+  const points = fitted
+    ? directorReport.find((r) => r.step === step)!.directors.points
+    : after.points
   const k = Math.min(Math.floor(index), original.length - 2)
   // Interpolate the original coordinates, never the reported angles.
   const old = bendAngle(patch, (id) => {
@@ -81,7 +88,7 @@ export function JoinView({ step, index, mid, locate, sharpest, peak }: Props) {
       <div className="body-line">
         整纸最大点距
         <b>
-          {before.points.peak.max.toFixed(4)} → {after.points.peak.max.toFixed(4)} mm
+          {before.points.peak.max.toFixed(4)} → {points.peak.max.toFixed(4)} mm
         </b>
       </div>
       <div className="body-line">
