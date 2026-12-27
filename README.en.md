@@ -24,11 +24,11 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
-### Steps 9 and 17 · Closing the gaps and turning the beak
+### Steps 9 and 17 · Where does the paper still deform?
 
-Open `?mode=kami&layers=1`, select 3.17 mm and compare 收拢前 with 看止点. The first air gap along the ray falls from 12.37 to 5.94 mm while the second grows from 2.86 to 3.13 mm. The plies remain in order but do not lie flat. [Full-sheet checks on 57 new intervals](specs/SQUEEZE.md)
+Open `?mode=kami&layers=1` and compare 调整前 with 看止点. Over 28 more spans after [the previous trial](specs/SQUEEZE.md), the total area between four plies in a 13.36 mm section falls from 108.20 to 92.60 mm². The bottom gap grows. The sheet still falls short of a flat petal fold.
 
-Open `?mode=warp&space=1&balance=1`, select 17 开缝 and play. On the neck crop, the number of 1 mm lines exceeding 1.02 mm via their midpoints falls from 2,041 to zero across the turn. A finer local check still finds 2.88% extension and 20.04% compression at the beak root in the final frame. The old folds deform more. The two experiments are separate. Physical feasibility remains open. [Geometry, strain and collision checks](specs/BALANCE.md)
+Open `?mode=warp&space=1&relax=1`, select 17 开缝 and play. A new material feed reduces peak beak-root extension from [2.88%](specs/BALANCE.md) to 1.90%. Peak compression there is still 16.88%. A wider scan finds 4.24% extension near the cut edge. **The neck crop remains separate from the whole sheet. Physical feasibility is unresolved.** [Checks and reproduction steps](specs/SETTLE.md)
 
 ### Step 9 · Four layers, still far apart
 

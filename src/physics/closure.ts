@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import rays from './closureRays.json' with { type: 'json' }
 import feed from './infeedRays.json' with { type: 'json' }
+import pressed from './squeeze.json' with { type: 'json' }
+import settle from './settleRays.json' with { type: 'json' }
 import squeeze from './squeezeRays.json' with { type: 'json' }
 import approach from './reach.json' with { type: 'json' }
 import reach from './reachRays.json' with { type: 'json' }
@@ -150,15 +152,17 @@ function material(i: number, j: number, k: number, r: number, s: number, t: numb
 export function columns(path: Kami, k: number, first: number) {
   const point = sample(path, k, first)
   const scan =
-    k > approach.count
-      ? squeeze
-      : k > turn.count
-        ? reach
-        : k > prior.count
-          ? bounds
-          : k > previous.count
-            ? feed
-            : rays
+    k > pressed.count
+      ? settle
+      : k > approach.count
+        ? squeeze
+        : k > turn.count
+          ? reach
+          : k > prior.count
+            ? bounds
+            : k > previous.count
+              ? feed
+              : rays
   return scan.bands.map(({ x, faces }) => {
     const hits: { label: number; z: number }[] = []
     for (const [i, j, h, label] of faces) {
@@ -216,11 +220,13 @@ export function section(path: Kami, k: number) {
   const contours: number[][] = []
   const edge: number[][] = []
   let bend = Infinity
-  for (const face of k > approach.count
-    ? squeeze.section
-    : k > turn.count
-      ? reach.section
-      : bounds.section) {
+  for (const face of k > pressed.count
+    ? settle.section
+    : k > approach.count
+      ? squeeze.section
+      : k > turn.count
+        ? reach.section
+        : bounds.section) {
     const segment: number[] = []
     for (let i = 0; i < 3; i++) {
       const u = face[i],
@@ -250,4 +256,29 @@ export function section(path: Kami, k: number) {
 
 export function sideError(path: Kami, k: number) {
   return path.points(k)[4].distanceTo(new Vector3(0, 75 - hubY, 0))
+}
+
+// Area of air in the measured x-z strip, in mm². Between consecutive
+// vertices the eight heights are affine. The midpoint rule integrates
+// their differences exactly there provided the swept strip checks pass.
+export function gapAreas(contours: number[][]) {
+  const a = -stations.at(-1)!,
+    b = -stations[0]
+  const segments = contours.filter(([x, , u]) => Math.min(x, u) < b && Math.max(x, u) > a)
+  const cuts = [a, b, ...segments.flatMap(([x, , u]) => [x, u]).filter((x) => x > a && x < b)].sort(
+    (x, y) => x - y,
+  )
+  const areas = [0, 0, 0]
+  for (let j = 1; j < cuts.length; j++) {
+    const width = cuts[j] - cuts[j - 1]
+    // Adjacent faces compute their common endpoint in opposite directions.
+    if (width < 1e-12) continue
+    const mid = (cuts[j] + cuts[j - 1]) / 2
+    const z = segments
+      .flatMap(([x, y, u, v]) => (x > mid !== u > mid ? [y + ((v - y) * (mid - x)) / (u - x)] : []))
+      .sort((p, q) => q - p)
+    if (z.length !== 8) throw Error('incomplete four-ply profile')
+    for (let i = 0; i < 3; i++) areas[i] += width * (z[2 * i + 1] - z[2 * i + 2])
+  }
+  return areas
 }

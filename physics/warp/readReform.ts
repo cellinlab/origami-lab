@@ -1,6 +1,7 @@
 import {
   balanceHash,
   balanceSlipHash,
+  relaxSlipHash,
   spaced,
   spaceHash,
   spaceSlipHash,
@@ -36,7 +37,11 @@ export function loadSpace(balance = false) {
   return spaced(loadFlow(), read('space', spaceHash))
 }
 
-export function loadSpaceSlip(balance = false) {
+export function loadSpaceSlip(balance = false, relax = false) {
+  if (relax) {
+    if (!balance) throw Error('relaxed slip requires the balanced shape')
+    return interply(read('relaxSlip', relaxSlipHash), false)
+  }
   if (balance) return interply(read('balanceSlip', balanceSlipHash), false)
   return interply(read('spaceSlip', spaceSlipHash), false)
 }

@@ -8,9 +8,13 @@ import { history } from '../../src/physics/warp.ts'
 import { station, classify } from '../../src/physics/warpLayers.ts'
 import { trials } from '../../src/physics/warpLaw.ts'
 
-for (const balanced of [false, true]) {
+for (const [balanced, relaxed] of [
+  [false, false],
+  [true, false],
+  [true, true],
+]) {
   const flow = loadSpace(balanced),
-    slip = loadSpaceSlip(balanced)
+    slip = loadSpaceSlip(balanced, relaxed)
   const rays = station(spaceMesh(flow), true, 0, 'dense')
   for (const t of [null, ...trials]) {
     const end = history(t ?? trials[0], flow, 'full', slip)[468]
@@ -18,6 +22,7 @@ for (const balanced of [false, true]) {
     console.log(
       'terminal',
       balanced,
+      relaxed,
       rows.filter((x) => x.match).length,
       Math.min(...rows.map((x) => x.gap)),
     )
@@ -48,5 +53,9 @@ for (const balanced of [false, true]) {
       if (u < 0.98) below++
       if (v > 1.02) above++
     }
-  console.log({ balanced, high, low, above, below, worst, short })
+  if (relaxed) {
+    assert.equal(above, 0)
+    assert.ok(low > 0.831 && high < 1.0191)
+  }
+  console.log({ balanced, relaxed, high, low, above, below, worst, short })
 }

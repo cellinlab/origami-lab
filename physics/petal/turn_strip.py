@@ -174,7 +174,7 @@ if __name__ == "__main__":
             strip(q, f, left)
             if name == "turn":
                 strip(np.stack([(q[-2] + q[-1]) / 2, q[-1]]), f, xs[0])
-    if "--reach" in sys.argv or "--squeeze" in sys.argv:
+    if any(f in sys.argv for f in ("--reach", "--squeeze", "--settle")):
         _, faces, xyz = read("reach")
         if not np.array_equal(xyz[0], end) or not np.array_equal(faces, f):
             raise ValueError("different mesh or seam")
@@ -182,12 +182,19 @@ if __name__ == "__main__":
             print("reach", kind)
             strip(xyz.astype(kind).astype("<f8"), faces, xs[0], rim_limit=0)
 
-        if "--squeeze" in sys.argv:
-            _, g, more = read("squeeze")
+        for name in (
+            ["squeeze", "settle"]
+            if "--settle" in sys.argv
+            else ["squeeze"]
+            if "--squeeze" in sys.argv
+            else []
+        ):
+            _, g, more = read(name)
             if not np.array_equal(more[0], xyz[-1]) or not np.array_equal(g, faces):
                 raise ValueError("different mesh or seam")
             for kind in ["<f8", "<f4"]:
-                print("squeeze", kind)
+                print(name, kind)
                 strip(
                     more.astype(kind).astype("<f8"), g, xs[0], rim_limit=0, secured=True
                 )
+            xyz = more

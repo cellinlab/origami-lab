@@ -136,3 +136,41 @@ test('one-millimetre checks pass while the local strain witnesses still fail', (
   near(pull, 2.8806, 1e-4)
   near(crush, 20.0365, 1e-4)
 })
+
+import sector from '../src/physics/sector.json' with { type: 'json' }
+import { probeStretch } from '../src/physics/balance.ts'
+const sliding = loadSpaceSlip(true, true)
+const eased = history(trials[1], adjusted, 'full', sliding)
+test('the new label chart still assigns all sixteen sectors to the terminal packet', () => {
+  assert.ok(sliding.bound < 0.606 && sliding.maxShift < 0.486)
+  assert.throws(() => loadSpaceSlip(false, true), /balanced shape/)
+  const rays = station(spaceMesh(adjusted), true, 0, 'dense')
+  for (const t of [null, ...trials]) {
+    const pose = history(t ?? trials[0], adjusted, 'full', sliding)[468]
+    assert.ok(classify(rays, pose, !!t).every((r) => r.match && r.gap > 0.0504))
+  }
+  for (const k of [408, 413, 418]) assert.deepEqual(trackRoot(eased[k]), trackRoot(refined[k]))
+  for (const k of [441, 462, 468]) assert.equal(chordMap(eased[k], true).over, 0)
+})
+test('root pull falls below two percent but a distant cut edge and severe compression still fail', () => {
+  const end = trackRoot(eased[468], true)
+  near(end.pull, 1.897269, 0.00001)
+  near(end.crush, 16.875675, 0.00001)
+  for (const [j, stages] of [refined, eased].entries()) {
+    assert.equal(sector[j].length, 61)
+    for (const r of sector[j]) {
+      const at = probeStretch(stages[r.frame])
+      near(at(r.short[0], r.short[1]).low, r.low, 1e-8)
+      near(at(r.long[0], r.long[1]).high, r.high, 1e-8)
+    }
+  }
+  assert.deepEqual(
+    sector.map((rows) => rows.reduce((n, r) => n + r.above, 0)),
+    [64351, 59301],
+  )
+  assert.deepEqual(
+    sector.map((rows) => rows.reduce((n, r) => n + r.below, 0)),
+    [3444412, 3016864],
+  )
+  assert.ok(sector[1][60].high > 1.042 && sector[1][60].long[0] > 61)
+})

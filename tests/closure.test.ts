@@ -463,3 +463,44 @@ test('the rim can pass the bend without bringing every pair of plies closer', ()
   const q = section(pressed, 785)
   assert.ok(-q.edge[0][0] < q.bend - 0.3)
 })
+
+import settle from '../src/physics/settle.json' with { type: 'json' }
+import { gapAreas } from '../src/physics/closure.ts'
+const settled = extendKami(pressed, read('settle', settle.hash))
+test('the resumed motion keeps all four original regions and reduces the area between skins', () => {
+  assert.equal(settle.parent, squeeze.hash)
+  assert.equal(settled.count, 845)
+  assert.equal(settled.count - pressed.count, settle.spans)
+  assert.deepEqual(settled.poles(817), pressed.poles(817))
+  let last = Infinity
+  for (let j = 0; j <= settle.spans * 4; j++) {
+    const k = 817 + j / 4
+    for (const row of columns(settled, k, start)) {
+      assert.deepEqual(
+        row.hits.map((h) => h.label),
+        [10, 11, 21, 20, 30, 31, 41, 40],
+      )
+      assert.ok(row.gaps.every((v) => v > 0))
+    }
+    const area = gapAreas(section(settled, k).contours).reduce((a, b) => a + b)
+    assert.ok(area < last)
+    last = area
+  }
+  assert.ok(Math.abs(last - 92.59622942) < 1e-7)
+  const [before, after] = [817, 845].map((k) => gapAreas(section(settled, k).contours))
+  assert.ok(before[0] > after[0] && before[1] > after[1] && before[2] < after[2])
+  assert.ok(sideError(settled, 845) < 26.61)
+  for (const id of ['tip', 'side', 'hub'] as const)
+    assert.ok(residual(settled, 845)[id] < residual(pressed, 817)[id])
+})
+test('area integration handles sloping, split, reversed and incomplete sections', () => {
+  const lines = Array.from({ length: 8 }, (_, i) => [
+    [-24, 9 - i, -10, 9 - i],
+    [0, 9 - i, -10, 9 - i],
+  ]).flat()
+  lines[2][1] += 0.7
+  const areas = gapAreas(lines)
+  assert.ok(Math.abs(areas[0] - 13.36 - 0.025 * 6.53 ** 2) < 1e-9)
+  for (const area of areas.slice(1)) assert.ok(Math.abs(area - 13.36) < 1e-9)
+  assert.throws(() => gapAreas(lines.slice(1)), /incomplete/)
+})

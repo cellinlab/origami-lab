@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { columns, residual, section, sideError, type Kami } from './closure.ts'
+import { gapAreas, columns, residual, section, sideError, type Kami } from './closure.ts'
 import report from './closure.json' with { type: 'json' }
 import feed from './infeed.json' with { type: 'json' }
 import turn from './turn.json' with { type: 'json' }
+import pressed from './squeeze.json' with { type: 'json' }
 import approach from './reach.json' with { type: 'json' }
 import reach from './reachRays.json' with { type: 'json' }
 import scan from './turnRays.json' with { type: 'json' }
@@ -139,7 +140,13 @@ export function ClosurePanel({
   const before = report.markers[0]
   const now = residual(path, k)
   const pressing = k >= approach.count
-  const oldGaps = pressing ? columns(path, approach.count, start)[station].gaps : []
+  const settling = k >= pressed.count
+  const from = settling ? pressed.count : approach.count
+  const oldGaps = pressing ? columns(path, from, start)[station].gaps : []
+  const area = (at: number) => gapAreas(section(path, at).contours)
+  const beforeArea = pressing ? area(from) : []
+  const currentArea = pressing ? area(k) : []
+  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0).toFixed(2)
   const row = rows[station]
   const turnStart = feed.count - start
   const arrive = turn.count - start
@@ -199,6 +206,8 @@ export function ClosurePanel({
         <button onClick={() => at(Math.ceil(arrive + front))}>四层到位</button>
         <button onClick={() => at(approach.count - start)}>收拢前</button>
         <button onClick={() => at(approach.count - start, true)}>慢放收拢</button>
+        <button onClick={() => at(pressed.count - start)}>调整前</button>
+        <button onClick={() => at(pressed.count - start, true)}>慢放调整</button>
         <button onClick={() => at(path.count - start)}>看止点</button>
       </div>
       {row.gaps.length > 0 && (
@@ -213,7 +222,27 @@ export function ClosurePanel({
               </span>
             ))}
           </div>
-          {pressing && <p>“原”是收拢前的空隙。收拢后，有的间隙缩小，有的反而变大。</p>}
+          {pressing && (
+            <>
+              <p>“原”是{settling ? '调整' : '收拢'}前的空隙。用下表对照整段截面。</p>
+              <div className="area-comparison">
+                <b>空隙面积合计</b>
+                <b>
+                  {sum(beforeArea)} → {sum(currentArea)} mm²
+                </b>
+              </div>
+              <div>
+                {currentArea.map((v, i) => (
+                  <span key={i}>
+                    {['折边与前页', '前页与内页', '内页与底页'][i]}
+                    <b>{v.toFixed(2)} mm²</b>
+                    <small>原 {beforeArea[i].toFixed(2)}</small>
+                  </span>
+                ))}
+              </div>
+              <p>在截面上，从 3.17 到 16.53 mm，沿四层轮廓累加三道空隙。</p>
+            </>
+          )}
           <p>沿紫线量相邻两层之间的空隙。这是测线方向的距离，不能当作纸厚或最小间隙。</p>
         </div>
       )}
@@ -280,7 +309,7 @@ export function ClosurePanel({
       </div>
       <div className="corner-links">
         <a href="?mode=kami">回看整纸提角</a>
-        <a href="?mode=warp&space=1&balance=1">第 17 步裁片 →</a>
+        <a href="?mode=warp&space=1&relax=1">第 17 步裁片 →</a>
       </div>
     </>
   )

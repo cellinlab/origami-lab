@@ -192,12 +192,19 @@ if __name__ == "__main__":
     check(nets)
     import sys
 
-    if "--squeeze" in sys.argv:
-        current = json.loads(Path("src/physics/squeeze.json").read_text())
-        path = getq("squeeze", report["count"], current["spans"], since=0)
+    for name in (
+        ["squeeze", "settle"]
+        if "--settle" in sys.argv
+        else ["squeeze"]
+        if "--squeeze" in sys.argv
+        else []
+    ):
+        current = json.loads(Path(f"src/physics/{name}.json").read_text())
+        path = getq(name, report["count"], current["spans"], since=0)
         if current["parent"] != report["hash"] or not np.array_equal(nets[-1], path[0]):
             raise ValueError("different smooth sheet at join")
         check(path)
+        nets, report = path, current
     base = getq("turn", 604, 76)
     try:
         check([base, base])

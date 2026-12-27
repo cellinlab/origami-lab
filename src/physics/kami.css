@@ -228,3 +228,11 @@
   font-variant-numeric: tabular-nums;
   color: #27231f;
 }
+
+.ray-gaps > .area-comparison {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 0;
+  border: none;
+}

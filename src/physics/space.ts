@@ -13,6 +13,7 @@ import type { Point } from './warp.ts'
 export const spaceHash = 'db31a6081d693853500788886d6232b2b7a78a59ab6661f14d348f9398ae6ff3'
 export const spaceSlipHash = '223cf860df85f36834991f36544776b7a9e21ed6079c35ed2c9ca7499fda157e'
 export const balanceHash = '70f5f48de933b8b461fb80100518e2f6d1b38fd674e9d86f3107e212f86aaefd'
+export const relaxSlipHash = '7fb6e7ab80752ef4716df6982e2216d766284d9379be1bdb4cc20c501ebc5968'
 export const balanceSlipHash = 'c052ad843932f823ca8d4e9d81621bb240577f98bce520e4d9e352f03212123b'
 export const pitch = 0.12
 const { abs, asin, cos, sin, PI } = Math

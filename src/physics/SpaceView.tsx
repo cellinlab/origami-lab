@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import sector from './sector.json' with { type: 'json' }
 import { trackRoot } from './balance.ts'
 import {
   balanceHash,
   balanceSlipHash,
+  relaxSlipHash,
   clearance,
   pitch,
   spaceMesh,
@@ -25,12 +27,18 @@ export async function loadSpace(
   flow: Reform,
   read: (name: string, hash: string) => Promise<ArrayBuffer>,
 ) {
-  const balanced = new URLSearchParams(location.search).get('balance') === '1'
+  const params = new URLSearchParams(location.search)
+  const relaxed = params.get('relax') === '1'
+  const balanced = relaxed || params.get('balance') === '1'
   const [shape, slip] = await Promise.all([
     balanced ? read('balance', balanceHash) : read('space', spaceHash),
-    balanced ? read('balanceSlip', balanceSlipHash) : read('spaceSlip', spaceSlipHash),
+    relaxed
+      ? read('relaxSlip', relaxSlipHash)
+      : balanced
+        ? read('balanceSlip', balanceSlipHash)
+        : read('spaceSlip', spaceSlipHash),
   ])
-  return { balanced, flow: spaced(flow, shape), slip: interply(slip, false) }
+  return { balanced, relaxed, flow: spaced(flow, shape), slip: interply(slip, false) }
 }
 
 const stops = [
@@ -101,14 +109,19 @@ export function SpaceView({
   flow,
   slip,
   balanced,
+  relaxed,
 }: {
   flow: Reform
   slip: Slip
   balanced: boolean
+  relaxed: boolean
 }) {
   const lab = useMemo(() => spaceMesh(flow), [flow])
   const stages = useMemo(() => history(trials[1], flow, 'full', slip), [flow, slip])
-  const local = useMemo(() => stages.slice(opened).map(trackRoot), [stages])
+  const local = useMemo(
+    () => stages.slice(opened).map((stage) => trackRoot(stage, relaxed)),
+    [stages, relaxed],
+  )
   const lines = useMemo(() => skinGauges(stages[opened]), [stages])
   const [k, set] = useState(() =>
       new URLSearchParams(location.search).get('step') === '9' ? 96 : balanced ? finish : opened,
@@ -127,6 +140,7 @@ export function SpaceView({
       })),
     [stages, lines, k],
   )
+  const reading = sector[relaxed ? 1 : 0][k - opened]
   const { chord, curve } = values[depth]
   const stop = stops.filter(([i]) => i <= k).at(-1)!
   const at = stops.indexOf(stop)
@@ -185,8 +199,14 @@ export function SpaceView({
           <a aria-current={!balanced ? 'page' : undefined} href="?mode=warp&space=1">
             120 μm
           </a>
-          <a aria-current={balanced ? 'page' : undefined} href="?mode=warp&space=1&balance=1">
+          <a
+            aria-current={balanced && !relaxed ? 'page' : undefined}
+            href="?mode=warp&space=1&balance=1"
+          >
             调内翻
+          </a>
+          <a aria-current={relaxed ? 'page' : undefined} href="?mode=warp&space=1&relax=1">
+            调滑移
           </a>
         </nav>
         <a className="mode" href={k <= 144 ? '?step=9' : '?step=17'}>
@@ -256,7 +276,7 @@ export function SpaceView({
         </div>
         <div role="complementary" className="body-readings">
           <h2>
-            {balanced ? '调整喙根内翻' : '放宽折痕'}
+            {relaxed ? '沿折痕调滑移' : balanced ? '调整喙根内翻' : '放宽折痕'}
             <span>纸厚 72 μm</span>
           </h2>
           <div className="body-line">
@@ -331,18 +351,49 @@ export function SpaceView({
                     <b style={{ color: '#b44122' }}>拉伸 {local[k - opened].pull.toFixed(2)}%</b>
                     <b style={{ color: '#785297' }}>压缩 {local[k - opened].crush.toFixed(2)}%</b>
                   </div>
-                  <p>跟踪末帧变形最大的两个中面采样点。虚线是 2% 筛查线。拖动底部进度条可回看。</p>
+                  <p>
+                    跟踪喙根 8 × 6 mm 区域内，末帧拉伸和压缩最大的两个采样点。虚线是 2% 筛查线。
+                  </p>
+                  <h3>
+                    扩大检查范围<span>裁片扇区 · 第 {k} 帧</span>
+                  </h3>
+                  <div className="body-line">
+                    <b>最大拉伸 {((reading.high - 1) * 100).toFixed(2)}%</b>
+                    <b>最大压缩 {((1 - reading.low) * 100).toFixed(2)}%</b>
+                  </div>
+                  <p>
+                    沿原纸每隔 0.05 mm 采样。622,623 个点中，{reading.above.toLocaleString('zh-CN')}{' '}
+                    个拉伸、{reading.below.toLocaleString('zh-CN')} 个压缩超过 2%。
+                  </p>
+                  <p>
+                    拉伸峰值位于原纸 ({reading.long[0].toFixed(2)}, {reading.long[1].toFixed(2)})
+                    mm。
+                    <a
+                      href={relaxed ? '?mode=warp&space=1&balance=1' : '?mode=warp&space=1&relax=1'}
+                    >
+                      {relaxed ? '回看调整前' : '查看调整滑移后'}
+                    </a>
+                  </p>
                 </>
               ) : (
                 <button onClick={() => jump(opened)}>跳到开缝</button>
               )}
               <div className="body-note">
-                <b>没有穿透，局部仍然过紧</b>
-                <p>
-                  内翻时，1 mm 测线经中点量出的超长次数从 2,041 降到 0。末帧换用 2 μm
-                  的短测线，喙根最大拉伸从 6.53% 降到 2.88%，仍有 61,508 个采样点压缩超过
-                  2%，比原来多 840 个。
-                </p>
+                <b>裁片未检出穿透，纸面变形仍超限</b>
+                {relaxed ? (
+                  <p>
+                    调整层间滑移后，末帧喙根的局部拉伸从 2.88% 降到 1.90%，压缩峰值从 20.04% 降到
+                    16.88%。压缩超限的点多了 671 个。扩大范围后，裁切边附近仍有 4.24% 拉伸。
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      内翻时，1 mm 测线经中点量出的超长次数从 2,041 降到 0。末帧换用 2 μm
+                      的短测线，喙根最大拉伸从 6.53% 降到 2.88%，仍有 61,508 个采样点压缩超过
+                      2%，比原来多 840 个。
+                    </p>
+                  </>
+                )}
               </div>
             </section>
           )}

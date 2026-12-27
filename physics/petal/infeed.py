@@ -125,7 +125,7 @@ class Feed(Continue):
             H, rhs = H + A @ self.T, rhs + A @ target.T.ravel()
         return H, rhs, C, x
 
-    def move(self, q, *, iterations=24, tolerance=0.019705):
+    def move(self, q, *, iterations=24, tolerance=0.019705, projection=None):
         H, b, C, x = self.step(q)
         ratio, cut, damp, coef, add, amp, lim, r, act = (
             85000,
@@ -138,6 +138,13 @@ class Feed(Continue):
             0.003,
             0.01,
         )
+        if projection is not None:
+            speed, regularization, memory, add, amp = projection
+            b = b * speed
+            damp *= regularization
+            coef *= regularization
+            act *= memory
+            r *= regularization
         # Slow motion near the stretch limit before imposing the local corrections.
         self.density = 6
         A, e = self.evaluate(x, cut, 0)

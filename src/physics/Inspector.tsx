@@ -77,7 +77,7 @@ export function Inspector({
             )
           )}
           {(step === 9 || step === 17) && (
-            <a className="body-link" href={'?mode=warp&space=1&balance=1&step=' + step}>
+            <a className="body-link" href={'?mode=warp&space=1&relax=1&step=' + step}>
               查看 72 μm 裁片与合颈处的碰撞修正 →
             </a>
           )}
@@ -113,7 +113,7 @@ export function Inspector({
           )}
           {step === 9 && (
             <a className="body-link" href="?mode=kami&layers=1">
-              查看第 9 步整纸收边和四处层序 →
+              查看第 9 步整纸收边和四层空隙 →
             </a>
           )}
           {step === 9 && (

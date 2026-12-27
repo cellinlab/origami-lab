@@ -20,10 +20,10 @@ export function probeStretch(stage: Stage) {
   }
 }
 // Keep the two labels fixed as the packet turns. These are extremal at
-// the last balanced pose on the independent grid, not at every pose.
-export function trackRoot(stage: Stage) {
+// the last pose of each trial on the independent grid, not at every pose.
+export function trackRoot(stage: Stage, relaxed = false) {
   const at = probeStretch(stage)
-  const { high } = at(19.8375, 3.7875)
-  const { low } = at(19.7375, 4.2625)
+  const { high } = relaxed ? at(19.8875, 3.8125) : at(19.8375, 3.7875)
+  const { low } = relaxed ? at(18.4875, 4.4625) : at(19.7375, 4.2625)
   return { pull: 100 * (high - 1), crush: 100 * (1 - low) }
 }

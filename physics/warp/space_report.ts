@@ -7,10 +7,11 @@ import { station, classify } from '../../src/physics/warpLayers.ts'
 import { scanBends } from '../../src/physics/warpScan.ts'
 import { materialLine, skinGauges } from '../../src/physics/warpProbe.ts'
 import { chordMap } from '../../src/physics/plyMap.ts'
-const balance = process.argv.includes('--balance')
+const relax = process.argv.includes('--relax')
+const balance = relax || process.argv.includes('--balance')
 const flow = loadSpace(balance),
   f = spaceMesh(flow),
-  slip = loadSpaceSlip(balance)
+  slip = loadSpaceSlip(balance, relax)
 const s = history(trials[1], flow, 'full', slip)
 console.log('control bounds', slip.bound, slip.maxShift)
 for (const staggered of [false, true])

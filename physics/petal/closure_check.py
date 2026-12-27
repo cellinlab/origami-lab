@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from display import verify
 from window import window
 
 
@@ -26,8 +25,12 @@ def read(name="closure"):
 
 
 if __name__ == "__main__":
+    from display import verify
+
     data, faces, xyz = read(
-        "squeeze"
+        "settle"
+        if "--settle" in sys.argv
+        else "squeeze"
         if "--squeeze" in sys.argv
         else "reach"
         if "--reach" in sys.argv
@@ -44,5 +47,9 @@ if __name__ == "__main__":
             faces,
             gpu,
             0,
-            depth=8.5 if ("--reach" in sys.argv or "--squeeze" in sys.argv) else None,
+            depth=9.0
+            if "--settle" in sys.argv
+            else 8.5
+            if any(f in sys.argv for f in ("--reach", "--squeeze"))
+            else None,
         )

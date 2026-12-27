@@ -5,15 +5,18 @@ import { station, targets } from '../../src/physics/warpLayers.ts'
 import { warpMesh } from '../../src/physics/warpMesh.ts'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { spaceMesh } from '../../src/physics/space.ts'
-const wide = process.argv.includes('--space')
+const relax = process.argv.includes('--relax')
+const wide = relax || process.argv.includes('--space')
 const adjust = process.argv.includes('--carrier')
-const root = wide
-  ? '.work/sequence/space/'
-  : adjust
-    ? '.work/sequence/carrier/'
-    : '.work/sequence/ply/'
+const root = relax
+  ? '.work/sequence/relax/'
+  : wide
+    ? '.work/sequence/space/'
+    : adjust
+      ? '.work/sequence/carrier/'
+      : '.work/sequence/ply/'
 mkdirSync(root, { recursive: true })
-const f = wide ? loadSpace() : adjust ? loadCarrier() : loadFlow(),
+const f = wide ? loadSpace(relax) : adjust ? loadCarrier() : loadFlow(),
   s = history(trials[1], f)
 type Vec = [number, number, number]
 // Higher resolution at the reverse fold. The 1/n² factor preserves
@@ -22,7 +25,13 @@ const ds = 0.2
 const data = []
 for (let i = 0; i * ds < 63; i++) {
   for (let j = 0; j <= i; j++) {
-    const n = i * ds >= 11 && i * ds < 24 ? 4 : 1
+    // Sample the reverse fold, the long diagonal crease and both cut rims.
+    const focus =
+      (i * ds >= 10 && i * ds < 24 && j * ds < 10) ||
+      Math.abs(ds * (j - 0.4142 * i) - 0.5) < 1.5 ||
+      Math.hypot(i, j) * ds > 60 ||
+      i * ds < 7
+    const n = relax ? (focus ? 4 : 2) : i * ds >= 11 && i * ds < 24 ? 4 : 1
     for (let a = 0; a < n; a++)
       for (let b = 0; b < n; b++) {
         const x = (i + (a + 0.5) / n) * ds
@@ -32,7 +41,7 @@ for (let i = 0; i * ds < 63; i++) {
       }
   }
 }
-for (let k = 5; k <= 60; k += 5) {
+for (let k = relax ? 15 : 5; k <= 60; k += 5) {
   const at = fieldAt(s[408 + k]),
     eps = 1e-6
   function f(x: number, y: number) {
@@ -56,6 +65,7 @@ for (let k = 5; k <= 60; k += 5) {
 }
 
 // Keep the material sector labels stable at the terminal section.
+if (relax) process.exit(0)
 const rays = station(wide ? spaceMesh(f) : warpMesh(f), true)
 const near = []
 for (const t of [null, ...trials]) {
