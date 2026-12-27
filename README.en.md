@@ -28,6 +28,8 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 Open `?mode=guide` and choose 沿中缝. Compare 52 mm, 八层窗口 and 折喙线. The same 72 μm corner passes 488 continuous collision checks from flat to a trial neck closure. A line at 52 mm crosses eight layers but repeats source sectors. The window at 57.07 mm has the intended order. **The beak crease is still missing layers, so step 17 cannot follow this motion.** [Layer tracking, slip and reproduction](specs/GUIDE.md)
 
+Use `?mode=register` to trace the beak line to all eight sectors. The tutorial marks are too close even for oblique folds under the trial strain limit. Staggering them clears that test, but a single straight bend cannot align both ends. [Spacing and fold axes](specs/REGISTRATION.md)
+
 ### Can the neck be narrowed after the petal fold?
 
 Open `?mode=roll` and switch between 9 提角, 10 背面 and 沿折线. On this 72 μm corner, the return leaves a local 12 μm gap. At 40 mm along the original edge, the front offset falls from 6.25 to 4.04 mm. Two white dots track the same material as the earlier beak test. **The next concentric two-ply turn still lacks room on the original axis.** Use the width slider to inspect the overlap. [Cross sections, layer order and loads](specs/RETURN.md)

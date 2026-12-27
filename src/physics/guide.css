@@ -47,3 +47,10 @@
   display: block;
   margin-bottom: 0;
 }
+.guide .guide-origin {
+  display: block;
+  margin-top: 10px;
+  color: #176765;
+  font-size: 13px;
+  font-weight: 600;
+}

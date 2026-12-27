@@ -279,6 +279,9 @@ export function GuideView() {
                 onChange={(e) => cut(stationAt(+e.target.value), +e.target.value)}
               />
             </label>
+            <a className="guide-origin" href="?mode=register">
+              查看折喙线对应的原纸位置 →
+            </a>
           </div>
           <p>
             按 2% 伸缩试算线，七道折痕平行于中缝、八层平片按原分区叠好时，距尖端至少需要{' '}

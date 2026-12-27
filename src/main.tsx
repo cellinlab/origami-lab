@@ -36,6 +36,8 @@ if (mode === 'feed' || mode === 'sequence') {
   )
 } else if (mode === 'wrap') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
+} else if (mode === 'register') {
+  import('./physics/RegisterView.tsx').then(({ RegisterView }) => root.render(<RegisterView />))
 } else if (mode === 'guide') {
   import('./physics/GuideView.tsx').then(({ GuideView }) => root.render(<GuideView />))
 } else if (mode === 'roll') {

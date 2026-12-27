@@ -1,0 +1,79 @@
+.register .reg-drawing {
+  position: absolute;
+  inset: 72px 8px 96px;
+}
+.register .reg-drawing svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.register .body-tool.modes {
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.register .body-controls .reg-legend {
+  background: none;
+  border: 0;
+  justify-content: center;
+  gap: 19px;
+  color: #5e584e;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 2px 0;
+}
+.reg-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.reg-legend span::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 2px solid #bc4026;
+  border-radius: 50%;
+}
+.reg-legend span.alternate::before {
+  background: #176765;
+  border-color: #176765;
+}
+.reg-legend span.radius::before {
+  height: 0;
+  width: 18px;
+  border: 0;
+  border-top: 2px dashed #734d95;
+  border-radius: 0;
+}
+.register .body-controls label {
+  font-weight: 600;
+}
+.register .body-controls input {
+  accent-color: #734d95;
+}
+.register .body-controls span {
+  font-variant-numeric: tabular-nums;
+}
+.check-3d {
+  color: #176765;
+  font-size: 14px;
+  font-weight: 600;
+  display: block;
+  margin: 8px 0;
+}
+@media (max-width: 480px) {
+  .register .body-controls .reg-legend {
+    font-size: 11px;
+    gap: 9px;
+  }
+  .register .body-controls .reg-legend span {
+    gap: 4px;
+  }
+  .register .reg-drawing {
+    inset: 56px 3px 100px;
+  }
+}
+.register .region-buttons button[aria-pressed='true'] {
+  background: #242321;
+  color: #fff;
+}
