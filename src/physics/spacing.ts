@@ -8,7 +8,10 @@ export const scaleMax = Math.ceil(Math.max(...report.spans.map((r) => r.drift)))
 
 // Resample two local windows in material space. The centre vertex
 // of each patch is exactly the point used for the measured gap.
-export function microscope(state: SquareState, { uv, sides } = report.spacing) {
+export function microscope(
+  state: SquareState,
+  { uv, sides }: Pick<typeof report.spacing, 'uv' | 'sides'> = report.spacing,
+) {
   const s: Sheet = { count: 0, u: [], seed: [], x: [], d: [], faces: [] }
   const n = 24,
     width = 0.64
@@ -30,9 +33,11 @@ export function microscope(state: SquareState, { uv, sides } = report.spacing) {
   const { left, right } = skinPair(state, uv, sides)
   const up = right.clone().sub(left).normalize()
   const origin = left.clone().lerp(right, 0.5)
-  const view = state
-    .frame(s.u[((n + 1) ** 2) >> 1])
-    .du.projectOnPlane(up)
-    .normalize()
+  // Sight along the tangent plane, perpendicular to the ruler. An
+  // oblique ruler can otherwise be hidden behind the near paper skin.
+  const { normal, du } = state.frame(s.u[((n + 1) ** 2) >> 1])
+  const view = normal.clone().cross(up)
+  if (view.lengthSq() < 1e-10) view.copy(du).projectOnPlane(up)
+  view.normalize()
   return { sheet: s, origin, up, view, left, right }
 }

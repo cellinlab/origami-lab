@@ -10,10 +10,12 @@ import {
   MeshStandardMaterial,
   OrthographicCamera,
   Scene,
+  SphereGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { cornerSpread } from './corners.ts'
 import { microscope, scaleMax } from './spacing.ts'
 import type { SquareState } from './square.ts'
 import { squareStart, startSheet } from './squareStart.ts'
@@ -45,6 +47,20 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
   )
   ruler.visible = false
   scene.add(ruler)
+  // An overlay at the four displayed mid-surface corners. The dots have
+  // no physical radius and never enter the paper mesh or the CCD input.
+  const dot = new SphereGeometry(1, 16, 12)
+  const pins = [0x005bb7, 0x005bb7, 0x01816c, 0x01816c].map((color) => {
+    const pin = new Mesh(
+      dot,
+      new MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true }),
+    )
+    pin.renderOrder = 1
+    pin.visible = false
+    scene.add(pin)
+    return pin
+  })
+  let cluster: ReturnType<typeof cornerSpread> | undefined
   const light = new DirectionalLight(0xfffcf2, 2.1)
   light.position.set(-100, 160, 230)
   const back = new DirectionalLight(0xfffbf2, 1.7)
@@ -70,6 +86,17 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
     square = false
   let zoom: ReturnType<typeof microscope> | undefined
   function reset() {
+    if (cluster) {
+      follow = false
+      camera.up.set(0, 1, 0)
+      controls.target.copy(cluster.center)
+      camera.position.copy(cluster.center).add(new Vector3(137, -155, 277))
+      camera.zoom = 240 / Math.max(9, cluster.diameter * 1.7)
+      camera.updateProjectionMatrix()
+      controls.update()
+      draw()
+      return
+    }
     if (zoom) {
       camera.up.copy(zoom.up)
       controls.target.copy(zoom.origin)
@@ -135,8 +162,31 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
     detail = false,
     display?: Sheet,
     gap?: Parameters<typeof microscope>[1],
+    corners = false,
   ) {
-    const previous = !!zoom
+    const lastCluster = cluster
+    cluster = undefined
+    for (const pin of pins) pin.visible = false
+    if (corners && display && !detail) {
+      const n = Math.sqrt(display.count) - 1
+      const points = [n, display.count - 1 - n, 0, display.count - 1].map((i) => display.x[i])
+      cluster = cornerSpread(points)
+      for (const [i, pin] of pins.entries()) {
+        pin.visible = true
+        pin.position.copy(points[i])
+        pin.scale.setScalar(Math.max(6, cluster.diameter) * 0.018)
+      }
+      if (lastCluster) {
+        const shift = cluster.center.clone().sub(lastCluster.center)
+        controls.target.add(shift)
+        camera.position.add(shift)
+        // Keep the same relative framing while allowing manual zoom/pan.
+        camera.zoom *= Math.max(9, lastCluster.diameter * 1.7) / Math.max(9, cluster.diameter * 1.7)
+        camera.updateProjectionMatrix()
+        controls.update()
+      }
+    }
+    const previous = zoom
     zoom = field && detail ? microscope(field, gap) : undefined
     ruler.visible = !!zoom
     if (zoom) {
@@ -144,7 +194,12 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
       ruler.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), zoom.up)
       ruler.scale.y = zoom.left.distanceTo(zoom.right)
     }
-    if (t > 5 !== square || !!zoom !== previous) {
+    if (
+      t > 5 !== square ||
+      !!zoom !== !!previous ||
+      (zoom && previous && !zoom.origin.equals(previous.origin)) ||
+      !!cluster !== !!lastCluster
+    ) {
       square = t > 5
       reset()
     }
@@ -199,6 +254,8 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
     controls.removeEventListener('change', draw)
     controls.dispose()
     geometry.dispose()
+    dot.dispose()
+    for (const pin of pins) pin.material.dispose()
     ruler.material.dispose()
     ruler.geometry.dispose()
     material.dispose()

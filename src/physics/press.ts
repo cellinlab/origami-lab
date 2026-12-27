@@ -98,3 +98,14 @@ export function sectionPath({ x, faces }: Sheet) {
   }
   return path
 }
+
+// Opposed reverse faces in the discarded quick squeeze. Revisit the
+// same material, not a nearest-point query on the corrected path.
+export const pinchProbe = {
+  knot: 51,
+  sides: [-1, -1],
+  uv: [
+    [117.85260006775994, 66.39866380836001],
+    [121.03087192223829, 86.26440167020642],
+  ],
+}

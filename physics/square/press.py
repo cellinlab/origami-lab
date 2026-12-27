@@ -50,9 +50,10 @@ class Squeeze:
     # Smooth the onset of the strain penalty over six exponential scales.
     width = 3 * 1e-4
 
-    @staticmethod
-    def penalty(over, strength):
-        width = Squeeze.width
+    gap_weight = 0.1
+
+    def penalty(self, over, strength):
+        width = self.width
         scaled = over / width
         if np.max(scaled) > 35:
             # Reject overlarge Newton proposals before overflow.
@@ -199,7 +200,7 @@ def initial():
     )
 
 
-def refine(controls, start, prefix=None, *, guide=False):
+def refine(controls, start, prefix=None, *, guide=False, corners=False):
     # Two temporal poles per proposal. Correct the two bands separately,
     # revisiting the shared knot only after the second band exists.
     early = prefix is None
@@ -211,16 +212,21 @@ def refine(controls, start, prefix=None, *, guide=False):
     def mask(a, b, q):
         mid = np.abs(b - n * q // 2)
         strip = ((mid <= q * 15) & (a >= q * 78)) | ((mid <= q * 12) & (a <= q * 72))
+        if corners:
+            # Resolve both sides of the inner hinges as the tips slide.
+            return (
+                strip | (abs(a + b - n * q) < q * 7) | ((mid <= q * 34) & (a >= q * 70))
+            )
         if early:
             return strip
         return strip | ((np.abs(b - 31 * q) <= q * 6) & (abs(a - 90 * q) <= q * 7))
 
-    fix = projector(n, 56, 4, extra=(10 if early else 11, mask))
+    fix = projector(n, 56, 4, extra=(10 if early and not corners else 11, mask))
 
     def fit(b):
         return fix(
             b,
-            g=0.01932 if early and not guide else 0.01930,
+            g=0.01916 if corners else 0.01932 if early and not guide else 0.01930,
             margin=0.00045,
             mu=1e-5,
             imax=130 if early else 110,
@@ -244,9 +250,66 @@ def refine(controls, start, prefix=None, *, guide=False):
     return poses
 
 
+def align(poses):
+    # Start from the actual serialized pole. Appending more poles changes
+    # the old end condition, so recheck the whole path, including the join.
+    q = prev = np.rint((poses[-1] - rest) * 2**22) / 2**22 + rest
+    contact = Squeeze()
+    contact.width = 0.00037
+    contact.gap_weight = 0.9
+    stage = Stage(8, 3, 3.4, 0.075, 0.23, 0.233, 0.025, 10, 0, 340, tip=5)
+    _, advance = solver(n, carry=True, band=stage, press=contact)
+    a, b, (S, *_) = sample(2)
+    tips = [np.argmax(a), np.argmax(b)]
+    line = np.flatnonzero((a > 30) & (a < 70) & (abs(b) < 0.01))
+    controls = [q]
+    for _ in range(stage.end):
+        amp = abs(q[:, 1])
+        taper = np.clip((amp / np.max(amp) - 0.6) / 0.36, 0, 1)
+        pred = q + stage.momentum * (q - prev) + stage.attraction * blur(target - q, 4)
+        pred[:, 1] -= stage.amount * np.sign(y) * taper
+        # Each symmetric pair has its own axial coordinate. Closing X
+        # and Y alone can leave all four adjacent corners far apart.
+        p = S @ q
+        u, v = p[tips]
+        zbar = (u[2] + v[2]) * 0.5
+        for axis, point, r in [(0, u, x), (1, v, y)]:
+            taper = np.clip((abs(r) - 70) / 36, 0, 1) ** 1.25
+            pred[:, axis] -= (
+                np.sign(r) * np.clip(1.10 * (point[axis] - 0.6), 0, 1.25) * taper
+            )
+            pred[:, 2] += 1.4 * (zbar - point[2]) * taper
+        # Keep the inner edges inside the 5 mm probe while moving the tips.
+        fold = p[line]
+        first, second = fold[np.argsort(abs(fold[:, 2]))[:2]]
+        inset = first[0] + (second[0] - first[0]) * first[2] / (first[2] - second[2])
+        dose = 3.8 * max(0, min(2.0, (round(inset, 3) - 3.55) / 0.70))
+        pred[:, 0] -= (
+            dose
+            * np.sign(x)
+            * np.exp(-(((abs(x) - 51) / 22) ** 2) - (y / 18) ** 2)
+            * np.clip((abs(q[:, 0]) - 1.6) / 3, 0, 1)
+        )
+        prev, q = (
+            q,
+            advance(
+                q,
+                stage.guide,
+                0.0181,
+                stage.strength,
+                stage.iterations,
+                desired=pred,
+                previous=q,
+            ),
+        )
+        controls.append(q)
+    tail = refine(controls, 0, guide=True, corners=True)
+    return np.concatenate([poses, tail[1:]])
+
+
 def export(controls, guide=False):
     poses = (
-        refine(controls, 0, guide=True)
+        align(refine(controls, 0, guide=True))
         if guide
         else refine(controls, 24, refine(controls[:25], 0))
     )

@@ -19,6 +19,7 @@ def solver(n, size=None, *, carry=False, band=None, press=None):
     if press and (not carry or not band or size is not None):
         raise ValueError("squeeze requires a full continuation")
     solve = press.solve if press else spsolve
+    gap_weight = press.gap_weight if press else 0.1
     x0, y0, maps, P, sample, pos, project = chart(n, size)
     x, y, (S, U, V, E, G, H) = sample(1 if band else 2)
     _, _, (_, U2, V2, E2, G2, H2) = sample(band.samples if band else 4 if carry else 3)
@@ -142,7 +143,7 @@ def solver(n, size=None, *, carry=False, band=None, press=None):
 
             if band:
                 slack = np.minimum(0, gap @ w - band.sep)
-                F += 0.1 * (slack @ slack)
+                F += gap_weight * (slack @ slack)
             if not grad:
                 return F
             un, vn = u, v
@@ -170,8 +171,8 @@ def solver(n, size=None, *, carry=False, band=None, press=None):
             B = jac.T @ jac + K
             if band:
                 activegap = gap[slack < 0]
-                grad += 0.1 * (gap.T @ slack)
-                B += 0.1 * (activegap.T @ activegap)
+                grad += gap_weight * (gap.T @ slack)
+                B += gap_weight * (activegap.T @ activegap)
             u, v = un, vn
             a, b, c = an, bn, cn
             if active:

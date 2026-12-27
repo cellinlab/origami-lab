@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Focus, Pause, Play, RotateCcw } from 'lucide-react'
-import { Vector3 } from 'three'
+import { cornerSpread, paperCorners } from './corners.ts'
 import { HistoryView } from './HistoryView.tsx'
 import { bend, gauge, screen } from './prefold.ts'
 import { prefoldScene } from './prefoldScene.ts'
-import { displayTrack, locateLayers, sectionPath } from './press.ts'
+import { displayTrack, locateLayers, sectionPath, pinchProbe } from './press.ts'
 import { decodePress, skinPair, type Square, type SquareState } from './square.ts'
 import { verifyHash } from './playback.ts'
 import before from './square.json' with { type: 'json' }
@@ -15,13 +15,7 @@ const guide = new URLSearchParams(location.search).get('guide') === '1'
 const report = guide ? guided : pressing
 
 const { count, spacing: gap, spans, samples } = report
-const radius = 150 / Math.SQRT2
-const tips = [
-  new Vector3(radius, 0),
-  new Vector3(-radius, 0),
-  new Vector3(0, radius),
-  new Vector3(0, -radius),
-]
+const alignStart = 48
 const up = (v: number) => (Math.ceil(v * 100) / 100).toFixed(2)
 export async function loadPress() {
   async function read(name: string, digest: string) {
@@ -174,7 +168,12 @@ export function PressView({ field }: { field: Square }) {
     new URLSearchParams(location.search).get('end') === '1' ? 1 : 0,
   )
   const [play, setPlay] = useState(false)
-  const [detail, setDetail] = useState(false)
+  const [detail, setDetail] = useState<false | 'minimum' | 'pinch'>(false)
+  const pinch = detail === 'pinch'
+  const probe = pinch ? pinchProbe : gap
+  const [corners, setCorners] = useState(
+    () => new URLSearchParams(location.search).get('corners') === '1',
+  )
   const [heat, setHeat] = useState(false)
   const [step, setStep] = useState<9 | 17>(() =>
     new URLSearchParams(location.search).get('trace') === '17' ? 17 : 9,
@@ -186,8 +185,8 @@ export function PressView({ field }: { field: Square }) {
   const sheet = useMemo(() => display(q), [q, display])
   const section = useMemo(() => sectionPath(sheet), [sheet])
   const r = spans[surface.index]
-  const [left, right, top, bottom] = tips.map((p) => surface.map(p))
-  const pair = skinPair(surface, gap.uv, gap.sides)
+  const spread = cornerSpread(paperCorners(surface))
+  const pair = skinPair(surface, probe.uv, probe.sides)
   const phase = q * count
   const index = Math.round(phase)
   const knot = Math.abs(phase - index) < 1e-10
@@ -204,12 +203,12 @@ export function PressView({ field }: { field: Square }) {
   }, [])
   useEffect(() => {
     const scene = view.current!
-    scene.paint(bend(5, 2), before.end, surface, heat, detail, sheet, gap)
+    scene.paint(bend(5, 2), before.end, surface, heat, !!detail, sheet, probe, corners)
     if (firstPaint.current) {
-      scene.focus()
+      if (!corners) scene.focus()
       firstPaint.current = false
     }
-  }, [sheet, surface, detail, heat])
+  }, [sheet, surface, detail, heat, corners, probe])
   useEffect(() => {
     if (!play) return
     let frame = 0,
@@ -231,9 +230,19 @@ export function PressView({ field }: { field: Square }) {
     setDetail(false)
     setQ(t)
   }
-  function magnify() {
-    seek(gap.at)
-    setDetail(!detail)
+  function focusCorners(t: number) {
+    seek(t)
+    setHeat(false)
+    setCorners(true)
+  }
+  function magnify(which: 'minimum' | 'pinch') {
+    if (detail === which) {
+      setDetail(false)
+      return
+    }
+    setCorners(false)
+    seek(which === 'pinch' ? pinchProbe.knot / count : gap.at)
+    setDetail(which)
   }
   return (
     <main className="body-lab prefold">
@@ -262,9 +271,10 @@ export function PressView({ field }: { field: Square }) {
           <div ref={host} className="body-canvas" />
           <div className="body-tool modes">
             <button
-              aria-pressed={!detail && !heat}
+              aria-pressed={!corners && !detail && !heat}
               onClick={() => {
                 setDetail(false)
+                setCorners(false)
                 setHeat(false)
               }}
             >
@@ -274,19 +284,30 @@ export function PressView({ field }: { field: Square }) {
               aria-pressed={heat && !detail}
               onClick={() => {
                 setDetail(false)
+                setCorners(false)
                 setHeat(true)
               }}
             >
               偏差
             </button>
-            <button aria-pressed={detail} onClick={magnify}>
+            <button
+              aria-pressed={corners}
+              onClick={() => (corners ? setCorners(false) : focusCorners(q))}
+            >
+              四角
+            </button>
+            <button aria-pressed={detail === 'minimum'} onClick={() => magnify('minimum')}>
               间隙
             </button>
           </div>
           <div className="body-tool views-body">
-            <button onClick={() => (detail ? setDetail(false) : view.current?.focus())}>
+            <button
+              onClick={() =>
+                detail ? setDetail(false) : corners ? setCorners(false) : view.current?.focus()
+              }
+            >
               <Focus size={16} />
-              {detail ? '全纸' : '侧看'}
+              {detail || corners ? '全纸' : '侧看'}
             </button>
             <button aria-label="重置视角" onClick={() => view.current?.reset()}>
               <RotateCcw size={16} />
@@ -310,11 +331,15 @@ export function PressView({ field }: { field: Square }) {
               <button onClick={() => seek(1)}>止点</button>
             </div>
             <small>
-              {detail
-                ? '蓝线连接纸层 · 已放大局部'
-                : heat
-                  ? '绿色到红色表示偏离教程目标的距离增大'
-                  : '拖动旋转 · 滚轮缩放 · 侧看纸层'}
+              {pinch
+                ? '修正后 · 原干涉点相距 ' + pair.separation.toFixed(4) + ' mm'
+                : detail
+                  ? '蓝线连接纸层 · 已放大局部'
+                  : corners
+                    ? '蓝点标左右角 · 绿点标上下角 · 可旋转'
+                    : heat
+                      ? '绿色到红色表示偏离教程目标的距离增大'
+                      : '拖动旋转 · 滚轮缩放 · 侧看纸层'}
             </small>
             <div>
               <button
@@ -365,12 +390,30 @@ export function PressView({ field }: { field: Square }) {
           <small>
             沿收拢方向量两侧纸面。曲线连接各帧上界，帧间读数覆盖整个小区间。压合进度单独计时。
           </small>
+          <h3>四个纸角对齐了吗</h3>
           <div className="body-line">
-            左右纸角间距<b>{left.distanceTo(right).toFixed(2)} mm</b>
+            最远两角间距<b>{spread.diameter.toFixed(2)} mm</b>
+          </div>
+          {guide && (
+            <div className="square-compare">
+              <button onClick={() => focusCorners(alignStart / count)}>收角前</button>
+              <button onClick={() => focusCorners(1)}>收角后</button>
+            </div>
+          )}
+          <div className="body-line">
+            左右纸角间距<b>{spread.reach.toFixed(2)} mm</b>
           </div>
           <div className="body-line">
-            上下纸角间距<b>{top.distanceTo(bottom).toFixed(2)} mm</b>
+            上下纸角间距<b>{spread.vertical.toFixed(2)} mm</b>
           </div>
+          <div className="body-line">
+            两对角的中点错位<b>{spread.offset.toFixed(2)} mm</b>
+          </div>
+          <small>
+            比较四个角在纸张中面上的六组直线距离。
+            {guide && <>当前整个区间最大值不超过 {up(guided.corners[surface.index])} mm。</>}
+            彩点标记显示网格的角，读数按连续曲面计算。
+          </small>
           <StackSection surface={surface} path={section} phase={phase} seek={seek} />
           <h3>纸层最窄间隙</h3>
           <div className="body-line">
@@ -380,18 +423,35 @@ export function PressView({ field }: { field: Square }) {
             </b>
           </div>
           <div className="body-line">
-            同一对点此刻相距<b>{pair.separation.toFixed(5)} mm</b>
+            {pinch ? '原干涉点修正后相距' : '同一对点此刻相距'}
+            <b>{pair.separation.toFixed(5)} mm</b>
           </div>
-          <button className="chart-toggle" aria-pressed={detail} onClick={magnify}>
-            {detail
+          <button
+            className="chart-toggle"
+            aria-pressed={detail === 'minimum'}
+            onClick={() => magnify('minimum')}
+          >
+            {detail === 'minimum'
               ? '返回整张纸'
               : guide
                 ? '放大间隙 · 压合起点'
                 : '放大间隙 · 第 23 与 24 帧之间'}
           </button>
+          {guide && (
+            <button className="chart-toggle" aria-pressed={pinch} onClick={() => magnify('pinch')}>
+              {pinch ? '退出干涉点特写' : '复查收角干涉处'}
+            </button>
+          )}
           <p>
-            只比较原纸上相距至少 {gap.cutoff} mm 的区域。蓝线两端在原纸上相距 {gap.rest.toFixed(2)}{' '}
-            mm，放大时只显示各自周围 0.64 mm 的纸面。
+            {pinch ? (
+              <>
+                快速收角时，两处中面只有 0.06578 mm，纸层重叠。这里显示修正路径第 {pinchProbe.knot}{' '}
+                帧，蓝线连接同一对材料点的反面。此处并非全程最窄处。
+              </>
+            ) : (
+              <>最窄间隙只比较原纸上相距至少 {gap.cutoff} mm 的区域。</>
+            )}
+            两点在原纸上相距 {pair.rest.toFixed(2)} mm，放大时只显示各自周围 0.64 mm 的纸面。
           </p>
           <div className="preset axes">
             {([9, 17] as const).map((i) => (

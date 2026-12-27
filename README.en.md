@@ -32,6 +32,8 @@ Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from
 
 Open `?mode=prefold&step=6&press=1&guide=1` to [guide the inner folds](specs/PRESS.md). The central window 5 mm off the centreline now changes from two to four plies. The sheet remains about 40 mm high. Compare the other path, which lowers the arch to about 38 mm but leaves two plies in that window. Both motions passed collision checks. Neither completes the square base.
 
+Open `?mode=prefold&step=6&press=1&guide=1&corners=1&end=1` for a [close-up of the four corners](specs/PRESS.md#复查收角). Select 收角前 and 收角后 to compare all six corner pairs. The largest distance falls from 5.46 mm to 3.11 mm. Select 复查收角干涉处 to inspect the two spots that overlapped in a rejected trial.
+
 Track the same four material points into the independent trials for steps 9 and 17. The [local rigid patch](specs/FIBERS.md) preserves thickness and lengths. It is a local target.
 
 Open `?mode=round&step=9&joint=1` or `?mode=round&step=17&joint=1` for the [paired-surface corrections](specs/DIRECTORS.md). Scrub the timeline to compare distances at a fixed material point. Select a point on the unfolded map to locate a conflicting bend in 3D. Append `&original=1` for the [previous fit](specs/JOIN.md). Two collision checks found no boundary crossings over 246 intervals. No distinct crease regions appeared out of order along 441 probes per step. At the end of step 9 all probes matched the six-layer reference. In step 17, 108 probes still cross the same region more than once. Select 定位重复片区 to inspect one case. **Material deformation still exceeds the limits.** The largest distances between paired surface points are 0.1960 and 0.1728 mm.

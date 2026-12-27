@@ -1,6 +1,6 @@
 import { locateLayers, type Probe } from '../../src/physics/press.ts'
 import { pliesAt } from '../stack.ts'
-import { tracePress } from './turn.ts'
+import { cornerBounds, tracePress } from './turn.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -150,6 +150,7 @@ if (!guided) {
 }
 const mesh = { clearance: 2e-5, n, triangles: geometry.skin.length, hash: digest.digest('hex') }
 const data = {
+  ...(guided ? { corners: cornerBounds(field) } : {}),
   windows,
   trace: tracePress(field),
   hash: hash(bytes),
@@ -176,6 +177,11 @@ const report = 'src/physics/' + name + '.json'
 if (record) writeFileSync(report, text)
 else if (!candidate) {
   const saved = JSON.parse(readFileSync(report, 'utf8'))
+  if (data.corners) {
+    assert.equal(saved.corners.length, count)
+    for (const [i, bound] of data.corners.entries())
+      assert.ok(Math.abs(saved.corners[i] - bound) < 1e-8)
+  }
   assert.equal(saved.windows.length, windows.length)
   for (const [i, w] of windows.entries()) {
     const ref = saved.windows[i]

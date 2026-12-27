@@ -1,3 +1,4 @@
+import { cornerSpread, paperCorners } from '../../src/physics/corners.ts'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import type { Square } from '../../src/physics/square.ts'
@@ -54,5 +55,18 @@ export function tracePress(field: Square) {
     const bound = Math.max(...spans)
     assert.ok(bound < row.forced)
     return { step: row.step, bound }
+  })
+}
+
+// For every pair the relative vector lies in the convex hull of its
+// four cubic controls. The diameter of the four corresponding corners
+// at each control therefore bounds all six distances throughout a span.
+export function cornerBounds(field: Square) {
+  return Array.from({ length: field.count }, (_, i) => {
+    const poses = [0, 1, 2, 3].map((j) => field.at((i + j / 3) / field.count))
+    assert.ok(poses.every((p) => p.a === field.inc))
+    const values = poses.map(paperCorners)
+    const net = values[0].map((_, j) => cubic(values.map((p) => p[j])))
+    return Math.max(...[0, 1, 2, 3].map((k) => cornerSpread(net.map((p) => p[k])).diameter)) + 1e-6
   })
 }
