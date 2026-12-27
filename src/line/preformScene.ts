@@ -1,3 +1,4 @@
+import { deposit, withoutOldRails, parkedSheet, type Lane } from './batch.ts'
 import { outputAt } from './output.ts'
 import { contactRing, skirt, outline } from './sideSeal.ts'
 import { open } from './preform.ts'
@@ -78,7 +79,12 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
   }
 }
 
-export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: FormSheet) {
+export function formScene(
+  scene: T.Scene,
+  create: (p: Part) => T.Mesh,
+  sheet: FormSheet,
+  batch = false,
+) {
   const rig = (q: Form) => formRig(q).concat(probeRig(q))
   const nodes = rig(sequence[0]).map(create)
   const geo = new T.BufferGeometry()
@@ -88,7 +94,8 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   const endRims = receivingRims(sheet.skin(sequence[landedAt].k), faces.all.array)
   const bound = rimBinding(sheet.skin(sheet.last), faces.all.array, sequence[backSeal].y)
   const home = flip.parts(0)
-  const takeNodes = takeRig(flip, sequence[0]).map(create)
+  const hands = (q: Form) => (batch ? withoutOldRails(takeRig(flip, q)) : takeRig(flip, q))
+  const takeNodes = hands(sequence[0]).map(create)
   const assembly = home.map((p) => {
     if (p.id === 'socket-cup' || p.id === 'catch-cup') return null
     return create(p)
@@ -109,6 +116,18 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   mesh.castShadow = mesh.receiveShadow = true
   mesh.position.z = datum
   scene.add(mesh)
+  // Freeze the actual discharged mesh. The second blank can now move
+  // independently without erasing the first one or changing its creases.
+  const first = batch ? new T.Mesh(geo.clone(), mesh.material) : undefined
+  if (first) {
+    const g = first.geometry
+    g.setAttribute('position', new T.BufferAttribute(Float32Array.from(sheet.skin(sheet.last)), 3))
+    g.computeVertexNormals()
+    first.rotation.y = Math.PI
+    first.position.fromArray(parkedSheet(0))
+    first.castShadow = first.receiveShadow = true
+    scene.add(first)
+  }
   const cups = ([...headNames, 'frontSeat', 'rearSeat'] as const).map((name) => {
     const wall = new T.BufferGeometry()
     const ix: number[] = []
@@ -187,11 +206,18 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     closing?: number,
     closeUp = false,
     release?: number,
+    lane?: Lane,
   ) {
     const at = t ?? (afterForm ? formLast : 0)
     const q = formAt(at, failure)
-    const nest = release === undefined ? undefined : outputAt(release)
-    takeRig(flip, nest?.take ?? q).forEach((p, i) => takeNodes[i].position.fromArray(p.center))
+    if (first) first.visible = lane === 1
+    const nest =
+      release === undefined
+        ? undefined
+        : lane === undefined
+          ? outputAt(release)
+          : deposit(lane, release)
+    hands(nest?.take ?? q).forEach((p, i) => takeNodes[i].position.fromArray(p.center))
     rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
     const section = cut
     flip.parts(t ?? 0, closing).forEach((p, i) => {
@@ -400,6 +426,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   return {
     update,
     dispose() {
+      first?.geometry.dispose()
       takeNodes.forEach((o) => o.geometry.dispose())
       assembly.forEach((o) => o?.geometry.dispose())
       nodes.forEach((o) => o.geometry.dispose())

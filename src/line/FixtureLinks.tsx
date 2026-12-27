@@ -6,6 +6,7 @@ export function FixtureLinks() {
       <div className="kits">
         {(
           [
+            ['C14', '双托位整机'],
             ['A01', 'A · 纸仓与测厚叉'],
             ['A03', 'A · 折边'],
             ['A04', 'A · 收角'],

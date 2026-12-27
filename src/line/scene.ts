@@ -1,3 +1,4 @@
+import { storage, deposit } from './batch.ts'
 import { braceAt, cage } from './brace.ts'
 import { slide, outputAt, outputRig } from './output.ts'
 import { headYaw, drawRig, drawCenter, drawEnd, sideHeads, sideSwitch, sideEnd } from './draw.ts'
@@ -67,6 +68,7 @@ export function drawLine(
   formSheet?: FormSheet,
   magazine?: Pick,
   withBrace = false,
+  batch = false,
 ) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
@@ -264,12 +266,12 @@ export function drawLine(
   scene.add(holes)
   const parkedTools = drawRig()
   const drawNodes = formSheet ? parkedTools.map(node) : []
-  const receiver = outputRig()
+  const receiver = batch ? storage(0) : outputRig()
   const outputNodes = formSheet ? receiver.map(node) : []
   const rests = cage().parts
   const braceNodes = withBrace ? rests.map(node) : []
   const pressNodes = formSheet ? nipRig().map(node) : []
-  const pre = formSheet && formScene(scene, node, formSheet)
+  const pre = formSheet && formScene(scene, node, formSheet, batch)
   const parked = gather && gatherAt(27, gather)
   const gripper = gather && gatherScene(scene, node, gather)
   const infeed = magazine && feederScene(scene, node, magazine)
@@ -384,11 +386,15 @@ export function drawLine(
                               : mode === 'work'
                                 ? new T.Vector3(b, 0, 110)
                                 : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
-    if (infeed && (mode === 'all' || mode === 'top')) target.set(-355, -80, 82)
+    if (infeed && (mode === 'all' || mode === 'top')) target.set(-355, batch ? -194 : -80, 82)
     if (mode === 'feed' && q.feed) target.set(q.feed.arm.x - 18, 0, q.feed.arm.z + 24)
     if (mode === 'output' && q.release !== undefined) {
-      const o = outputAt(q.release)
-      target.set(d.pitch, o.paper[1] - 14, 107 + (o.paper[2] - 124) * 0.45)
+      const o = q.batch === undefined ? outputAt(q.release) : deposit(q.batch, q.release)
+      target.set(
+        d.pitch,
+        batch ? (q.release >= 8 ? -582 : o.paper[1] - 36) : o.paper[1] - 14,
+        107 + (o.paper[2] - 124) * 0.45,
+      )
     }
     if (mode === 'draw') target.set(0, 12, 138)
     if (mode === 'brace') {
@@ -451,7 +457,7 @@ export function drawLine(
           !(flat && !q.feed && show && o.name === 'tray-backing')
       }
     score?.update(q, flat && !q.feed && show, mode === 'nib')
-    infeed?.update(q.feed)
+    infeed?.update(q.feed, q.batch)
     bay?.update(q.leaf, show, q.feed?.arm)
     if (q.form !== undefined) {
       const lower = formAt(q.form).tongue
@@ -480,7 +486,11 @@ export function drawLine(
     }
     if (outputNodes.length) {
       const nest = q.release === undefined ? undefined : outputAt(q.release)
-      const shelf = nest ? outputRig(nest.y, nest.extension) : receiver
+      const shelf = batch
+        ? storage(q.batch ?? 0, q.release)
+        : nest
+          ? outputRig(nest.y, nest.extension)
+          : receiver
       shelf.forEach(({ center, size }, i) => {
         outputNodes[i].position.fromArray(center)
         outputNodes[i].scale.z = size[2] / receiver[i].size[2]
@@ -514,6 +524,7 @@ export function drawLine(
       q.closing,
       mode === 'seal' || mode === 'nip' || mode === 'brace',
       q.release,
+      q.batch,
     )
     holes.visible = !!trial
     paper.mesh.visible =
@@ -582,10 +593,10 @@ export function drawLine(
                                       ? [1370, 980]
                                       : [1490, 1000]
     if (mode === 'brace') range.splice(0, 2, 84, 62)
-    if (mode === 'output') range.splice(0, 2, 388, 315)
+    if (mode === 'output') range.splice(0, 2, batch ? 570 : 388, batch ? 488 : 315)
     if (mode === 'feed') range.splice(0, 2, 470, 420)
     if (infeed && (mode === 'all' || mode === 'top'))
-      range.splice(0, 2, mode === 'top' ? 1670 : 1790, 1050)
+      range.splice(0, 2, mode === 'top' ? 1670 : batch ? 2000 : 1790, batch ? 1440 : 1050)
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -615,7 +626,9 @@ export function drawLine(
                     : v === 'feed'
                       ? new T.Vector3(-540, -1020, 870)
                       : v === 'output'
-                        ? new T.Vector3(880, -1100, 680)
+                        ? batch
+                          ? new T.Vector3(1130, -625, 980)
+                          : new T.Vector3(880, -1100, 680)
                         : v === 'take'
                           ? new T.Vector3(670, -1020, 740)
                           : v === 'draw'

@@ -69,6 +69,7 @@ export const scanMs = 20,
   timeoutMs = 1000
 const duration = path.map((_, i) => (i === last ? 0 : 1 / previewDelta(i, 1)))
 export type Course = {
+  batch?: number
   prefix?: number
   gates: Request[]
   times: number[]
@@ -215,6 +216,29 @@ export function stock(pos: number, occupied = false) {
   return 'empty'
 }
 export function logCSV(run: Run, course: Course = commissioning) {
+  if (course.batch) {
+    const stride = course.batch
+    return (
+      [
+        'sheet,virtual_input,node,local_node,check,missing_feedback,result,preview_wait_ms,sample_um,support_mu,required_mu',
+        ...run.log.map((e) =>
+          [
+            e.id.split('/')[0],
+            e.id,
+            e.at,
+            ((e.at - 1) % stride) + 1,
+            e.signal,
+            e.fault,
+            e.result,
+            e.ms,
+            e.result === 'timeout' ? undefined : e.caliper?.um,
+            e.support?.mu,
+            e.support?.required,
+          ].join(','),
+        ),
+      ].join('\r\n') + '\r\n'
+    )
+  }
   const discharge = course.gates.some((g) => g.support)
 
   return (

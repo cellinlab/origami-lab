@@ -29,7 +29,7 @@ function separated(a: Part, b: Part, p: Part, q: Part) {
     }
   return false
 }
-export function feedCheck(spline: GatherSpline, plies: Pick = 1, sag = 5) {
+export function feedCheck(spline: GatherSpline, plies: Pick = 1, sag = 5, used: 0 | 1 = 0) {
   if (!Number.isFinite(sag) || sag < 0) throw RangeError('sag')
   const stationary = gatherRig(gatherAt(0, spline)).map((p): Part => {
     const [x, y, z] = p.size,
@@ -39,14 +39,14 @@ export function feedCheck(spline: GatherSpline, plies: Pick = 1, sag = 5) {
   })
   const layout = (n: Feed) => [...feedRig(n.fork), ...rig(n.arm), ...machine(n.head), ...stationary]
   const pliesZ = m.thickness * plies,
-    height = (m.count - plies) * m.thickness
+    height = (m.count - used - plies) * m.thickness
   const stack = paper(m.x, m.deck + height / 2, height)
   const end = plies === 1 ? feedEnd : weighAt
   let pairs = 0,
     stock = 0
   for (let t = 1; t <= end; t++) {
-    const a = feedAt(t - 1, plies),
-      b = feedAt(t, plies)
+    const a = feedAt(t - 1, plies, used),
+      b = feedAt(t, plies, used)
     const start = layout(a),
       finish = layout(b)
     // Allow a separate downward envelope during fork insertion, reading,
@@ -88,7 +88,7 @@ export function feedCheck(spline: GatherSpline, plies: Pick = 1, sag = 5) {
       throw Error('lost sheet')
   }
   // Match the A03 parked position and the original press route exactly.
-  const rest = feedAt(end, plies)
+  const rest = feedAt(end, plies, used)
   if (
     plies === 1 &&
     (!rest.arm.tray ||

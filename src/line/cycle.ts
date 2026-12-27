@@ -154,6 +154,7 @@ export type Stop = Pose & {
   feed?: import('./feeder.ts').Feed
   drawStroke?: number
   braceStroke?: number
+  batch?: 0 | 1
   release?: number
   pressStroke?: number
   gather?: number

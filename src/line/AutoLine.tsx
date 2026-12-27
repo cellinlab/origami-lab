@@ -353,6 +353,7 @@ export function AutoLine({
         {!braced && <a href="?mode=line&inspect=1&draw=3&run=1">中线夹持</a>}
         {braced && <a href="?mode=line&inspect=1&draw=2&run=1">无中线夹</a>}
         {!stagger && <a href="?mode=line&inspect=1&draw=2&run=1">分侧收折</a>}
+        <a href="?mode=line&batch=1">连续两张</a>
         <a href="?mode=line">分站调试</a>
         <a href="./">返回教程</a>
       </header>

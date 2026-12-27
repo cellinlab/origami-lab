@@ -54,7 +54,10 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
       const [spline, sheet] = await Promise.all([loadGather(), loadForm()])
       const query = new URLSearchParams(location.search)
       const quality = query.get('inspect') === '1'
-      if (quality || query.get('auto') === '1') {
+      if (!quality && query.get('batch') === '1') {
+        const { BatchLine } = await import('./line/BatchLine.tsx')
+        root.render(<BatchLine spline={spline} sheet={sheet} />)
+      } else if (quality || query.get('auto') === '1') {
         const { AutoLine } = await import('./line/AutoLine.tsx')
         if (quality) {
           const { extendForm, blocks } = await import('./line/closing.ts')

@@ -89,7 +89,7 @@ export function AlternatePanel({
               {mu.toFixed(2)} / {requiredGrip.toFixed(5)}
             </b>
           </div>
-          <small>64 段各自从给定姿态估算。防滑按最不利段筛查，未累计残余力。</small>
+          <small>64 段按给定纸形逐段估算。放开中线其他位置后，完整首段未通过整纸检查。</small>
         </section>
       )}
       <section className="probe-display" aria-label="分侧收折">

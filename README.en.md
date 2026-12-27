@@ -7,6 +7,8 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
+The tutorial links to a [two-sheet run](specs/BATCH.md) at `?mode=line&batch=1&run=1`. The first trial sheet remains on the far support while the second is picked and deposited on the near support. Use `&drop=2` to see the second delivery. Petal closure and head forming remain unverified. [Assembly, five fit samples and event logs](public/line/C14.zip). [Passive bend fixtures and blank data sheet](public/line/paper-kit.zip).
+
 Open `?mode=line&auto=1&run=1` to follow a sheet from the magazine through thickness screening, transfer, folding trials, pickup and unloading. The output is a test sheet. Petal closure, reverse forming and the beak remain unfinished. [Feeder assembly and three trial STLs](public/line/A01.zip).
 
 Open `?mode=line&auto=1&output=1&run=1` for [automatic unloading](specs/OUTPUT.md). Four spring supports take the load before the jaws open. Reset and select a friction coefficient of 0.10 to see the stop before release. The sheet retains its prescribed shape. The drawer must be cleared between trials. [Full STEP assembly and three fit-test STLs](public/line/C13.zip).

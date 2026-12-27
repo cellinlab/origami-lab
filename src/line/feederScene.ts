@@ -18,7 +18,12 @@ export function feederScene(scene: T.Scene, create: (p: Part) => T.Mesh, plies: 
     scene.add(obj)
   }
   stock.position.set(m.x, 0, m.deck + (m.thickness * (m.count - plies)) / 2)
-  function update(feed?: Feed) {
+  function update(feed?: Feed, used = 0) {
+    const picked = feed?.plies ?? (used ? plies : 1)
+    const height = m.thickness * (m.count - used - picked)
+    stock.scale.z = height / (m.thickness * (m.count - plies))
+    stock.position.z = m.deck + height / 2
+    paper.scale.z = picked / plies
     feedRig(feed?.fork).forEach(({ center }, i) => hardware[i].position.fromArray(center))
     paper.visible = !!feed
     if (feed) paper.position.set(feed.arm.x, 0, feed.arm.z)

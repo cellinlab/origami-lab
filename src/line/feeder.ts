@@ -28,7 +28,8 @@ export type Feed = {
   fault: string
   duration: number
 }
-function build(plies: Pick) {
+function build(plies: Pick, used = 0) {
+  const top = m.deck + (m.count - used) * m.thickness
   let arm = { ...program[0], tray: false, x: m.x, z: top - (m.thickness * plies) / 2 }
   let head = path[0]
   let fork = 0
@@ -75,10 +76,11 @@ export const feeder = build(1)
 export const feedEnd = feeder.length - 1
 // A double may never be taken through the fork or delivered as one sheet.
 const doubles = build(2)
+const second = [build(1, 1), build(2, 1)]
 
-export function feedAt(t: number, plies: Pick = 1): Feed {
+export function feedAt(t: number, plies: Pick = 1, used: 0 | 1 = 0): Feed {
   if (plies !== 1 && plies !== 2) throw RangeError('invalid plies')
-  const nodes = plies === 1 ? feeder : doubles
+  const nodes = used ? second[plies - 1] : plies === 1 ? feeder : doubles
   if (!Number.isFinite(t) || t < 0 || t > nodes.length - 1) throw RangeError('unverified feed')
   const a = nodes[Math.floor(t)],
     b = nodes[Math.ceil(t)],
@@ -142,7 +144,7 @@ export function feedRig(extension = 0): Part[] {
   }
   return parts
 }
-export function feedFrame(t: number, plies: Pick): Stop {
-  const feed = feedAt(t, plies)
+export function feedFrame(t: number, plies: Pick, used: 0 | 1 = 0): Stop {
+  const feed = feedAt(t, plies, used)
   return { ...feed.head, feed, action: feed.action, gate: !!feed.fault, paper: 1 }
 }
