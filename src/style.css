@@ -642,3 +642,28 @@ dialog::backdrop {
     display: none;
   }
 }
+.line-entry {
+  font-size: 15px;
+  font-weight: 600;
+  color: #14675f;
+}
+@media (max-width: 630px) {
+  header:has(.line-entry) .model,
+  header:has(.line-entry) a[aria-label='GitHub 源码'] {
+    display: none;
+  }
+  header .line-entry {
+    font-size: 13px;
+    padding-left: 8px;
+    margin-left: 8px;
+  }
+  header:has(.line-entry) .mode {
+    font-size: 13px;
+  }
+}
+@media (max-width: 410px) {
+  header:has(.line-entry) h1 img,
+  header:has(.line-entry) .list svg {
+    display: none;
+  }
+}

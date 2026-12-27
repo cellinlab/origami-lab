@@ -6,7 +6,9 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'feed' || mode === 'sequence') {
+if (mode === 'line') {
+  import('./line/Line.tsx').then(({ Line }) => root.render(<Line />))
+} else if (mode === 'feed' || mode === 'sequence') {
   root.render(<p role="status">正在核对原纸坐标…</p>)
   import('./physics/FeedView.tsx')
     .then(async ({ loadFeed, FeedView }) => {

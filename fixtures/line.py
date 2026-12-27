@@ -1,0 +1,120 @@
+"""Generate the desktop cell at the B pickup inspection stop after node scripts/line.ts."""
+
+import csv
+import json
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import cadquery as cq
+from bench import export_bench
+from pickup import assemble, components, d, out, root, verify
+
+palette = {
+    "ivory": "ivory",
+    "slate": "darkslategray",
+    "orange": "orange",
+    "steel": "lightgray",
+    "teal": "teal",
+    "charcoal": "gray",
+    "light": "white",
+    "dark": "black",
+}
+
+
+def layout():
+    parts = json.loads((out / "layout.json").read_text())
+    machine = cq.Assembly(name="OrigamiLab")
+    rows = []
+
+    def insert(name, p, shade):
+        assert p.val().isValid() and p.val().Volume() > 0, name
+        machine.add(p, name=name, color=cq.Color(palette[shade]))
+        bb = p.val().BoundingBox()
+        rows.append(
+            [
+                name,
+                *(
+                    round(v, 3)
+                    for v in [bb.xmin, bb.ymin, bb.zmin, bb.xlen, bb.ylen, bb.zlen]
+                ),
+            ]
+        )
+
+    for p in parts:
+        x, y, z = p["center"]
+        w, l, h = p["size"]
+        kind = p["shape"]
+        if p["group"] == "tool1" and not p["id"].endswith("quill"):
+            if kind == "plate":
+                for name, body in components(0).items():
+                    insert(
+                        "B09-" + name,
+                        body.translate((x, y, z - d["plateZ"] - d["plate"][2] / 2)),
+                        "orange"
+                        if name == "shoe"
+                        else "teal"
+                        if name == "cap"
+                        else "steel",
+                    )
+            continue
+        if kind == "round":
+            body = cq.Workplane("XY").circle(w / 2).extrude(h / 2, both=True)
+        elif kind == "wheel":
+            body = cq.Workplane("XZ").circle(w / 2).extrude(l / 2, both=True)
+        else:
+            body = cq.Workplane("XY").box(w, l, h)
+        insert(p["id"].replace(",", "_"), body.translate((x, y, z)), p["paint"])
+    dst = out / "Line-01.step"
+    machine.export(str(dst))
+    back = cq.importers.importStep(str(dst))
+    assert len(back.solids().vals()) == len(rows)
+    assert all(s.isValid() for s in back.solids().vals())
+    with (out / "envelopes-mm.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["part", "Xmin", "Ymin", "Zmin", "width", "depth", "height"])
+        w.writerows(rows)
+    print("STEP solids", len(rows))
+
+
+def package():
+    for dy in (-d["offset"], 0, d["offset"]):
+        verify(components(dy))
+    assemble()
+    export_bench()
+    layout()
+    files = [
+        out / name
+        for name in [
+            "Line-01.step",
+            "B09.step",
+            "B09-bench.step",
+            "B09-fit.stl",
+            "B09-shoe.stl",
+            "B09-cover.stl",
+            "B09-base.stl",
+            "B09-gasket.dxf",
+            "envelopes-mm.csv",
+            "cycle.json",
+            "layout.json",
+        ]
+    ]
+    files.extend(
+        root / name
+        for name in [
+            "fixtures/parts.csv",
+            "specs/LINE.md",
+            "src/line/dimensions.json",
+            "LICENSE",
+        ]
+    )
+    dst = root / "public/line/Line-01.zip"
+    dst.parent.mkdir(exist_ok=True, parents=True)
+    with ZipFile(dst, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:
+        for file in files:
+            archive.write(file, file.name)
+    with ZipFile(dst) as archive:
+        assert archive.testzip() is None and len(archive.filelist) == len(files)
+    print(dst.name, len(files), "files")
+
+
+if __name__ == "__main__":
+    package()

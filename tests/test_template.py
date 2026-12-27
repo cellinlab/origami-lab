@@ -16,7 +16,7 @@ class TemplateChecks(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        for path in ['README.md', 'README.en.md', 'src', 'AGENTS.md', 'LICENSE', 'template.config.json', 'specs', 'public', '.agents']:
+        for path in ['README.md', 'README.en.md', 'src', 'AGENTS.md', 'LICENSE', 'template.config.json', 'specs', 'public', 'fixtures', '.agents']:
             src, dst = ROOT / path, self.root / path
             shutil.copytree(src, dst) if src.is_dir() else shutil.copy2(src, dst)
 
@@ -53,7 +53,9 @@ class TemplateChecks(unittest.TestCase):
 
     def test_custom_author_can_replace_assets(self):
         self.initialize('custom')
-        shutil.rmtree(self.root / 'public')
+        # Keep project downloads when replacing just the creator assets.
+        for directory in ['sponsor', 'wetouch']:
+            shutil.rmtree(self.root / 'public' / directory)
         p = self.root / 'README.md'
         s = p.read_text(); a=s.index('<!-- bip:creator:start -->'); b=s.index('<!-- bip:creator:end -->')
         p.write_text(s[:a]+'<!-- bip:creator:start -->\n## Author\nA different maker\n'+s[b:])

@@ -1,0 +1,214 @@
+// Dry-run engineering coordinates in mm. Z up, X along the shuttle.
+// A gate describes the measurement required in a future machine.
+// None of these events reads hardware or authorizes real motion.
+import d from './dimensions.json' with { type: 'json' }
+import { simulate } from '../models/crane/fold.ts'
+import { H, mm } from '../models/crane/pattern.ts'
+export { d }
+// Trace the centre of the top flap about the transverse crease. The slide
+// follows short linear chords. The nozzle remains above the ideal surface.
+const hinge = H * mm
+const radius = hinge - d.pickY
+const angle = Math.asin(d.lift / radius)
+export const pickPlan = {
+  hinge,
+  radius,
+  angle,
+  rimClearance: (mm + d.pickY - d.offset) * Math.sin(Math.PI / 8) - d.cup / 2,
+  chordError: radius * (1 - Math.cos(angle / (2 * d.chords))),
+}
+export function pickPoint(fraction: number) {
+  const a = angle * fraction
+  return {
+    y: hinge - radius * Math.cos(a),
+    z: d.hover + radius * Math.sin(a),
+    paper: 8 + 1 / 3 + ((2 / 3) * Math.acos(1 - (2 * a) / Math.PI)) / Math.PI,
+  }
+}
+// Same material vertex through both branches of the reverse fold.
+// This is a clearance pass for the rounded probe, not a force command.
+const neck = simulate(16)
+export const tip = neck.indexOf(neck.reduce((a, b) => (a.x < b.x ? a : b)))
+export const headroom = 5
+export function beakPoint(paper: number) {
+  const { x, y } = simulate(paper)[tip]
+  return { x, y }
+}
+export function paperHeight(q: Stop) {
+  return q.paper === 18 ? 65 : q.op >= 6 ? headroom : 0.24
+}
+export const stations = ['进纸与预折', '提层与收窄', '颈喙与展翼']
+export const operations = [
+  {
+    bay: 0,
+    name: '单张定位',
+    steps: '01',
+    tool: '分区真空台 · 顶视相机',
+    gate: '分张与定位',
+    detail: '单张方纸靠挡边定位，读取四角后撤挡。分张器和视觉检测待配。',
+    risk: '双张或偏斜',
+  },
+  {
+    bay: 0,
+    name: '滚压预折',
+    steps: '02–05',
+    tool: '钝边压轮 · 浮动弹簧',
+    gate: '折线复核',
+    detail: '滚轮往复演示一条直线段。完整压痕路径、转向和翻面机构待设计。',
+    risk: '折线偏移',
+  },
+  {
+    bay: 0,
+    name: '收双正方形',
+    steps: '06–08',
+    tool: '对称导指 · 分区吸附',
+    gate: '四角归位',
+    detail: '分区释放，双指收拢。需另配浮动压板和折边工具，复核开口方向，再将同一托盘送往中站。',
+    risk: '口袋翻错',
+  },
+  {
+    bay: 1,
+    name: '单层提角',
+    steps: '09',
+    tool: 'B09 吸头 · Ø8 mm',
+    gate: '只提起一层',
+    detail:
+      '下层保持吸附。吸头随上层纸角沿圆弧试提，侧视确认层数后才允许导指进入。吸盘需顺应纸面倾角。',
+    risk: '连带下层',
+    link: '?mode=kami&layers=1',
+  },
+  {
+    bay: 1,
+    name: '合拢与换面',
+    steps: '10–12',
+    tool: '双导指 · 换面夹具',
+    gate: '折边与中线对齐',
+    detail: '左右导指沿口袋收边，退回后换面重复，再分别收窄。翻面夹具尚未装入。',
+    risk: '叠层起皱',
+  },
+  {
+    bay: 2,
+    name: '立尾与立颈',
+    steps: '13–16',
+    tool: '开缝楔 · 软夹',
+    gate: '颈尾分离',
+    detail: '先托尾，再托颈。外侧须允许纸层滑动，当前推杆仅探位，托举机构与软夹待配。',
+    risk: '尖角错层',
+  },
+  {
+    bay: 2,
+    name: '内翻鹤喙',
+    steps: '17',
+    tool: '圆头推杆 · 侧视测量',
+    gate: '喙尖进入夹层',
+    detail:
+      '保持颈根，先预折再展开，沿喙尖轨迹内翻。推杆在上方试走。下层需向台面张开，预留 5 mm 架空，托座、开缝楔和颈夹待配。',
+    risk: '喙尖带出',
+    link: '?mode=warp&space=1&stack=1',
+  },
+  {
+    bay: 2,
+    name: '展翼与下料',
+    steps: '18',
+    tool: '对称外移 · 限力夹爪',
+    gate: '成品移出',
+    detail: '双指外移预留空间。展翼需要先提起纸身。夹爪和下料器待配，确认托盘清空后才能回程。',
+    risk: '成品未移出',
+  },
+]
+export type Pose = { tray: number; x: number; y: number; z: number; jaw: number }
+export type Stop = Pose & { op: number; action: string; gate: boolean; paper: number }
+const base: Pose = { tray: -d.pitch, x: 0, y: 0, z: d.park, jaw: d.jawHome }
+const route: Stop[] = []
+let pose = base
+function at(op: number, paper: number, action: string, patch: Partial<Pose> = {}, gate = false) {
+  pose = { ...pose, ...patch }
+  route.push({ ...pose, op, action, gate, paper })
+}
+const park = { x: 0, y: 0, z: d.park, jaw: d.jawHome }
+at(0, 1, '等待单张上料')
+at(0, 1, '确认四角与单张', {}, true)
+at(1, 1, '压轮对准起点', { x: -80 })
+at(1, 1, '压轮下降', { z: 1 })
+at(1, 1, '沿对角线滚压', { x: 80 })
+at(1, 1, '压轮退回', { z: d.park }, true)
+at(2, 5, '对中', park)
+at(2, 5, '两侧收拢', { jaw: 44 })
+at(2, 5, '导指退回', park, true)
+at(2, 6, '托盘移至 B 站', { tray: 0 })
+at(3, pickPoint(0).paper, '对准开口角', { y: d.pickY })
+at(3, pickPoint(0).paper, '吸嘴接近上层', { z: d.hover })
+for (let k = 1; k <= d.chords; k++) {
+  const { paper, y, z } = pickPoint(k / d.chords)
+  at(3, paper, '试提 ' + Math.round(z - d.hover) + ' mm', { y, z }, k === d.chords)
+}
+at(3, pickPoint(1).paper, '导指靠近', { jaw: 32 })
+at(3, pickPoint(1).paper, '退吸头', { z: d.park })
+at(4, 9, '导指复位', park)
+at(4, 9, '对称收窄', { jaw: 26 })
+at(4, 9, '退回待检', park, true)
+at(4, 12, '托盘移至 C 站', { tray: d.pitch })
+at(5, 12, '尾侧对位', { x: 12, y: -32 })
+at(5, 12, '尾侧探位', { z: 8 })
+at(5, 12, '推杆退回', { z: d.park })
+at(5, 14, '颈侧对位', { x: -12 })
+at(5, 14, '颈侧探位', { z: 8 })
+at(5, 14, '推杆退回', { z: d.park }, true)
+at(6, 16, '移向颈尖', beakPoint(16))
+at(6, 16, '预折上方定位', { z: headroom + 16 })
+for (const t of [16.1, 16.2, 16.3, 16.4])
+  at(6, t, t <= 16.2 ? '预折对位' : '展开复位', beakPoint(t))
+at(6, 16.4, '对准开口', { z: headroom + 6 })
+for (let k = 1; k <= 6; k++) {
+  const t = 16.4 + k / 10
+  at(6, t, '沿喙尖上方试走', beakPoint(t))
+}
+at(6, 17, '退杆并复检', { z: d.park }, true)
+at(7, 17, '收指定位', { x: 0, y: 0, jaw: 32 })
+at(7, 17, '双指外移', park)
+at(7, 18, '展翼目标 · 等待下料', {}, true)
+at(7, 0, '空托盘', { ...park })
+at(7, 0, '空载回到 A 站', base)
+export const path = route
+export const last = path.length - 1
+export const pickup = path.findIndex((s) => s.op === 3 && s.gate)
+export function frame(time: number) {
+  if (!Number.isFinite(time) || time < 0 || time > last) throw RangeError('outside line cycle')
+  const i = Math.floor(time),
+    t = time - i,
+    a = path[i],
+    b = path[Math.min(i + 1, last)]
+  const u = t * t * (3 - 2 * t)
+  const paper =
+    i >= pickup - d.chords && i < pickup
+      ? pickPoint((i - pickup + d.chords + u) / d.chords).paper
+      : a.op === 6 && b.op === 6
+        ? a.paper + (b.paper - a.paper) * u
+        : t
+          ? b.paper
+          : a.paper
+  const lerp = (k: keyof Pose) => a[k] + (b[k] - a[k]) * u
+  return {
+    ...(t ? b : a),
+    paper,
+    tray: lerp('tray'),
+    x: lerp('x'),
+    y: lerp('y'),
+    z: lerp('z'),
+    jaw: lerp('jaw'),
+  }
+}
+export function head(q: Stop, bay: number) {
+  const stationX = (bay - 1) * d.pitch
+  const active = stationX === q.tray
+  return {
+    x: stationX + (active ? q.x : 0),
+    y: active ? q.y : 0,
+    z: d.deck + (active ? q.z : d.park),
+  }
+}
+export function advance(time: number, delta: number, fault: number) {
+  const next = Math.min(last, time + delta)
+  const halt = path.findIndex((s, i) => s.op === fault && s.gate && i >= time && i <= next)
+  return { time: halt < 0 ? next : halt, halt: halt >= 0 }
+}

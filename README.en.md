@@ -3,7 +3,13 @@
 
 [简体中文](README.md)
 
-Track the four corners of a square through a complete fold. The first model is a traditional paper crane. The longer-term goal is to explore automated folding with 3D-printed mechanisms. This version includes an ideal tutorial and a separate thickness experiment. The tutorial UI is in Chinese.
+Track the four corners of a square through a complete fold. The first model is a traditional paper crane. The lab includes an ideal fold tutorial, a thickness experiment and a three-station desktop machine layout. The tutorial UI is in Chinese.
+
+## Desktop line
+
+Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
+
+[CAD bundle](public/line/Line-01.zip) · [Station design](specs/LINE.md) · [Parts](fixtures/parts.csv)
 
 ## Run locally
 

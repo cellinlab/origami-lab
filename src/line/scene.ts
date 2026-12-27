@@ -1,0 +1,220 @@
+import * as T from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { makePaper } from '../paper.ts'
+import { crane } from '../models/crane/index.ts'
+import { machine, type Part } from './machine.ts'
+import { d, head, paperHeight, type Stop } from './cycle.ts'
+
+const colors: Record<string, number> = {
+  ivory: 0xe7e6de,
+  slate: 0x3a4c54,
+  charcoal: 0x29353b,
+  teal: 0x157b76,
+  orange: 0xff7027,
+  light: 0xf2f0e9,
+  dark: 0x192328,
+  steel: 0x9babb6,
+}
+export type View = 'all' | 'work' | 'top' | 'shoe'
+
+export function drawLine(el: HTMLCanvasElement, initial: Stop) {
+  const scene = new T.Scene(),
+    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
+  cam.up.set(0, 0, 1)
+  const renderer = new T.WebGLRenderer({ canvas: el, antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  const orbit = new OrbitControls(cam, el)
+  orbit.maxZoom = 12
+  orbit.minZoom = 0.35
+  const sun = new T.DirectionalLight(0xfff9ee, 2.6)
+  sun.position.set(-380, -530, 830)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, {
+    left: -600,
+    right: 600,
+    top: 600,
+    bottom: -600,
+    near: 50,
+    far: 2100,
+  })
+  sun.shadow.normalBias = 0.35
+  const rim = new T.DirectionalLight(0xe8f7ff, 1.4)
+  rim.position.set(400, 240, 320)
+  const sky = new T.HemisphereLight(0xf6fbff, 0xffeddc, 1.65)
+  sky.position.set(0, 0, 1)
+  scene.add(sun, rim, sky)
+  const materials = new Map<string, T.MeshStandardMaterial>()
+  const floor = new T.Mesh(new T.PlaneGeometry(2600, 1700), new T.ShadowMaterial({ opacity: 0.12 }))
+  floor.receiveShadow = true
+  floor.position.z = -10.1
+  scene.add(floor)
+  const hardware = new T.Group()
+  scene.add(hardware)
+  function node(p: Part) {
+    const [w, l, h] = p.size
+    let geo: T.BufferGeometry
+    if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
+    else if (p.shape === 'plate') {
+      const outline = new T.Shape()
+      outline.moveTo(-18, -14)
+      outline.lineTo(18, -14)
+      outline.quadraticCurveTo(21, -14, 21, -11)
+      outline.lineTo(21, 11)
+      outline.quadraticCurveTo(21, 14, 18, 14)
+      outline.lineTo(-18, 14)
+      outline.quadraticCurveTo(-21, 14, -21, 11)
+      outline.lineTo(-21, -11)
+      outline.quadraticCurveTo(-21, -14, -18, -14)
+      for (const x of [-15, 15]) {
+        const hole = new T.Path()
+        hole.absarc(x, 0, 1.7, 0, 2 * Math.PI, true)
+        outline.holes.push(hole)
+      }
+      const slot = new T.Path()
+      slot.absarc(0, 5, 3.3, Math.PI, 0, true)
+      slot.absarc(0, -5, 3.3, 0, -Math.PI, true)
+      outline.holes.push(slot)
+      geo = new T.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).translate(
+        0,
+        0,
+        -h / 2,
+      )
+    } else if (p.shape === 'wheel') geo = new T.CylinderGeometry(w / 2, w / 2, l, 36)
+    else
+      geo = new T.CylinderGeometry(p.id.endsWith('cup') ? 2.9 : w / 2, w / 2, h, 32).rotateX(
+        Math.PI / 2,
+      )
+    if (!materials.has(p.paint))
+      materials.set(
+        p.paint,
+        new T.MeshStandardMaterial({
+          color: colors[p.paint],
+          roughness: 0.62,
+          metalness: p.paint === 'steel' ? 0.36 : 0.06,
+        }),
+      )
+    const part = new T.Mesh(geo, materials.get(p.paint))
+    part.castShadow = part.receiveShadow = true
+    part.name = p.id
+    hardware.add(part)
+    return part
+  }
+  const parts = machine(initial),
+    objects = parts.map(node)
+  const holes = new T.InstancedMesh(
+    new T.CircleGeometry(1.18, 10),
+    new T.MeshBasicMaterial({ color: 0x65797e }),
+    17 ** 2,
+  )
+  let n = 0
+  for (let i = -8; i <= 8; i++)
+    for (let j = -8; j <= 8; j++)
+      holes.setMatrixAt(n++, new T.Matrix4().makeTranslation(13 * i, 13 * j, 0.03))
+  scene.add(holes)
+  const paper = makePaper(crane)
+  scene.add(paper.mesh)
+  let q = initial,
+    mode: View = 'all',
+    show = true
+  let target = new T.Vector3()
+  function render() {
+    if (paper.mesh.visible)
+      paper.update(
+        crane.simulate(q.paper),
+        q.paper,
+        cam.position.clone().sub(orbit.target).normalize(),
+      )
+    renderer.render(scene, cam)
+  }
+  function focus() {
+    const prev = target
+    const b = q.tray
+    const tip = head(q, 1)
+    target =
+      mode === 'shoe'
+        ? new T.Vector3(tip.x, tip.y, tip.z + 25)
+        : mode === 'work'
+          ? new T.Vector3(b, 0, 110)
+          : new T.Vector3(0, 0, 155)
+    const v = target.clone().sub(prev)
+    cam.position.add(v)
+    orbit.target.add(v)
+  }
+  function update(next: Stop, reference: boolean) {
+    q = next
+    show = reference
+    const now = machine(q)
+    objects.forEach((o, i) => {
+      o.position.fromArray(now[i].center)
+      if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
+      if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
+    })
+    paper.mesh.visible = show && q.paper > 0
+    paper.mesh.position.set(q.tray, 0, d.deck + paperHeight(q))
+    holes.position.set(q.tray, 0, d.deck)
+    focus()
+    render()
+  }
+  function resize() {
+    const w = el.clientWidth,
+      h = el.clientHeight
+    if (w * h === 0) return
+    renderer.setSize(w, h, false)
+    const range =
+      mode === 'shoe'
+        ? [115, 125]
+        : mode === 'work'
+          ? [410, 405]
+          : mode === 'top'
+            ? [980, 445]
+            : [1020, 665]
+    const scale = Math.max(range[0] / w, range[1] / h) / 2
+    Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
+    cam.updateProjectionMatrix()
+    render()
+  }
+  function view(v: View) {
+    mode = v
+    focus()
+    orbit.target.copy(target)
+    cam.position
+      .copy(target)
+      .add(
+        v === 'top'
+          ? new T.Vector3(0, -0.01, 1450)
+          : v === 'shoe'
+            ? new T.Vector3(395, -820, 245)
+            : new T.Vector3(493, -1290, 750),
+      )
+    cam.zoom = 1
+    orbit.update()
+    resize()
+  }
+  const resizeObserver = new ResizeObserver(resize)
+  resizeObserver.observe(el)
+  orbit.addEventListener('change', render)
+  update(initial, true)
+  view('all')
+  return {
+    update,
+    view,
+    dispose() {
+      resizeObserver.disconnect()
+      orbit.dispose()
+      paper.dispose()
+      objects.forEach((o) => o.geometry.dispose())
+      materials.forEach((m) => m.dispose())
+      floor.geometry.dispose()
+      floor.material.dispose()
+      holes.geometry.dispose()
+      holes.material.dispose()
+      holes.dispose()
+      sun.shadow.dispose()
+      renderer.dispose()
+    },
+  }
+}

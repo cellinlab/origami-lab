@@ -116,6 +116,9 @@ export function App({ lesson }: { lesson: Lesson }) {
           折纸实验室
         </h1>
         <span className="model">{lesson.name}</span>
+        <a className="line-entry" href="?mode=line">
+          折鹤流水线
+        </a>
         <a
           className="mode"
           href={'?step=' + progress.toFixed(6) + (lesson.strain ? '' : '&mode=rolling')}
