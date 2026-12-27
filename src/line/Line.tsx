@@ -233,8 +233,8 @@ export function Line() {
               </button>
               {op.link && <a href={op.link}>查看纸厚实验 ↗</a>}
             </div>
-            <a className="bench-link" href="?mode=line&station=B">
-              B 站 · 72 μm 整纸试折 ↗
+            <a className="bench-link" href="?mode=line&station=B&turn=1">
+              B 站 · 提角、翻面与接纸 ↗
             </a>
             <a className="bench-link" href="?mode=line&station=C">
               C 站 · 开缝与折喙试台 ↗

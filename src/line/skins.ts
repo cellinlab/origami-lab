@@ -1,3 +1,5 @@
+import { rig, type Transfer } from './turnover.ts'
+import { receivingRims } from './receiver.ts'
 import * as T from 'three'
 import { span } from '../physics/square.ts'
 import { type Kami, kamiGauge } from '../physics/kami.ts'
@@ -59,7 +61,7 @@ export function vertices(net: Float64Array) {
     }
   return out
 }
-function indices() {
+export function indices() {
   const left: number[] = [],
     right: number[] = []
   function tri(i: number, j: number, k: number) {
@@ -94,7 +96,7 @@ function indices() {
     }
   return { all: new T.Uint32BufferAttribute(left.concat(right), 1), half: left.length }
 }
-export function displaySheet(sheet: Kami, scene: T.Scene) {
+export function displaySheet(sheet: Kami, scene: T.Scene, turning = false) {
   const geo = new T.BufferGeometry(),
     faces = indices()
   geo.setIndex(faces.all)
@@ -138,7 +140,8 @@ export function displaySheet(sheet: Kami, scene: T.Scene) {
     geo.computeBoundingSphere()
     last = q.k
   }
-  const hoses = [true, false].map((top) => {
+  const rims = turning ? receivingRims(frame(510), faces.all.array) : null
+  const hoses = (turning ? [true, false, false] : [true, false]).map((top) => {
     const g = new T.BufferGeometry()
     const ids: number[] = []
     for (let j = 0; j < sectors; j++)
@@ -163,16 +166,43 @@ export function displaySheet(sheet: Kami, scene: T.Scene) {
     scene.add(cup)
     return { cup, p }
   })
-  function draw(q: Drive, l: Drive, r: Drive, u: number, cut: boolean) {
+  function draw(q: Drive, l: Drive, r: Drive, u: number, cut: boolean, pose?: Transfer) {
+    mesh.rotation.y = pose?.angle ?? 0
+    mesh.position.z = d.deck + (pose?.height ?? f.datum)
     update(q, cut)
     const a = lips(sheet, l),
       b = lips(sheet, r)
     hoses.forEach(({ cup, p }, i) => {
       const type = i ? 'lower' : 'upper'
-      const points = a[type].map((x, j) => x.lerp(b[type][j], u))
-      bellows(q, points, i === 0).forEach((strip, j) =>
-        strip.forEach((v, k) => p.setXYZ(3 * j + k, v.x, v.y, v.z)),
-      )
+      let points = a[type].map((x, j) => x.lerp(b[type][j], u))
+      let wall = bellows(q, points, i === 0)
+      if (i && pose && rims && (i === 2 || pose.drive.k >= 384)) {
+        const rear = i === 2
+        const height = rear ? 38.5 : pose.seat,
+          cy = rear ? rig.rearY : rig.frontY
+        const contact = pose.angle === Math.PI ? pose.height - rig.landZ : Infinity
+        const free = height + (rear ? 6.5 : 8)
+        points = rims[i - 1].map((p, j) => {
+          const v = new T.Vector3(p.x, p.y, Math.min(free, p.z + contact))
+          if (!rear && pose.drive.k === 384) {
+            const lip = points[j]
+            const lift = pose.height - f.datum
+            const s = Math.min(1, lift / 1.5)
+            return lip
+              .clone()
+              .lerp(v, s)
+              .setZ(Math.min(free, lip.z + lift))
+          }
+          return v
+        })
+        wall = points.map((v, j) => {
+          const a = (-j * 2 * Math.PI) / sectors,
+            r = rear ? 1.85 : 3.8
+          const neck = new T.Vector3(r * Math.cos(a), cy + r * Math.sin(a), height)
+          return [v, v.clone().lerp(neck, 0.38), neck]
+        })
+      }
+      wall.forEach((strip, j) => strip.forEach((v, k) => p.setXYZ(3 * j + k, v.x, v.y, v.z)))
       p.needsUpdate = true
       cup.geometry.computeVertexNormals()
       cup.geometry.computeBoundingSphere()

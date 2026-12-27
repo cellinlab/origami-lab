@@ -370,3 +370,19 @@
 .cell-load small {
   color: #647572;
 }
+.grip {
+  margin-bottom: 16px;
+}
+.grip svg {
+  display: block;
+  width: 100%;
+}
+.grip button {
+  padding: 5px 8px;
+  color: var(--accent);
+  border-radius: 5px;
+}
+.grip button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}

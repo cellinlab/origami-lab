@@ -54,3 +54,35 @@ class EngineeringDownload(unittest.TestCase):
                 self.assertEqual(int(row["sheet"]), pose["k"])
                 for axis in "XYZ":
                     self.assertEqual(float(row["ball " + axis]), pose["ball"][axis.lower()])
+
+    def test_turnover_assembly_preserves_the_full_lift_and_resolved_gravity_loads(self):
+        import csv
+        import json
+        import math
+
+        root = Path(__file__).resolve().parents[1]
+        with zipfile.ZipFile(root / "public/line/B10.zip") as bundle:
+            self.assertIsNone(bundle.testzip())
+            self.assertEqual(bundle.read("TURNOVER.md"), (root / "specs/TURNOVER.md").read_bytes())
+            for name in ["B10-grip.step", "B10-land.step", "B10-guide.stl", "B10-base.stl", "B10-seat.stl"]:
+                self.assertGreater(bundle.getinfo(name).file_size, 0)
+            plan = json.loads(bundle.read("motion.json"))
+            rows = list(csv.DictReader(bundle.read("travel.csv").decode().splitlines()))
+            self.assertEqual(len(rows), 381)
+            self.assertEqual(len(plan["nodes"]), len(rows))
+            for pose, row in zip(plan["nodes"], rows):
+                self.assertEqual(pose["height"], float(row["axis Z"]))
+                self.assertEqual(pose["drive"]["k"], int(row["paper"]))
+                self.assertEqual(pose["angle"], float(row["turn radians"]))
+            grip = json.loads((root / "src/line/grip.json").read_text())
+            self.assertEqual(plan["centroid"], grip["centroid"])
+            forces = list(csv.DictReader(bundle.read("loads.csv").decode().splitlines()))
+            self.assertEqual(len(forces), 183)
+            for j, row in enumerate(forces):
+                series = grip["series"][j // 61]
+                self.assertEqual(float(row["mu"]), series["mu"])
+                self.assertEqual(float(row["upper per weight"]), series["curve"][j % 61])
+                angle = math.radians(float(row["angle deg"]))
+                for axis, total in zip("XYZ", [-math.sin(angle), 0, math.cos(angle)]):
+                    load = sum(float(row[f"{i} {axis} / weight"]) for i in range(8))
+                    self.assertAlmostEqual(load, total, places=7)

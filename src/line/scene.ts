@@ -1,3 +1,4 @@
+import { turnParts, rotating, world, type TurnPlan } from './turnover.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -25,7 +26,7 @@ export type View = 'all' | 'work' | 'top' | 'shoe' | 'section' | 'dock'
 export function drawLine(
   el: HTMLCanvasElement,
   initial: Stop,
-  trial?: { sheet: Kami; plan: Program },
+  trial?: { sheet: Kami; plan: Program; turn?: TurnPlan },
 ) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
@@ -95,9 +96,12 @@ export function drawLine(
       )
     } else if (p.shape === 'wheel') geo = new T.CylinderGeometry(w / 2, w / 2, l, 36)
     else
-      geo = new T.CylinderGeometry(p.id.endsWith('cup') ? 2.9 : w / 2, w / 2, h, 32).rotateX(
-        Math.PI / 2,
-      )
+      geo = new T.CylinderGeometry(
+        p.id.endsWith('cup') ? 2.9 : w / 2,
+        w / 2,
+        p.group === 'socket' ? 1 : h,
+        32,
+      ).rotateX(Math.PI / 2)
     if (!materials.has(p.paint))
       materials.set(
         p.paint,
@@ -113,7 +117,8 @@ export function drawLine(
     hardware.add(part)
     return part
   }
-  const parts = trial ? cell(trial.plan.nodes[0]) : machine(initial),
+  let turning = trial?.turn?.all[0]
+  const parts = turning ? turnParts(turning) : trial ? cell(trial.plan.nodes[0]) : machine(initial),
     objects = parts.map(node)
   const holes = new T.InstancedMesh(
     new T.CircleGeometry(1.18, 10),
@@ -127,7 +132,7 @@ export function drawLine(
   scene.add(holes)
   const paper = makePaper(crane)
   scene.add(paper.mesh)
-  const paper72 = trial && displaySheet(trial.sheet, scene)
+  const paper72 = trial && displaySheet(trial.sheet, scene, !!trial.turn)
   let live = trial?.plan.nodes[0]
   let index = 0
   function sheetUpdate() {
@@ -136,15 +141,19 @@ export function drawLine(
       o.visible =
         o.name !== 'tool1-cup' &&
         o.name !== 'handoff-lower' &&
+        o.name !== 'socket-cup' &&
+        o.name !== 'catch-cup' &&
+        !(o.name.startsWith('socket-plunger') && o.scale.z === 0) &&
         !(mode === 'section' && (o.name.startsWith('finger') || o.position.x > 100))
     })
-    const nodes = trial.plan.nodes
+    const nodes = trial.turn?.all.map((t) => t.drive) ?? trial.plan.nodes
     paper72.draw(
       live,
       nodes[Math.floor(index)],
       nodes[Math.ceil(index)],
       index % 1,
       mode === 'section',
+      turning,
     )
   }
   let q = initial,
@@ -164,19 +173,24 @@ export function drawLine(
     const prev = target
     const b = q.tray
     const tip = head(q, 1)
-    target = live
-      ? mode === 'dock'
-        ? new T.Vector3(0, -90, 155)
-        : mode === 'section'
-          ? new T.Vector3(0, 6, 92)
+    target =
+      turning && mode !== 'dock'
+        ? mode === 'shoe'
+          ? world(turning, turning.hands[1].point)
+          : new T.Vector3(0, 13, turning.height + d.deck + 4)
+        : live
+          ? mode === 'dock'
+            ? new T.Vector3(0, -90, 155)
+            : mode === 'section'
+              ? new T.Vector3(0, 6, 92)
+              : mode === 'shoe'
+                ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
+                : new T.Vector3(0, -6, 98)
           : mode === 'shoe'
-            ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
-            : new T.Vector3(0, -6, 98)
-      : mode === 'shoe'
-        ? new T.Vector3(tip.x, tip.y, tip.z + 25)
-        : mode === 'work'
-          ? new T.Vector3(b, 0, 110)
-          : new T.Vector3(0, 0, 155)
+            ? new T.Vector3(tip.x, tip.y, tip.z + 25)
+            : mode === 'work'
+              ? new T.Vector3(b, 0, 110)
+              : new T.Vector3(0, 0, 155)
     const v = target.clone().sub(prev)
     cam.position.add(v)
     orbit.target.add(v)
@@ -184,9 +198,14 @@ export function drawLine(
   function update(next: Stop, reference: boolean) {
     q = next
     show = reference
-    const now = live ? cell(live) : machine(q)
+    const now = turning ? turnParts(turning) : live ? cell(live) : machine(q)
     objects.forEach((o, i) => {
       o.position.fromArray(now[i].center)
+      if (turning && rotating(now[i])) {
+        o.rotation.y = turning.angle
+        o.position.copy(world(turning, o.position))
+      }
+      if (now[i].group === 'socket') o.scale.z = now[i].size[2]
 
       if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
       if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
@@ -203,21 +222,26 @@ export function drawLine(
       h = el.clientHeight
     if (w * h === 0) return
     renderer.setSize(w, h, false)
-    const range = live
-      ? mode === 'dock'
-        ? [1120, 850]
-        : mode === 'section'
-          ? [242, 209]
+    const range =
+      turning && mode !== 'dock'
+        ? mode === 'shoe'
+          ? [115, 117]
+          : [300, 288]
+        : live
+          ? mode === 'dock'
+            ? [1120, 850]
+            : mode === 'section'
+              ? [242, 209]
+              : mode === 'shoe'
+                ? [94, 100]
+                : [280, 250]
           : mode === 'shoe'
-            ? [94, 100]
-            : [280, 250]
-      : mode === 'shoe'
-        ? [115, 125]
-        : mode === 'work'
-          ? [410, 405]
-          : mode === 'top'
-            ? [980, 445]
-            : [1020, 665]
+            ? [115, 125]
+            : mode === 'work'
+              ? [410, 405]
+              : mode === 'top'
+                ? [980, 445]
+                : [1020, 665]
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -231,17 +255,21 @@ export function drawLine(
     cam.position
       .copy(target)
       .add(
-        v === 'section'
-          ? new T.Vector3(1240, -12, 10)
-          : live && v === 'shoe'
-            ? new T.Vector3(950, -570, 175)
-            : live && v === 'work'
-              ? new T.Vector3(975, -780, 477)
-              : v === 'top'
-                ? new T.Vector3(0, -0.01, 1450)
-                : v === 'shoe'
-                  ? new T.Vector3(395, -820, 245)
-                  : new T.Vector3(493, -1290, 750),
+        turning && v === 'work'
+          ? new T.Vector3(810, -906, 545)
+          : turning && v === 'shoe'
+            ? new T.Vector3(-470, 920, 430)
+            : v === 'section'
+              ? new T.Vector3(1240, -12, 10)
+              : live && v === 'shoe'
+                ? new T.Vector3(950, -570, 175)
+                : live && v === 'work'
+                  ? new T.Vector3(975, -780, 477)
+                  : v === 'top'
+                    ? new T.Vector3(0, -0.01, 1450)
+                    : v === 'shoe'
+                      ? new T.Vector3(395, -820, 245)
+                      : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()
@@ -258,7 +286,8 @@ export function drawLine(
     drive(t: number) {
       if (!trial) throw Error('missing plan')
       index = t
-      live = trial.plan.at(t)
+      turning = trial.turn?.sample(t)
+      live = turning?.drive ?? trial.plan.at(t)
       update(dock(live), false)
     },
     dispose() {

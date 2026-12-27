@@ -13,6 +13,8 @@ Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for th
 
 [B09-02 STEP, STL and travel table](public/line/B09-02.zip) · [Handoff checks](specs/HANDOFF.md). The B detail view follows the 72 μm sheet through the lift and transfer to a rounded probe. Sealing, friction and passive folding remain unverified.
 
+[Turnover rig, STLs and loads](public/line/B10.zip) · [Transfer and grip checks](specs/TURNOVER.md). Open `?mode=line&station=B&turn=1` for the continuous lift, four-point transfer and half turn of the same sheet. Flattening and folding the reverse side remain open.
+
 [C17 STEP, STL and travel table](public/line/C17.zip) · [Neck test stand and sweep checks](specs/C17.md). Station C follows a 72 μm neck coupon through the precrease, opening and reverse fold. The coupon covers 13.82% of the sheet. Springback and full-sheet operation remain unverified.
 
 ## Run locally

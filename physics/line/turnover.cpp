@@ -1,0 +1,209 @@
+// Work in the exact rotor frame. Only the fixed-angle stages require
+// relative linear sweeps. The locked half turn has an analytic radial bound.
+#include "sweep.hpp"
+struct Tool {
+  string name;
+  int rotor;
+  V p, s;
+  double radius = 0;
+};
+struct Step {
+  int k, flipped;
+  double z;
+  vector<Tool> tools;
+};
+struct Pair {
+  Tool a, b;
+  Bounds swept;
+};
+int main(int argc, char **argv) {
+  if (argc != 2)
+    return 2;
+  ifstream f(argv[1], ios::binary);
+  f.exceptions(ios::badbit | ios::failbit);
+  auto read = [&](auto &a) {
+    f.read((char *)a.data(), sizeof(a[0]) * a.size());
+  };
+  array<unsigned, 3> dims;
+  read(dims);
+  auto [n, m, last] = dims;
+  if (n != 101250 || m != 202496 || last != 510)
+    throw runtime_error("wrong skin");
+  vector<Face> tri(m);
+  read(tri);
+  auto start = f.tellg();
+  cin.exceptions(ios::badbit | ios::failbit);
+  int frames, count, hold;
+  cin >> frames >> count >> hold;
+  if (frames != 381 || count != 166 || hold != 241)
+    throw runtime_error("wrong plan");
+  auto step = [&](Step &q) {
+    cin >> q.k >> q.z >> q.flipped;
+    q.tools.resize(count);
+    for (auto &t : q.tools) {
+      cin >> t.name >> t.rotor >> t.p.x >> t.p.y >> t.p.z >> t.s.x >> t.s.y >>
+          t.s.z;
+      t.radius = 0;
+      if (t.name == "handoff-tip")
+        t.radius = 3.18;
+      if (t.rotor && t.name.find("-pad") != string::npos)
+        t.radius = 1.78;
+      // Limit the compressible outer rim. The central hard land ends lower.
+      if (t.name == "socket-cup" || t.name == "catch-cup") {
+        const double travel = t.name == "socket-cup" ? 2.5 : 1.2;
+        t.p.z -= travel * .5;
+        t.s.z -= travel;
+      }
+      if (!t.rotor) {
+        t.p.z -= q.z;
+        if (q.flipped) {
+          t.p.x *= -1;
+          t.p.z *= -1;
+        }
+      }
+    }
+  };
+  Step a, b;
+  vector<V> p(n), r(n);
+  long long narrow = 0, pairs = 0;
+  double radius = 0, minZ = 1e6, minOld = 1e6, minFold = 1e6;
+  int turns = 0;
+  for (int t = 0; t < frames; t++) {
+    step(b);
+    if (b.k > 510 || (t && (b.k < a.k || b.k > a.k + 1)))
+      throw runtime_error("frame jump");
+    f.seekg(start + streamoff(n * b.k * sizeof(V)));
+    read(r);
+    Bounds paper;
+    double mr = 0;
+    for (int i = 0; i < n; i++) {
+      auto v = r[i];
+      if (!isfinite(v.x + v.y + v.z))
+        throw runtime_error("bad paper");
+      mr = max(mr, hypot(v.x, v.z));
+      minZ = min(minZ, b.z - 44 + (b.flipped ? -v.z : v.z));
+      if (b.k > 384 && t <= hold + 133) {
+        minOld = min(minOld, 36 + v.z);
+        minFold = min(minFold, b.z - 44 + v.z);
+      }
+      paper.add(v);
+      paper.add(p[i]);
+    }
+    if (!t) {
+      swap(a, b);
+      swap(p, r);
+      continue;
+    }
+    bool spin = a.flipped != b.flipped;
+    if (spin) {
+      turns++;
+      if (a.k != b.k || a.z != b.z)
+        throw runtime_error("unlocked spin");
+      radius = mr;
+      minZ = min(minZ, b.z - 44 - radius);
+    }
+    vector<Pair> test;
+    for (int i = 0; i < count; i++) {
+      auto l = a.tools[i], u = b.tools[i];
+      if (l.name != u.name)
+        throw runtime_error("lost tool");
+      if (spin) {
+        if (l.rotor) {
+          if ((l.p - u.p).dot(l.p - u.p) > 1e-18 ||
+              (l.s - u.s).dot(l.s - u.s) > 1e-18)
+            throw runtime_error("moving jaw");
+        } else {
+          if (l.p.y + l.s.y / 2 >= paper.lo.y &&
+              l.p.y - l.s.y / 2 <= paper.hi.y &&
+              hypot(max(0., abs(l.p.x) - l.s.x / 2),
+                    max(0., abs(l.p.z) - l.s.z / 2)) <= mr)
+            throw runtime_error("unsafe spin " + l.name);
+          continue;
+        }
+      }
+      // The B09 sweep separately checks the compressed upper bellows,
+      // stem, support probe and grid throughout the approach.
+      if (t <= hold && l.name == "tool1-cup")
+        continue;
+      Bounds box;
+      for (auto &c : {l, u}) {
+        box.add(c.p - c.s * .5);
+        box.add(c.p + c.s * .5);
+      }
+      if (box.overlaps(paper.lo, paper.hi))
+        test.push_back({l, u, box});
+    }
+    for (auto face : tri) {
+      pairs++;
+      Bounds region;
+      for (auto j : face) {
+        region.add(p[j]);
+        region.add(r[j]);
+      }
+      for (auto &[l, u, box] : test)
+        if (box.overlaps(region.lo, region.hi)) {
+          narrow++;
+          Hull h;
+          for (int k = 0; k < 3; k++) {
+            h[k] = p[face[k]] - l.p;
+            h[k + 3] = r[face[k]] - u.p;
+          }
+          if (l.radius) {
+            if (separate(h, l.radius))
+              continue;
+          } else {
+            // Endpoint half-spaces include changes in the height of a
+            // telescoping part.
+            bool ok = false;
+            for (auto axis : {V{1, 0, 0}, V{0, 1, 0}, V{0, 0, 1}})
+              for (double sign : {1., -1.}) {
+                bool clear = true;
+                for (int j = 0; j < 6; j++)
+                  if (sign * h[j].dot(axis) <=
+                      .5 * axis.dot(j < 3 ? l.s : u.s) + 1e-8)
+                    clear = false;
+                ok |= clear;
+              }
+            if (!ok && (l.name == "catch-cup" || l.name == "socket-cup")) {
+              // Tighten the AABB using support planes of a vertical cylinder.
+              auto separates = [&](V axis) {
+                for (int j = 0; j < 6; j++) {
+                  V s = j < 3 ? l.s : u.s;
+                  double half =
+                      (s.x * hypot(axis.x, axis.y) + s.z * abs(axis.z)) * .5;
+                  if (h[j].dot(axis) <= half + 1e-8)
+                    return false;
+                }
+                return true;
+              };
+              V normal = (h[1] - h[0]).cross(h[2] - h[0]);
+              ok = separates(normal) || separates(normal * (-1));
+              for (int i = 0; i < 48 && !ok; i++) {
+                double a = 6.283185307179586 * i / 48;
+                V ray{cos(a), sin(a), 0};
+                for (double dz :
+                     {0., 1., -1., 2., -2., 3., -3., 5., -5., 8., -8.})
+                  if (separates(ray + V{0, 0, dz})) {
+                    ok = true;
+                    break;
+                  }
+              }
+            }
+            if (ok)
+              continue;
+          }
+          cerr << "unresolved " << u.name << " at " << t << " k=" << b.k
+               << " face " << face[0] << " rel " << h[3].x << "," << h[3].y
+               << "," << h[3].z << "\n";
+          return 1;
+        }
+    }
+    swap(a, b);
+    swap(p, r);
+  }
+  if (turns != 1 || minZ < 5 || minOld >= 0)
+    throw runtime_error("deck control");
+  cout << "faces " << pairs << " nearby " << narrow << " minZ " << minZ
+       << " old " << minOld << " lifted " << minFold << " spin radius "
+       << radius << endl;
+}

@@ -15,7 +15,12 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
   import('./line/Handoff.tsx')
     .then(async ({ Handoff, loadMotion }) => {
       const sheet = await loadMotion()
-      root.render(<Handoff sheet={sheet} />)
+      root.render(
+        <Handoff
+          sheet={sheet}
+          turning={new URLSearchParams(location.search).get('turn') === '1'}
+        />,
+      )
     })
     .catch(() =>
       root.render(

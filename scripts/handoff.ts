@@ -1,27 +1,12 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { gunzipSync } from 'node:zlib'
-import { decodePetal, retained } from '../src/physics/petal.ts'
-import { decodeKami } from '../src/physics/kami.ts'
 import kami from '../src/physics/kami.json' with { type: 'json' }
-import src from '../src/physics/relieve.json' with { type: 'json' }
+import { lineSheet } from './lineSheet.ts'
 import { cell, program, fixture, lips, cupMargin, sag } from '../src/line/handoff.ts'
 import { crossing } from '../src/line/check.ts'
 import { dump } from '../physics/petal/grid.ts'
-function load(n: string, hash: string) {
-  const data = readFileSync('public/physics/' + n + '.bin')
-  if (createHash('sha256').update(data).digest('hex') !== hash) throw Error('stale input')
-  return Uint8Array.from(gunzipSync(data)).buffer
-}
-const sheet = decodeKami(
-  decodePetal(
-    retained(load('petal', src.hash), load('retained', src.tail)),
-    load('gather', src.gather),
-    load('relieve', src.relief),
-  ),
-  load('kami', kami.hash),
-)
+const sheet = lineSheet()
 const { nodes, marks } = program(sheet)
 const folder = '.work/handoff'
 mkdirSync(folder, { recursive: true })
