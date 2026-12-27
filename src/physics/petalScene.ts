@@ -31,7 +31,11 @@ import {
   witnessPoint,
 } from './petal.ts'
 
-export function petalScene(host: HTMLElement, path: Petal) {
+export function petalScene(
+  host: HTMLElement,
+  path: Pick<Petal, 'count' | 'points' | 'at' | 'fork' | 'open' | 'held'>,
+  probe?: Vector3,
+) {
   const scene = new Scene(),
     renderer = new WebGLRenderer({ alpha: true, antialias: true })
   const canvas = renderer.domElement
@@ -49,8 +53,8 @@ export function petalScene(host: HTMLElement, path: Petal) {
   key.position.set(-3, 5, 7)
   fill.position.set(6, 0, -4)
   scene.add(new AmbientLight(0xffffff, 1.52), key, fill)
-  const relief = path.fork !== null
-  const resolution = relief ? reliefResolution : baseResolution
+  const relief = path.fork !== null && !probe
+  const resolution = relief || probe ? reliefResolution : baseResolution
   const sample = displayTrack(path, resolution)
   const start = sample(0)
   const { skin, n } = bodyMotion(start, start)
@@ -199,7 +203,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
   let last = -1,
     visible = false
   function update(k: number, guides: boolean) {
-    windowFrame.visible = guides && path.fork !== null && k >= path.fork
+    windowFrame.visible = guides && !probe && path.fork !== null && k >= path.fork
     ruler.visible = guides
     guide.visible = guides
     trace.visible = guides
@@ -215,7 +219,8 @@ export function petalScene(host: HTMLElement, path: Petal) {
       }
       pos.needsUpdate = true
       const witness =
-        k === witnessKnot
+        probe ??
+        (k === witnessKnot
           ? witnessPoint
           : relief
             ? k === correctionKnot
@@ -223,7 +228,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
               : null
             : k === gatherKnot && path.count > path.held
               ? gatherPoint
-              : null
+              : null)
       const points = path.points(k).slice(0, 5)
       const side = points[4]
       points.push(new Vector3(-side.x, side.y, side.z))
@@ -235,11 +240,11 @@ export function petalScene(host: HTMLElement, path: Petal) {
         const overlap = contactReading(state)
         points.push(...foldAtMarks(state).map((p) => p.pos), overlap.left, overlap.right)
       }
-      if (witness && guides) points.push(path.at(k / path.count).map(witness))
+      if (witness && (guides || probe)) points.push(path.at(k / path.count).map(witness))
       const attr = marks.getAttribute('position')
       points.forEach((v, i) => attr.setXYZ(i, v.x, v.y, v.z))
       attr.needsUpdate = true
-      marks.setDrawRange(0, guides ? points.length : 4)
+      marks.setDrawRange(probe && !guides ? 6 : 0, guides ? points.length : probe ? 1 : 4)
       geometry.computeBoundingBox()
       const bounds = geometry.boundingBox!
       if (guides) bounds.union(guide.geometry.boundingBox!)

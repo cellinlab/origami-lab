@@ -28,7 +28,12 @@ struct V {
   }
 };
 using Net = array<V, 64>; // time, u, v
-constexpr double half = .0355, root = 1.4142135623730950488, pad = 1e-9;
+#ifdef JIN_KAMI
+constexpr double half = .036;
+#else
+constexpr double half = .0355;
+#endif
+constexpr double root = 1.4142135623730950488, pad = 1e-9;
 constexpr double size = 150 / root;
 constexpr int axes[] = {16, 4, 1};
 int index(int i, int stride) { return (i / stride) % 4; }
@@ -82,6 +87,7 @@ struct Block {
 #include "support.h"
 struct Solid {
   double lo = 1, hi = 1, mid = 1, proj = 1, K = 0;
+  bool witness = false;
   int leaves = 0, depth = 0, bad = 0;
   void visit(const Block &z, int level = 0) {
     // A fixed orthonormal test pair bounds every directional derivative
@@ -120,6 +126,7 @@ struct Solid {
       for (int i : {0, 3, 12, 15, 48, 51, 60, 63})
         if (violates(z, i))
           fail = true;
+      witness |= fail;
       double maxChange = -1;
       int dir = 0;
       for (int stride : axes)

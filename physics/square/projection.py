@@ -13,7 +13,15 @@ from scipy.optimize import minimize
 
 
 def projector(
-    n=112, size=15, q=6, *, extra=None, corner=False, petal=None, linearize_only=False
+    n=112,
+    size=15,
+    q=6,
+    *,
+    extra=None,
+    corner=False,
+    petal=None,
+    linearize_only=False,
+    half=0.0355,
 ):
     x0, y0, maps, P, sample, pos, project = (
         petal.grid if petal else chart(n, None if corner else size, corner=corner)
@@ -57,7 +65,7 @@ def projector(
         # pu, pv and pc are derivatives w.r.t. the two diagonal
         # entries and the single symmetric off-diagonal entry.
         active = []
-        for sign in [-0.0355, 0.0355]:
+        for sign in [-half, half]:
             mid = (a + b + sign * (cu + cv)) * 0.5
             t = c / sqrt2 + sign * cc
             p = (a - b + sign * (cu - cv)) * 0.5

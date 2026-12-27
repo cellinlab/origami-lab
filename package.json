@@ -33,6 +33,7 @@
     "physics:history": "node physics/fan/history.ts",
     "physics:square": "node physics/square/run.ts",
     "physics:corner": "node physics/corner/audit.ts",
+    "physics:kami": "node physics/petal/kami.ts",
     "physics:petal": "node physics/petal/audit.ts",
     "physics:press": "node physics/square/press.ts"
   },

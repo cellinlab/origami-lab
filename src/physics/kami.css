@@ -1,0 +1,89 @@
+.kami-graph {
+  background: #f7f6f2;
+  border-radius: 10px;
+  margin: 14px 0 12px;
+  padding-bottom: 6px;
+}
+.kami-graph svg {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  fill: #655b52;
+  font-variant-numeric: tabular-nums;
+}
+.kami-graph input {
+  width: 90%;
+  margin: 3px 5%;
+  cursor: pointer;
+  accent-color: #6743af;
+}
+.kami .body-line {
+  align-items: center;
+  line-height: 1.8;
+}
+.kami .body-line button {
+  padding: 4px 9px;
+  font-size: 12px;
+  color: #593499;
+  background: #f3eff9;
+}
+.kami .body-readings p {
+  margin: 6px 0;
+}
+.kami .body-readings h2 {
+  flex-wrap: wrap;
+}
+.kami .body-controls span {
+  min-width: 84px;
+}
+.kami-sectors {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.kami-sectors span {
+  flex: 1;
+  text-align: center;
+  background: #d9eeea;
+  color: #12645c;
+  border-radius: 3px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.kami-sectors .is-tip {
+  color: #a4431f;
+  background: #ffe7d6;
+}
+.kami-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.9;
+}
+.kami-values div {
+  display: contents;
+}
+.kami-values span:first-child {
+  text-align: left;
+}
+.kami-values div:last-child {
+  color: var(--red);
+}
+.kami button:disabled {
+  opacity: 0.45;
+}
+.kami .corner-links {
+  flex-wrap: wrap;
+}
+@media (max-width: 390px) {
+  .kami header nav a,
+  .kami header .mode {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .kami .body-controls > div {
+    gap: 5px;
+    padding-right: 8px;
+  }
+}

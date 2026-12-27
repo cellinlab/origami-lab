@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { screen, gauge } from '../../src/physics/prefold.ts'
+import { screen, gauge as original } from '../../src/physics/prefold.ts'
 import { chart } from '../../src/physics/feed.ts'
 import { sequenceMesh } from '../../src/physics/sequenceMesh.ts'
 import { inclination, increments } from '../../src/physics/tuckMesh.ts'
@@ -8,10 +8,11 @@ import { spine } from '../../src/physics/spine.ts'
 import { director, transport, spineMesh } from '../../src/physics/spineMesh.ts'
 import { materialCoordinates, section } from '../../src/physics/tuckProbe.ts'
 import { spineGauges, patchBounds, spinePlane, spineStation } from '../../src/physics/spineProbe.ts'
+const gauge = process.argv.includes('--kami') ? 0.072 : original
 const half = gauge / 2
 function layers() {
   const source = sequenceMesh()
-  const mesh = spineMesh(source)
+  const mesh = spineMesh(source, true, undefined, gauge)
   const xy = materialCoordinates(mesh, source.first.frame(0))
   const pos = mesh.frame(mesh.steps)
   let gap = Infinity,
@@ -41,13 +42,13 @@ function layers() {
   console.log('121 probes, gap & oblique through lengths', { gap, small, large })
 }
 layers()
-console.log('far cylindrical regions', spineGauges(60), patchBounds())
+console.log('far cylindrical regions', spineGauges(60, gauge), patchBounds(gauge))
 const chartPoints = chart().filter(({ y }) => y >= 0)
 const frames = Array.from({ length: increments + 1 }, (_, i) => spine(inclination(i)).map)
 function derivatives(x: number, y: number, i: number, eps: number) {
   const map = frames[i]
   function at(x: number, y: number, z: number) {
-    return new Vector3(...transport(map, director({ x, y, z })))
+    return new Vector3(...transport(map, director({ x, y, z }), gauge))
   }
   const d = at(x, y, half)
     .sub(at(x, y, -half))

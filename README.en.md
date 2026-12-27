@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Does one extra micrometre matter?
+
+Open `?mode=kami` and scrub interval 221. Using a [published thickness of 72 μm](specs/KAMI.md), compression at the purple mark reaches 2.0122% on the old path and falls to 1.9721% after correction. All 510 intervals clear the constant-thickness checks. The petal fold still falls short of alignment. Open `?mode=kami&step=17` to inspect the separate neck crop. Its final stack is in order, but the old crease exceeds the strain limit.
+
 ### Lift the front layer of an intact sheet
 
 Open `?mode=petal`. Select 定位纸背 to locate the near-contact and 播放剖面 to play the cross-section. 看补折 replays the neck bend. Corrections address a penetrating proposal, excessive compression between knots and a coarse mesh intersection. The new path clears all 479 constant-thickness intervals. The edge midpoint still misses the centerline by 23.62 mm. **The whole sheet has yet to reach step 17.** See the [contact, layer order and reproduction notes](specs/RELIEVE.md).

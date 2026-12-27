@@ -79,6 +79,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--retained", action="store_true")
     group.add_argument("--gather", action="store_true")
+    group.add_argument("--kami", action="store_true")
     group.add_argument("--relieve", action="store_true")
     parser.add_argument(
         "--gpu",
@@ -87,7 +88,9 @@ if __name__ == "__main__":
     )
     options = parser.parse_args()
     branch = (
-        "relieve"
+        "kami"
+        if options.kami
+        else "relieve"
         if options.relieve
         else "gather"
         if options.gather

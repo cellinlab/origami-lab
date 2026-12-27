@@ -4,6 +4,7 @@ Run after display.py. Non-intersection is required separately: otherwise
 the four sheets of the projection could pass through one another.
 """
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -48,7 +49,7 @@ def reference(p, ids, labels):
     return hits[order]
 
 
-def window(pos, faces, gpu):
+def window(pos, faces, gpu, start):
     z = unit(CENTRES[1] - CENTRES[0])
     y = unit(np.cross(z, [1, 0, 0]))
     matrix = np.array([np.cross(y, z), y, z]).T
@@ -68,10 +69,10 @@ def window(pos, faces, gpu):
     dist = np.linalg.norm(uv[:, None, :] - MARKS[None, :, :], axis=2)
     labels = dist.argmin(axis=1) * 2 + np.arange(2 * half) // half
     radius = dist.min(axis=1)
-    p = local(400)
+    p = local(start)
     det = np.inf
     max_radius = max_depth = total = 0
-    for k in range(400, len(pos) - 1):
+    for k in range(start, len(pos) - 1):
         q = local(k + 1)
         # A triangle at any intermediate time is in the convex hull
         # of these six endpoints. Include every possible prism contact.
@@ -102,9 +103,9 @@ def window(pos, faces, gpu):
         )
         if not det > MARGIN:
             raise ValueError("ambiguous projected orientation")
-        if k == 400:
+        if k == start:
             print("reference crossings", reference(p, ids, tags[:, 0]))
-        if k == 401:
+        if k == start + 1:
             hits = reference(p, ids, tags[:, 0])
             print("401 central gap", hits[2] - hits[1])
         p = q
@@ -122,17 +123,20 @@ def window(pos, faces, gpu):
 
 
 if __name__ == "__main__":
-    file = Path(".work/petal/relieve.grid")
-    report = json.loads(Path("src/physics/relieve.json").read_text())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--kami", action="store_true")
+    name = "kami" if parser.parse_args().kami else "relieve"
+    file = Path(f".work/petal/{name}.grid")
+    report = json.loads(Path(f"src/physics/{name}.json").read_text())
     with file.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != report["gridHash"]:
             raise ValueError("run the petal audit first")
     n, m, count = map(int, np.fromfile(file, "<u4", 3))
-    if count != 479 or n != 101250 or m != 202496:
+    if count != report["count"] or n != 101250 or m != 202496:
         raise ValueError("wrong trajectory")
     faces = np.memmap(file, dtype="<u4", mode="r", shape=(m, 3), offset=12)
     pos = np.memmap(
         file, dtype="<f8", mode="r", shape=(count + 1, n, 3), offset=12 + m * 12
     )
     for gpu in (False, True):
-        window(pos, faces, gpu)
+        window(pos, faces, gpu, report["fork"])

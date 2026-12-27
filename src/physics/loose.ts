@@ -152,8 +152,8 @@ export function profile(at: ReturnType<typeof broad>['at']) {
 // Necessary offsets for this family of non-overlapping circular returns.
 // The paper includes a sector at the inner radius. The two tangencies
 // of the centre fold straddle Y=0 and both side flaps turn by pi.
-export function edgeLimit() {
-  const radius = gauge / (2 * screen)
+export function edgeLimit(thickness = gauge) {
+  const radius = thickness / (2 * screen)
   const minHalf = (PI * radius) / 2
   if (minHalf < 3 / Math.SQRT2) throw Error('tangent may stop inside the cut')
   const worse = 2 * g.ny * minHalf
@@ -224,4 +224,31 @@ export function layerWindows(frame: number) {
     }),
   )
   return { windows, gap: 2 * min(R, r) - gauge }
+}
+
+// On a rotating circular band each transverse-depth Jacobian has the
+// form Rot(theta) diag(rho,1). Keep the change in rho correlated with
+// the time of the rotation. This bound only covers the wide folds,
+// before any narrowing or migration of the crease boundaries.
+export function broadSweep(thickness: number) {
+  if (!(thickness > 0 && thickness < 2 * r0)) throw RangeError('thickness')
+  return [r0, r].map((radius, j) => {
+    const angle = PI / ((j ? 1 : 2) * perTurn)
+    const q = thickness / (2 * radius),
+      delta = q / perTurn
+    // Order the knots from less to more bend. Even on the last chord
+    // the two column lengths are at least a and b respectively.
+    const b = 1 - q,
+      a = b + delta,
+      cross = delta * sin(angle)
+    // Lower bound on squared first column minus the off-diagonal
+    // magnitude. It is quadratic in time. The second column is a
+    // chord of the unit circle and the same off-diagonal bound applies.
+    const linear = 2 * a * (a - b * cos(angle)) + cross
+    const quadratic = a * a + b * b - 2 * a * b * cos(angle) + cross
+    const t = min(1, linear / (2 * quadratic))
+    const first = a * a - t * (linear - t * quadratic)
+    const second = cos(angle / 2) ** 2 - cross / 4
+    return { min: Math.sqrt(max(0, min(first, second))), max: 1 + q }
+  })
 }

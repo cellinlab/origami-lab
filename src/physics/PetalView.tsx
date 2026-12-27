@@ -27,11 +27,12 @@ import './corner.css'
 import './petal.css'
 
 const params = new URLSearchParams(location.search)
-const pinned = params.get('free') !== '1'
-const extend = pinned && params.get('retained') !== '1'
-const updated = extend && params.get('gather') !== '1'
+const kami = params.get('mode') === 'kami'
+const pinned = kami || params.get('free') !== '1'
+const extend = kami || (pinned && params.get('retained') !== '1')
+const updated = kami || (extend && params.get('gather') !== '1')
 const report = updated ? relieved : extend ? gathered : pinned ? restrained : loose
-async function read(name: string, hash: string) {
+export async function read(name: string, hash: string) {
   const r = await fetch('./physics/' + name + '.bin')
   if (!r.ok) throw Error('missing petal data')
   const compressed = await r.arrayBuffer()
@@ -216,6 +217,9 @@ export function PetalView({ path }: { path: Petal }) {
               </button>
             ))}
           </div>
+          <a className="body-link" href="?mode=kami">
+            纸厚增加 1 μm，哪一段会超限？ →
+          </a>
           <div className="petal-trials">
             <a href="?mode=petal" aria-current={updated ? 'page' : undefined}>
               稳住纸层

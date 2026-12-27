@@ -146,8 +146,8 @@ struct Clearance {
 };
 
 // A collision halfway through a sweep cannot pass by virtue of both
-// endpoints being clear. Parallel motions 0.072 mm apart should pass
-// even though their swept boxes overlap. The same patches at 0.070 mm
+// endpoints being clear. Parallel motions 1 um beyond contact should pass
+// even though their swept boxes overlap. The same patches 1 um inside
 // must be rejected. Both patches are far apart in rest coordinates.
 void regression() {
   auto sheet = [](double x, double z, double dz) {
@@ -165,9 +165,9 @@ void regression() {
   auto remote = [&](double z, double dz) {
     return Clearance{}.spacing({a, sheet(5, z, dz)}, .07255, 5.);
   };
-  if (!remote(.14356, 1) || remote(.14354, 1) || remote(.5, 0))
+  if (!remote(2 * half + .07256, 1) || remote(2 * half + .07254, 1) || remote(.5, 0))
     throw std::runtime_error("residual spacing regression");
-  if (!test(.072, 1) || test(.07, 1) || test(.5, 0) ||
-      !test(.072, 1, true) || test(.07, 1, true) || test(.5, 0, true))
+  if (!test(2 * half + .001, 1) || test(2 * half - .001, 1) || test(.5, 0) ||
+      !test(2 * half + .001, 1, true) || test(2 * half - .001, 1, true) || test(.5, 0, true))
     throw std::runtime_error("clearance regression");
 }

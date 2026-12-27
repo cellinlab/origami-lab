@@ -156,7 +156,14 @@ function spline(bytes: ArrayBuffer, press: boolean) {
   return { at, end, count: spans, inc, cells }
 }
 // The petal path already stores its poles in world coordinates.
-export function chartPose(net: Float64Array, cells: number, a: number, index: number) {
+export function chartPose(
+  net: Float64Array,
+  cells: number,
+  a: number,
+  index: number,
+  thickness = gauge,
+) {
+  if (!(thickness > 0 && Number.isFinite(thickness))) throw RangeError('paper thickness')
   const m = cells + 3,
     width = side / cells
   if (net.length !== 3 * m * m) throw Error('inconsistent spline size')
@@ -198,7 +205,7 @@ export function chartPose(net: Float64Array, cells: number, a: number, index: nu
     )
   }
   function map(u: Vector3) {
-    if (!(Math.abs(u.z) <= gauge / 2)) throw RangeError('through thickness')
+    if (!(Math.abs(u.z) <= thickness / 2)) throw RangeError('through thickness')
     const { center, normal } = frame(u)
     return center.addScaledVector(normal, u.z)
   }
@@ -215,7 +222,7 @@ export function chartPose(net: Float64Array, cells: number, a: number, index: nu
         const k = u.length
         u.push(new Vector3(((i - j) * side) / (root * n), ((i + j - n) * side) / (root * n), 0))
         x.push(center)
-        d.push(normal.multiplyScalar(gauge / 2))
+        d.push(normal.multiplyScalar(thickness / 2))
         if (i && j) {
           const b = k - n - 2
           if ((i + j) % 2) faces.push([b, b + 1, k - 1], [b + 1, k, k - 1])

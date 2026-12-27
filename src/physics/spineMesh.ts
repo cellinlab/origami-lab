@@ -5,7 +5,7 @@ import { openStep, refine, inclination, increments } from './tuckMesh.ts'
 import { gauge } from './prefold.ts'
 import { spine, movingBand, type Band } from './spine.ts'
 const open = assembly(openStep).at
-const half = gauge / 2
+
 type BasePoint = { x: number; y: number; z: number }
 type MapPoint = ReturnType<typeof spine>['map']
 function difference(a: Local, b: Local): Local {
@@ -32,7 +32,12 @@ export function director({ x, y, z }: BasePoint, anchor?: Local) {
 // Blend a co-rotating frame with the transported through-line, and
 // normalize once for the entire depth column. This kinematic choice
 // permits shear. It fixes the distance between paired material marks.
-export function transport(map: MapPoint, sample: ReturnType<typeof director>): Local {
+export function transport(
+  map: MapPoint,
+  sample: ReturnType<typeof director>,
+  thickness = gauge,
+): Local {
+  const half = thickness / 2
   const { point, n, z } = sample,
     [u, l, v] = point,
     [a, b, c] = n
@@ -49,21 +54,35 @@ export function transport(map: MapPoint, sample: ReturnType<typeof director>): L
     const k = (j + 1) % 3,
       r = (j + 2) % 3
     const rotated = (a * e[j] + b * (normal[k] * e[r] - normal[r] * e[k])) / length + c * normal[j]
-    return rotated + line[j] / gauge
+    return rotated + line[j] / thickness
   }
   const dir: Local = [component(0), component(1), component(2)]
   return offset(mid, dir, z / Math.hypot(...dir))
 }
 
-export function spineMesh(previous = sequenceMesh(), fine = true, band: Band = movingBand) {
-  const data = refine(
-    previous.first.frame(openStep),
-    previous.first.faces,
-    fine ? 0.12 : Infinity,
-    { across: 5.75, along: 5.5, until: -10 },
-  )
+export function spineMesh(
+  previous = sequenceMesh(),
+  fine = true,
+  band: Band = movingBand,
+  thickness = gauge,
+) {
+  if (!(thickness > 0 && Number.isFinite(thickness))) throw RangeError('paper thickness')
+  // Keep the inherited in-plane material labels. Rebuild the two skins
+  // at the open handoff before refinement, including both cut rims.
+  const points = previous.raw.map(({ x, y, z }) => ({ x, y, z: (Math.sign(z) * thickness) / 2 }))
+  const initial = previous.first.frame(openStep)
+  if (thickness !== gauge)
+    points.forEach(({ x, y, z }, i) => {
+      const q = open(x, y, z)
+      initial.set([q.a, q.b, q.z], 3 * i)
+    })
+  const data = refine(initial, previous.first.faces, fine ? 0.12 : Infinity, {
+    across: 5.75,
+    along: 5.5,
+    until: -10,
+  })
   const { rows, init } = data
-  const points = previous.raw.slice()
+
   for (const [i, j] of data.parents) {
     const a = points[i],
       b = points[j]
@@ -80,7 +99,7 @@ export function spineMesh(previous = sequenceMesh(), fine = true, band: Band = m
       const { map } = spine(inclination(i), band)
       const out = new Float32Array(init.length)
       for (let j = 0; j < samples.length; j++)
-        out.set(project(...transport(map, samples[j])), 3 * j)
+        out.set(project(...transport(map, samples[j], thickness)), 3 * j)
       return out
     },
   }

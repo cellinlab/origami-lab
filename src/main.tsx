@@ -36,6 +36,22 @@ if (mode === 'feed' || mode === 'sequence') {
   )
 } else if (mode === 'wrap') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
+} else if (mode === 'kami') {
+  root.render(<p role="status">正在核对纸厚与修正轨迹…</p>)
+  import('./physics/KamiView.tsx')
+    .then(async ({ KamiView, loadPaper }) => {
+      const paper =
+        new URLSearchParams(location.search).get('step') === '17' ? null : await loadPaper()
+      root.render(<KamiView paper={paper} />)
+    })
+    .catch((error) => {
+      console.error(error)
+      root.render(
+        <p role="alert">
+          无法验证纸厚数据。请使用本机地址或 HTTPS。<a href="./">返回教程</a>
+        </p>,
+      )
+    })
 } else if (mode === 'petal') {
   root.render(<p role="status">正在核对整纸运动数据…</p>)
   import('./physics/PetalView.tsx')

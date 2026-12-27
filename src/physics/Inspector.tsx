@@ -77,6 +77,11 @@ export function Inspector({
             )
           )}
           {(step === 9 || step === 17) && (
+            <a className="body-link" href={'?mode=kami&step=' + step}>
+              对照 71 与 72 μm 的纸面变形 →
+            </a>
+          )}
+          {(step === 9 || step === 17) && (
             <a className="body-link" href={'?mode=sequence&step=' + step}>
               追踪同一纸角的七道回折与斜折 →
             </a>

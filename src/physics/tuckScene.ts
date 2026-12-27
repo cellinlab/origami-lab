@@ -22,9 +22,12 @@ import { looseMesh } from './looseMesh.ts'
 import { broadIndex, returnReading, layerWindows } from './loose.ts'
 import { billSlope } from '../models/crane/pattern.ts'
 import { spinePlane, spineStation, traceReturn, readMarks } from './spineProbe.ts'
-export function tuckModel(moving = false, wide = false) {
+import { gauge } from './prefold.ts'
+export function tuckModel(moving = false, wide = false, thickness = gauge) {
+  if (thickness !== gauge && (!moving || wide))
+    throw Error('thickness override only covers the final tuck')
   const source = sequenceMesh()
-  const tuck = moving ? spineMesh(source) : reverseMesh(source)
+  const tuck = moving ? spineMesh(source, true, undefined, thickness) : reverseMesh(source)
   const at = moving ? spineStation : station
   const layers = section(
     tuck,
@@ -42,6 +45,7 @@ export function tuckModel(moving = false, wide = false) {
     layers,
     at,
     moving,
+    thickness,
   }
 }
 
@@ -159,6 +163,8 @@ export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckMod
   ) {
     if (focus !== close || last < 0 || reorient || side !== sideOn) reset(close, side)
     const { part, step } = tuckPose(k)
+    if (model.thickness !== gauge && (part !== 'tuck' || wideFrame >= 0))
+      throw RangeError('unsupported handoff')
     const rolling = wideFrame >= 0 && !compact ? wideFrame : -1
     const measure = wideFrame >= 0 ? returnReading(wideFrame, compact) : null
     const planes = rolling < 0 ? null : layerWindows(rolling)
@@ -187,7 +193,11 @@ export function tuckScene(host: HTMLDivElement, model: ReturnType<typeof tuckMod
       last = k
       previousWide = rolling
     }
-    const trace = measure ? readMarks(measure.at) : moving && !close ? traceReturn(k) : null
+    const trace = measure
+      ? readMarks(measure.at)
+      : moving && !close
+        ? traceReturn(k, model.thickness)
+        : null
     const mark = moving ? trace !== null : part === 'tuck' && !close
     dots.forEach((p) => (p.visible = mark))
     if (trace) {

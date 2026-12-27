@@ -14,7 +14,7 @@ export const spinePlane = {
   transverse: ([u, l]: Local) => end.transverse(u, l),
   radius: movingBand.radius,
 }
-export function spineGauges(i: number) {
+export function spineGauges(i: number, thickness = gauge) {
   if (!Number.isInteger(i) || i < 0 || i > increments) throw RangeError('spine measurement')
   const h = inclination(i)
   const { param } = spine(h)
@@ -22,7 +22,7 @@ export function spineGauges(i: number) {
     const l = j === 0 ? 6 : -6
     const arc = param(l).W
     const k = h / arc
-    return { l, width, k, arc, stretch: (k * gauge) / 2, turn: j === 0 ? angles(h).turn : 0 }
+    return { l, width, k, arc, stretch: (k * thickness) / 2, turn: j === 0 ? angles(h).turn : 0 }
   })
 }
 
@@ -31,8 +31,8 @@ export function spineGauges(i: number) {
 // |Δturn| + |u Δk| in norm before stretching. Bound the third by |Δturn|.
 // J(t)^T J(t) is the linear blend of endpoint metrics minus
 // t(1-t) (J1-J0)^T(J1-J0) for the linear sweep between poses.
-export function patchBounds() {
-  const history = Array.from({ length: increments + 1 }, (_, i) => spineGauges(i))
+export function patchBounds(thickness = gauge) {
+  const history = Array.from({ length: increments + 1 }, (_, i) => spineGauges(i, thickness))
   return strips.map((_, j) => {
     let min = 1,
       max = 1,
@@ -59,7 +59,7 @@ export function patchBounds() {
 const backMark = 0,
   frontMark = 1
 type Sample = (x: number, y: number, z: number) => Local
-export function readMarks(sample: Sample) {
+export function readMarks(sample: Sample, thickness = gauge) {
   function at(j: number, z: number) {
     const { x, y } = marks[j],
       eps = 1e-5
@@ -76,8 +76,8 @@ export function readMarks(sample: Sample) {
       g = 0.5 * Math.hypot(a.lengthSq() - b.lengthSq(), 2 * a.dot(b))
     return { pos: point(0, 0), short: Math.sqrt(m - g), long: Math.sqrt(m + g) }
   }
-  const bottom = at(backMark, -gauge / 2),
-    top = at(frontMark, gauge / 2)
+  const bottom = at(backMark, -thickness / 2),
+    top = at(frontMark, thickness / 2)
   return {
     points: [bottom.pos, top.pos],
     compression: Math.max(0, 1 - bottom.short),
@@ -85,15 +85,15 @@ export function readMarks(sample: Sample) {
   }
 }
 
-export function oldTurn(i: number) {
+export function oldTurn(i: number, thickness = gauge) {
   const { map } = spine(inclination(i))
-  return readMarks((x, y, z) => transport(map, director({ x, y, z })))
+  return readMarks((x, y, z) => transport(map, director({ x, y, z }), thickness), thickness)
 }
 
 // Return the two probes in the same coordinates as the drawn mesh.
 // Omit the Eulerian precrease. Its tangential feed is not given by
 // following a vertex. The precrease unwinds to the very same labels.
-export function traceReturn(frame: number) {
+export function traceReturn(frame: number, thickness = gauge) {
   const { part, step } = tuckPose(frame)
   if (part === 'second' && frame !== straight) return null
   if (part !== 'tuck') {
@@ -101,16 +101,16 @@ export function traceReturn(frame: number) {
     return readMarks((x, y, z) => {
       const p = at(x, y, z)
       return [p.a, p.b, p.z]
-    })
+    }, thickness)
   }
-  const result = oldTurn(step)
+  const result = oldTurn(step, thickness)
   return { ...result, points: result.points.map((p) => new Vector3(...project(p.x, p.y, p.z))) }
 }
 
 // For a mark inside the returning band the two adjacent knots have
 // the same axial tangent. Interpolate the transverse tangent as a vector,
 // including its rotation. This is the material map, not a shell edge.
-export function returnOnset() {
+export function returnOnset(thickness = gauge) {
   const turn = assembly(perTurn + 1).plus[2]
   function at(j: number, z: number) {
     const { x, y } = marks[j]
@@ -132,5 +132,5 @@ export function returnOnset() {
     }
     return hi
   }
-  return { back: at(backMark, -gauge / 2), front: at(frontMark, gauge / 2) }
+  return { back: at(backMark, -thickness / 2), front: at(frontMark, thickness / 2) }
 }

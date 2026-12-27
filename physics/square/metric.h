@@ -12,6 +12,9 @@ Limit metric(const Block &z, V normal, V u, V v, double l, double k) {
   if (l <= 0)
     return {0, 1e30};
   double lo = 1, hi = 1, sq = 0, tangent2 = 0;
+#ifdef JIN_KAMI
+  double lift = 1;
+#endif
   for (int i = 0; i < 64; i++) {
     V a = z.u[i], b = z.v[i], e = z.uu[i], f = z.uv[i], g = z.vv[i];
     double A = a.dot(normal), D = b.dot(normal);
@@ -25,6 +28,14 @@ Limit metric(const Block &z, V normal, V u, V v, double l, double k) {
            vv = v.dot(b) * 2 - v.sq();
     for (double h : {-2 * half, 2 * half}) {
       lo = min(lo, small(uu + h * E, uv + h * F, vv + h * H));
+      // For unit d, project the offset tangent onto Jd. Writing
+      // a = |Jd|^2 and b = d^T B d, it suffices to prove
+      // a - z*b >= .98 sqrt(a). AM-GM gives sqrt(a) <= (1+a)/2.
+      // Keep the historical certificate unchanged on the 71 um path.
+#ifdef JIN_KAMI
+      lift = min(lift, small(.51 * uu + .5 * h * E, .51 * uv + .5 * h * F,
+                             .51 * vv + .5 * h * H));
+#endif
       hi = max(hi, -small(-a.sq() + h * E, -a.dot(b) + h * F, -b.sq() + h * H));
     }
   }
@@ -36,7 +47,12 @@ Limit metric(const Block &z, V normal, V u, V v, double l, double k) {
           (sine * sqrt(tangent2) + (1 - sqrt(max(0., 1 - sine * sine))) * k) +
       pad;
   double delta = half * k / l;
-  return {sqrt(max(0., lo - loss)), sqrt(hi + loss + delta * delta)};
+  double lower = sqrt(max(0., lo - loss));
+#ifdef JIN_KAMI
+  if (lift - .5 * loss > .49 + pad)
+    lower = max(lower, .98);
+#endif
+  return {lower, sqrt(hi + loss + delta * delta)};
 }
 bool violates(const Block &z, int i) {
   V a = z.u[i], b = z.v[i], n = cross(a, b);

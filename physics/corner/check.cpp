@@ -58,8 +58,12 @@ int main(int argc, char **argv) {
       good = c.cover(patches, r.mid, r.K);
     }
     bool room = d.spacing(patches, .02, 5);
-    printf("%d %d %d %.12g %.12g %d %d %.10g %ld\n", spans++, r.bad, r.depth,
+    printf("%d %d %d %.12g %.12g %d %d %.10g %ld", spans++, r.bad, r.depth,
            r.lo, r.hi, good, room, r.K, c.pairs);
+#ifdef JIN_KAMI
+    printf(" %d", r.witness);
+#endif
+    putchar('\n');
     a.swap(b);
   }
   return spans ? 0 : 2;

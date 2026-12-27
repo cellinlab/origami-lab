@@ -1,12 +1,19 @@
+import { gauge } from './prefold.ts'
 import { sequenceMesh } from './sequenceMesh.ts'
 import { subdivide } from './subdivide.ts'
 import { broad, broadSteps, takeUp } from './loose.ts'
 
 // Track the material of the original neck shell including its two cut
 // ends. Limit the transverse span of edges where curvature develops.
-export function looseMesh(source = sequenceMesh(), fine = true) {
+export function looseMesh(source = sequenceMesh(), fine = true, thickness = gauge) {
   const { raw, first } = source
-  const rows = raw.slice()
+  if (!(thickness > 0 && Number.isFinite(thickness))) throw RangeError('paper thickness')
+  // Other thicknesses stop before the first tightening motion. The
+  // original handoff and narrow downstream packet belong to 71 µm.
+  const trial = thickness !== gauge
+  const rows = trial
+    ? raw.map(({ x, y, z }) => ({ x, y, z: (Math.sign(z) * thickness) / 2 }))
+    : raw.slice()
   const size = 0.18
   const { faces, parents } = subdivide(first.faces, raw.length, (i, j) => {
     if (!fine) return false
@@ -28,11 +35,11 @@ export function looseMesh(source = sequenceMesh(), fine = true) {
     rows.push({ x: (x + u) / 2, y: (y + v) / 2, z: (z + w) / 2 })
     return true
   })
-  const steps = broadSteps + takeUp
+  const steps = trial ? broadSteps : broadSteps + takeUp
   function frame(k: number) {
     if (!Number.isInteger(k) || k < 0 || k > steps) throw RangeError('wide fold')
     const out = new Float32Array(3 * rows.length)
-    if (!k || k === steps) {
+    if (!trial && (!k || k === steps)) {
       out.set(first.frame(k ? broadSteps : 0))
       for (let j = raw.length; j < rows.length; j++) {
         const [a, b] = parents[j - raw.length]
