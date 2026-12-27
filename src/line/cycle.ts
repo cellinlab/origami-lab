@@ -151,6 +151,7 @@ export type Stop = Pose & {
   score?: Score
   form?: number
   closing?: number
+  pressStroke?: number
   gather?: number
   leaf?: number
 }

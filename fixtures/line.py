@@ -11,6 +11,7 @@ from leaf import read_inputs, mounted
 import gather
 import preform
 import bridge as installed
+import nip
 import rod
 from pickup import assemble, components, d, out, root, verify
 
@@ -106,6 +107,8 @@ def layout():
         insert(name, body, color)
     for name, body, color in installed.take_parts(orient["take"]):
         insert(name, body, color)
+    for name, body, color in nip.mounted(nip.positions()[0]["tool"]):
+        insert(name, body, color)
     dst = out / "Line-01.step"
     machine.export(str(dst))
     back = cq.importers.importStep(str(dst))
@@ -170,6 +173,7 @@ def package():
             "specs/PREFORM.md",
             "specs/BRIDGE.md",
             "specs/CLOSING.md",
+            "specs/NIP.md",
             "specs/TAKE.md",
             "specs/SCORE.md",
             "specs/FOLDING.md",

@@ -64,15 +64,63 @@ test('All four ordered stacks are still far from flat', () => {
 test('Good feedback cannot authorize a flip and fast-forward cannot bypass a missing input', () => {
   const run = advanceRun(initial(), 1e6, virtualInput(), course)
   assert.equal(run.phase, 'tripped')
-  assert.equal(run.pos, 1519)
+  assert.equal(run.pos, 1528)
   assert.equal(run.log.at(-1)?.result, 'reject')
-  assert.match(logCSV(run, course), /B09-Q,1519,sheet,.*reject,0,12\.339\d+,6\.164/)
+  assert.match(logCSV(run, course), /B09-Q,1528,sheet,.*reject,0,12\.339\d+,6\.164/)
   assert.deepEqual(advanceRun(run, 1e6, virtualInput(), course), run)
   assert.deepEqual(advanceRun(prime(course), 1e6, virtualInput(), course), run)
   for (const g of course.gates.slice(0, -1)) {
-    const s = prime(course, g.id)
+    const s = advanceRun(prime(course, g.id), 1e6, virtualInput(g.id, course), course)
     assert.equal(s.phase, 'tripped')
     assert.equal(s.pos, g.at)
     assert.equal(s.log.at(-1)?.result, 'timeout')
   }
+})
+
+import { nipAt, nipRig, pressed, touch, clear, dock, punch } from '../src/line/nip.ts'
+test('Independent Z slides support first and unload before the forward stroke reverses', () => {
+  assert.deepEqual(nipRig(0), nipRig(clear))
+  assert.equal(prime(course, '', 'press').pos, branch + dock)
+  assert.equal(prime(course, '', 'clamped').pos, branch + pressed)
+  assert.equal(nipAt(touch - 1).hi, 138)
+  assert.equal(nipAt(touch - 1).lo, nipAt(touch).lo)
+  assert.ok(nipAt(touch + 1).lo < nipAt(touch).lo - 0.044)
+  assert.equal(nipAt(pressed + 1).lo, nipAt(pressed).lo)
+  assert.equal(nipAt(pressed + 1).hi, 138)
+  assert.equal(nipAt(pressed + 2).lo, 102.5)
+  assert.equal(nipAt(pressed + 2).y, punch.y)
+  assert.equal(nipAt(pressed + 3).y, punch.park)
+  assert.throws(() => nipAt(clear + 0.1), /travel/)
+  for (let t = 1; t <= clear; t++) {
+    const q = nipAt(t),
+      a = nipAt(t - 1)
+    const mid = inspectedFrame(branch + t - 0.5)
+    assert.equal(mid.closing, (q.k + a.k) / 2)
+    assert.equal(mid.pressStroke, t - 0.5)
+    if (a.y !== q.y) {
+      assert.equal(a.lo, 102.5)
+      assert.equal(a.hi, 138)
+      assert.equal(a.k, q.k)
+    }
+    if (t >= touch && t <= pressed) {
+      assert.equal(q.y, punch.y)
+      assert.ok(q.hi - q.lo - 2 * punch.r >= 4.95)
+      assert.ok(q.hi - q.lo < a.hi - a.lo)
+    }
+    const r = nipRig(t - 1),
+      s = nipRig(t)
+    for (const [i, p] of nipRig(t - 0.5).entries())
+      for (const j of [0, 1, 2])
+        assert.ok(Math.abs(p.center[j] - (r[i].center[j] + s[i].center[j]) / 2) < 1e-9)
+  }
+})
+test('Simulated loss of support must also stop the direct press shortcut', () => {
+  const run = prime(course, 'P-222', 'clamped')
+  assert.equal(run.phase, 'tripped')
+  assert.equal(run.pos, branch + touch - 1)
+  assert.equal(run.log.at(-1)?.fault, '底托未承载')
+  const v = inspectedFrame(run.pos)
+  assert.equal(nipAt(v.pressStroke!).hi, 138)
+  assert.equal(v.closing, dock)
+  assert.throws(() => virtualInput('B09-Q', course), /unknown/)
 })

@@ -7,6 +7,8 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
+Open `?mode=line&inspect=1&press=1` for the [opposed press forks](specs/NIP.md) at full stroke. Reset, select 直达压合, then 继续 to replay insertion, support, compression and withdrawal. The nominal tip gap closes from 19.77 to 4.95 mm on the existing sheet trajectory. The response to applied force remains unverified. [Press assemblies and printable crosspiece](public/line/B10-installed.zip).
+
 To inspect step 9, open `?mode=line&inspect=1`, select 直达收边, then 继续. The four grippers follow the same sheet through [382 extra strokes](specs/CLOSING.md). The edge moves from 23.62 to 12.34 mm off centre. All four probes see the intended layer order, but the worst summed air gap is still 6.16 mm. Inspection blocks the flip. The commissioning cycle below uses the earlier specimen for the B and C handoffs.
 
 Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before a four-point gripper lifts it 46 mm and carries it 250 mm to the inspection position. The neck and beak motions still run empty. Suppress any of 122 virtual inputs to test where the sequence stops. Export the event log as CSV.

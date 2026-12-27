@@ -1,4 +1,5 @@
 import { type Course, advanceRun, commissioning, initial, virtualInput } from './controller.ts'
+import { nipFrame, clear, gates as pressGates, nipDuration, dock, pressed } from './nip.ts'
 import { frame, formStart, type Stop } from './cycle.ts'
 import { foldedAt } from './preform.ts'
 import { strokes, inspect } from './closing.ts'
@@ -11,18 +12,29 @@ export function inspectionCourse(sheet: FormSheet): Course {
   return {
     gates: [
       ...gates,
-      { id: 'B09-Q', at: branch + strokes, signal: '测量纸层、空隙和边距', fault: '花瓣折未合拢' },
+      ...pressGates.map(([i, signal, fault]) => ({ id: 'P-' + i, at: branch + i, signal, fault })),
+      {
+        id: 'B09-Q',
+        at: branch + clear + 1,
+        signal: '测量纸层、空隙和边距',
+        fault: '花瓣折未合拢',
+      },
     ],
-    times: commissioning.times.slice(0, branch).concat(Array(strokes).fill(100)),
+    times: commissioning.times.slice(0, branch).concat(
+      Array.from({ length: clear }, (_, i) => nipDuration(i + 1)),
+      200,
+    ),
     finish: () => inspect(sheet, strokes),
   }
 }
 // Run all upstream checks on fast-forward. A suppressed signal still stops
 // the machine at the original checkpoint and prevents the shortcut.
-export function prime(course: Course, fault = '') {
+export function prime(course: Course, fault = '', target: 'edge' | 'press' | 'clamped' = 'edge') {
   if (!course.finish) throw Error('inspection only')
-  const prior = advanceRun(initial(), 1e6, virtualInput(fault), {
-    gates: course.gates.slice(0, -1),
+  const prior = advanceRun(initial(), 1e6, virtualInput(fault, course), {
+    gates: course.gates.filter(
+      (g) => g.at <= branch + (target === 'clamped' ? pressed : target === 'press' ? dock : 0),
+    ),
     times: course.times,
   })
   if (prior.phase === 'done') prior.phase = 'moving'
@@ -30,11 +42,10 @@ export function prime(course: Course, fault = '') {
 }
 export function inspectedFrame(t: number): Stop {
   if (t < branch) return frame(t)
-  if (t > branch + strokes) throw RangeError('unverified flip')
+  if (t > branch + clear + 1) throw RangeError('unverified flip')
   const f = t % 1
   return {
     ...frame(branch),
-    closing: Math.floor(t) - branch + f * f * (3 - 2 * f),
-    action: '四对夹指保持 · 对称收边',
+    ...nipFrame(Math.min(clear, Math.floor(t) - branch + f * f * (3 - 2 * f))),
   }
 }

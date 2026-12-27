@@ -80,8 +80,8 @@ export function initial(): Run {
   return { pos: 0, elapsed: 0, phase: 'moving', wait: 0, stable: 0, clock: 0, log: [] }
 }
 export type Read = (gate: Request, age: number) => { id: string; ok: boolean } | undefined
-export function virtualInput(missing?: string): Read {
-  if (missing && !requests.some((g) => g.id === missing))
+export function virtualInput(missing?: string, course: Course = commissioning): Read {
+  if (missing && !course.gates.some((g) => g.id === missing && g.id !== 'B09-Q'))
     throw RangeError('unknown simulated input')
   return (g, age) => ({
     id: g.id,

@@ -1,3 +1,4 @@
+import { nipRig } from './nip.ts'
 import { liftAt, heldAt, formAt, landedAt, withdrawAt } from './preform.ts'
 import { formScene } from './preformScene.ts'
 import type { FormSheet } from './preformSheet.ts'
@@ -190,6 +191,7 @@ export function drawLine(
     for (let j = -8; j <= 8; j++)
       holes.setMatrixAt(n++, new T.Matrix4().makeTranslation(13 * i, 13 * j, 0.03))
   scene.add(holes)
+  const pressNodes = formSheet ? nipRig().map(node) : []
   const pre = formSheet && formScene(scene, node, formSheet)
   const parked = gather && gatherAt(27, gather)
   const gripper = gather && gatherScene(scene, node, gather)
@@ -360,6 +362,8 @@ export function drawLine(
       gripper?.update(lower ? gatherAt(27 + lower, gather!) : parked!, false, holdFault, true)
     } else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
+    if (pressNodes.length)
+      nipRig(q.pressStroke).forEach((p, i) => pressNodes[i].position.fromArray(p.center))
     pre?.update(
       q.form,
       show,
@@ -501,6 +505,7 @@ export function drawLine(
     dispose() {
       resizeObserver.disconnect()
       orbit.dispose()
+      pressNodes.forEach((o) => o.geometry.dispose())
       pre?.dispose()
       gripper?.dispose()
       bay?.dispose()

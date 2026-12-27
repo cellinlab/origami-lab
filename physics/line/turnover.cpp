@@ -18,14 +18,15 @@ struct Pair {
 };
 int main(int argc, char **argv) {
   const string mode = argc == 3 ? argv[2] : "";
-  const bool closeFold = mode == "close" || mode == "close-f32";
+  const bool nip = mode == "nip" || mode == "nip-f32";
+  const bool closeFold = nip || mode == "close" || mode == "close-f32";
   const bool take = mode == "take" || mode == "take-f32";
   const bool carry = mode == "carry" || mode == "carry-f32";
   const bool back = mode == "back" || mode == "back-f32";
   const bool curl = mode == "curl" || mode == "curl-f32";
   const bool reverse = take || curl || carry || back || mode == "reverse";
   const bool installed = argc == 3 && (string(argv[2]) == "installed" || string(argv[2]) == "installed-f32");
-  const bool gpu = mode == "close-f32" || mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
+  const bool gpu = mode == "nip-f32" || mode == "close-f32" || mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
   if (argc != 2 && !reverse && !installed && !closeFold)
     return 2;
   ifstream f(argv[1], ios::binary);
@@ -44,7 +45,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (closeFold ? (frames != 383 || hold || count<190) : take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (closeFold ? (frames != (nip ? 391 : 383) || hold || count<190) : take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -53,6 +54,7 @@ int main(int argc, char **argv) {
       cin >> t.name >> t.rotor >> t.p.x >> t.p.y >> t.p.z >> t.s.x >> t.s.y >>
           t.s.z;
       t.radius = 0;
+      if (nip && t.name.starts_with("nip-ball")) t.radius = 2.40;
       if (t.name == "handoff-tip")
         t.radius = 3.18;
       if ((t.rotor || (take && t.name.starts_with("take-turn-"))) && t.name.find("-pad") != string::npos)
@@ -102,7 +104,7 @@ int main(int argc, char **argv) {
       throw runtime_error("wrong reverse motion");
     if (installed && (b.k != 384 + clamp(t - 10, 0, 126) || b.flipped != int(t >= 138)))
       throw runtime_error("wrong installed motion");
-    if (closeFold && (b.flipped || b.z != 120 || b.k != 510+t))
+    if (closeFold && (b.flipped || b.z != 120 || b.k != 510+(nip ? min(t,219)+clamp(t-223,0,163) : t)))
       throw runtime_error("wrong closing stroke");
     if (b.k > (closeFold ? 892 : curl ? 530+int(last) : reverse ? 530 : 510) || (t && (b.k < a.k - int(back||curl) || b.k > a.k + 1)))
       throw runtime_error("frame jump");

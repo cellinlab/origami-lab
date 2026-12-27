@@ -9,6 +9,7 @@ import trimesh
 from pickup import out, root, verify, components, tube
 import rod
 import preform
+import nip
 
 files = [
     "B10-layout.json",
@@ -16,6 +17,7 @@ files = [
     "B10-report.json",
     "B09-close-layout.json",
     "B09-close.csv",
+    *nip.files,
     "B10-sleeve-fit.stl",
     "B11-bore-fit.stl",
     "B10-bushing.stl",
@@ -184,6 +186,7 @@ def package(palette):
     with (out / "B10-travel.csv").open() as f:
         trace = list(csv.DictReader(f))
     bundle = [out / name for name in files]
+    bundle.extend(nip.package(mounted, palette))
     with (out / "B09-close.csv").open() as f:
         close = list(csv.DictReader(f))
     end = json.loads((out / "B09-close-layout.json").read_text())
@@ -240,6 +243,7 @@ def package(palette):
             root / "specs/BRIDGE.md",
             root / "specs/TAKE.md",
             root / "specs/CLOSING.md",
+            root / "specs/NIP.md",
             root / "LICENSE",
         ]
     )

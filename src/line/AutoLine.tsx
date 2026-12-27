@@ -1,3 +1,4 @@
+import { nipAt, dock, touch, pressed, clear, punch } from './nip.ts'
 import { inspect, screenMM } from './closing.ts'
 import { inspectedFrame, branch, inspectionCourse, prime } from './inspection.ts'
 import { useMemo, useState, useEffect, useRef } from 'react'
@@ -79,7 +80,11 @@ export function AutoLine({
   const stages = quality ? acceptance : route
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
-  const [state, set] = useState(initial)
+  const [state, set] = useState(() =>
+    quality && new URLSearchParams(location.search).get('press') === '1'
+      ? prime(course, '', 'clamped')
+      : initial(),
+  )
   const [playing, play] = useState(false)
   const [speed, rate] = useState(8)
   const [fault, inject] = useState('')
@@ -88,6 +93,8 @@ export function AutoLine({
     done = state.phase === 'done',
     alarm = state.phase === 'tripped'
   const gate = currentRequest(state, course)
+  const tools =
+    q.pressStroke !== undefined && q.pressStroke >= dock ? nipAt(q.pressStroke) : undefined
   const failedShape = state.log.at(-1)?.result === 'reject'
   const reading = q.closing === undefined ? undefined : inspect(sheet, q.closing)
   const material = quality
@@ -130,7 +137,7 @@ export function AutoLine({
     if (!playing || done || alarm) return
     let lastTime = performance.now(),
       id = 0
-    const read = virtualInput(fault)
+    const read = virtualInput(fault, course)
     const tick = (now: number) => {
       const delta = Math.max(0, Math.min(100, now - lastTime)) * speed
       lastTime = now
@@ -145,6 +152,15 @@ export function AutoLine({
     set(initial())
     inject('')
   }
+  const pose = q.pressStroke ?? 0
+  const pressLabel =
+    pose === clear || pose === dock
+      ? '压叉停放'
+      : pose >= touch && pose <= pressed
+        ? '四点压合'
+        : pose > pressed
+          ? '卸载退叉'
+          : '压叉进场'
   const msg = alarm
     ? gate.fault
     : done
@@ -244,9 +260,11 @@ export function AutoLine({
                 : alarm
                   ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
                   : quality
-                    ? reading
-                      ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
-                      : '从 A 站开始，或快进至翻面前。第 9 步收边后根据纸形停机检查。'
+                    ? tools && pose !== clear
+                      ? '下叉先托，上叉再压。球头间距包含纸厚和层间空气，撤叉时夹指继续保持。'
+                      : reading
+                        ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
+                        : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
                     : done
                       ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
                       : loaded
@@ -258,19 +276,37 @@ export function AutoLine({
                             : '试件由前方夹架保持。后续为空载行程。'}
             </p>
             {quality && !state.pos && (
-              <button
-                className="jump-close"
-                disabled={playing}
-                onClick={() => {
-                  set(prime(course, fault))
-                  play(false)
-                }}
-              >
-                直达收边
-              </button>
+              <div className="jump-row">
+                <button
+                  className="jump-close"
+                  disabled={playing}
+                  onClick={() => {
+                    set(prime(course, fault))
+                    play(false)
+                  }}
+                >
+                  直达收边
+                </button>
+                <button
+                  disabled={playing}
+                  className="jump-close"
+                  onClick={() => {
+                    set(prime(course, fault, 'press'))
+                    play(false)
+                  }}
+                >
+                  直达压合
+                </button>
+              </div>
             )}
             {quality && reading && (
               <div className="inspection">
+                {tools && (
+                  <div className="press-gap">
+                    {pressLabel}
+                    <b>球面间距 {(tools.hi - tools.lo - 2 * punch.r).toFixed(2)} mm</b>
+                  </div>
+                )}
                 <div>
                   侧边距中线 <b>{reading.offset.toFixed(2)} mm</b>
                 </div>
@@ -338,6 +374,9 @@ export function AutoLine({
             >
               <ArrowDownToLine size={17} />
               导出本轮确认记录
+            </a>
+            <a className="bench-link" href="?mode=line&inspect=1&press=1">
+              看第 9 步压合终点 ↗
             </a>
             <a className="bench-link" href="?mode=line&take=1">
               看 C 站夹持取件 ↗

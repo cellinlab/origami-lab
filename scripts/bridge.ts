@@ -1,3 +1,5 @@
+import { nipRig } from '../src/line/nip.ts'
+import { exportNip } from './nip.ts'
 import { exportClosing } from './closing.ts'
 import { takeCheck } from '../src/line/takeCheck.ts'
 import { takePlan } from './takeSweep.ts'
@@ -66,7 +68,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
   const { poses, drive, summary } = trial
   const take = takeCheck(trial, sheet, spline)
   const parked = poses[0].world.slice(0, summary.parts)
-  const transport = checkGather(spline, undefined, parked)
+  const transport = checkGather(spline, undefined, parked.concat(nipRig()))
   const base = turnaround(lineSheet())
   let deviation = 0
   for (const { q } of poses.slice(clampAt, landedAt + 1)) {
@@ -309,6 +311,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     take,
     takeSweeps,
     closing: exportClosing(sheet, poses[foldedAt], check),
+    press: exportNip(trial, spline, sheet, check),
     coverage,
     reverse: rev,
     hash: ref.hash,

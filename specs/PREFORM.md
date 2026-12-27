@@ -67,6 +67,8 @@ node scripts/formSolid.ts
 uv run --python 3.13 --with numpy==2.5.5 --with ipctk==1.6.2 python physics/petal/form_mesh.py
 node scripts/line.ts
 node --test tests/preform.test.ts
+python physics/line/take.py
+python physics/line/press_load.py
 python fixtures/line.py
 ```
 
