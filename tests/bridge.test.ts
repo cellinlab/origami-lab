@@ -1,3 +1,4 @@
+import { support, survey } from '../src/line/transit.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -22,6 +23,13 @@ import {
   turnedAt,
   landedAt,
   withdrawAt,
+  lockAt,
+  splitAt,
+  arriveAt,
+  surveyAt,
+  unloadAt,
+  rejoinAt,
+  retract,
   wingsOut,
   backSeal,
   clearedAt,
@@ -34,7 +42,7 @@ import {
   station,
 } from '../src/line/preform.ts'
 import { checkTransfer, interlocks } from '../src/line/preformCheck.ts'
-import { advance, frame, formStart } from '../src/line/cycle.ts'
+import { advance, frame, formStart, d, head } from '../src/line/cycle.ts'
 import { turnaround } from '../src/line/turnover.ts'
 
 const sheet = unpackForm(
@@ -86,8 +94,14 @@ test('Deployment, the loaded turn, rear fork, and empty reset clear the shared l
   const { summary, poses } = checkBridge(sheet, spline)
   assert.ok(summary.entry.extended < -6 && summary.entry.budget > 3.86)
   assert.equal(summary.spins, 2)
-  assert.equal(summary.parts, 57)
-  assert.deepEqual(poses[0].world, poses[formLast].world)
+  assert.equal(summary.parts, 61)
+  const home = poses[0].world,
+    returned = poses[formLast].world
+  assert.deepEqual(
+    home.filter((p) => p.group !== 'tongue'),
+    returned.filter((p) => p.group !== 'tongue'),
+  )
+  assert.equal(returned.find((p) => p.id === 'A04-tongue-post')!.center[1], 136)
   assert.ok(summary.parked > 2e6 && summary.pairs > 8e6 && summary.radius < 91)
   assert.ok(summary.contacts.every((q) => q.margin > 0.3))
   assert.equal(s[heldAt].axis, station.home)
@@ -96,7 +110,7 @@ test('Deployment, the loaded turn, rear fork, and empty reset clear the shared l
   assert.equal(s[foldedAt].sheetZ, station.gather)
   assert.equal(s[landedAt].receiver, 0)
   assert.ok(s[withdrawAt].paper && s[withdrawAt].landed && !s[withdrawAt].grip)
-  assert.ok(!s[withdrawAt + 1].paper)
+  assert.ok(s[withdrawAt + 1].paper && s[withdrawAt + 1].front)
 })
 test('Grip before vent, twins before release and rotation clearance are enforced', () => {
   const bad = (t: number, key: string) => () =>
@@ -126,7 +140,7 @@ test('Grip before vent, twins before release and rotation clearance are enforced
 })
 test('The rear support screen includes offset torsion, self weight and the paper load', () => {
   const f = forkFlex()
-  assert.ok(f.bend > 0.02 && f.total > 0.032 && f.total < 0.0321)
+  assert.ok(f.bend > 0.02 && f.total > 0.0383 && f.total < 0.0384)
   assert.ok(forkFlex(0).bend > 0 && forkFlex(40).total > f.total)
   assert.ok(forkFlex(30, 65, 2000, 770).total > 3)
   assert.throws(() => forkFlex(-1))
@@ -209,4 +223,55 @@ test('Failure injection keeps only acknowledged vacuum and probe states in the c
   assert.ok(!stopped(backReturn).tip && stopped(backReturn).rod)
   assert.ok(!stopped(reseatAt).front)
   assert.ok(s[backExchange].rod && s[backReturn].tip)
+})
+
+test('B11 translates the two loaded seats, with the same end net and the rear beam stationary', () => {
+  const original = sheet.skin(s[withdrawAt].k)
+  for (let j = 0; j <= 40; j++) {
+    const tick = frame(formStart + splitAt + j / 40)
+    const q = formAt(tick.form!)
+    const parts = tool.parts(tick.form!)
+    assert.ok(q.front && q.landed && q.paper && !q.grip)
+    assert.strictEqual(sheet.skin(q.k, q.reverseK), original)
+    assert.equal(q.axis, station.clear)
+    assert.equal(q.tongue, 1)
+    assert.equal(q.split, retract)
+    assert.ok(Math.abs(q.cart - tick.tray) < 1e-8)
+    const find = (name: string) => parts.find((p) => p.id === name)!
+    for (const cup of ['socket-cup', 'catch-cup']) assert.equal(find(cup).center[0], q.cart)
+    assert.equal(find('fork-pilot').center[0], 30)
+    for (const i of [0, 1]) {
+      const shoe = find('fork-sole' + i)
+      assert.equal(shoe.center[2] - shoe.size[2] / 2, d.deck)
+    }
+  }
+  assert.equal(s[arriveAt].cart, d.pitch)
+  assert.ok(
+    s.slice(arriveAt, unloadAt + 1).every((q) => q.cart === d.pitch && q.paper && q.shoe === 1),
+  )
+  assert.ok(!s[unloadAt + 1].paper)
+  assert.equal(s[rejoinAt].cart, 0)
+  const tip = head(frame(formStart + surveyAt), 2)
+  assert.deepEqual(tip, { x: 280, y: -32, z: 128 })
+  const margin = survey(original, tip.z)
+  assert.ok(margin.gap > 2.37 && margin.parked > 9.64)
+  assert.throws(() => survey(original, tip.z - 3), /probe into/)
+})
+test('B11 aborts on moving too soon, changing the sheet, and obstructed return', () => {
+  const bad = (t: number, change: Partial<(typeof s)[number]>) => () => {
+    const q = { ...s[t], ...change }
+    interlocks(q)
+    checkTransfer(s[t - 1], q, t)
+  }
+  assert.throws(bad(lockAt, { shoe: 0 }), /unlocked/)
+  assert.throws(bad(splitAt, { tongue: 0 }), /uncaptured/)
+  assert.throws(bad(arriveAt, { split: 15 }), /blocked/)
+  assert.throws(bad(arriveAt, { front: false }), /vacuum/)
+  assert.throws(bad(arriveAt, { axis: station.home }), /uncaptured/)
+  assert.throws(bad(surveyAt, { cz: 125 }), /C probe/)
+  assert.throws(bad(surveyAt, { paper: false }))
+  assert.throws(bad(rejoinAt, { shoe: 0 }), /unlocked/)
+  assert.ok(support().pass && support().need > 5.67 && support().need < 5.68)
+  assert.ok(!support(5).pass && !support(8, 1).pass && !support(8, 2.5, 0.001).pass)
+  assert.throws(() => support(8, 0))
 })

@@ -7,7 +7,9 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
-Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A to B. After simulated removal at B, the line runs empty through C and returns the carrier. Suppress any of 93 virtual inputs to test where the sequence stops. Export the event log as CSV.
+Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before virtual removal. The neck and beak motions still run empty. Suppress any of 108 virtual inputs to test where the sequence stops. Export the event log as CSV.
+
+Open `?mode=line&transfer=1` to inspect the detachable fork, the loaded 280 mm move and the C probe clearance. [Assembly and bore coupon](public/line/B10-installed.zip).
 
 Open `?mode=line` for manual inspection. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
 

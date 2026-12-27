@@ -31,7 +31,7 @@ class PreformKit(unittest.TestCase):
             rows = list(
                 csv.DictReader(kit.read("B07-travel.csv").decode().splitlines())
             )
-            self.assertEqual(len(rows), 773)
+            self.assertEqual(len(rows), 788)
             self.assertEqual(len(stops), len(rows))
             self.assertEqual(data["sequence"][data["liftAt"]]["k"], 312)
             for r, q, pose in zip(rows, stops, data["sequence"], strict=True):
@@ -39,8 +39,8 @@ class PreformKit(unittest.TestCase):
                 self.assertEqual(bool(r["gate"]), q["gate"])
                 self.assertEqual(r["action"], q["action"])
                 self.assertEqual(int(r["k"]), pose["k"])
-                self.assertAlmostEqual(float(r["z"]), q["z"] + 44)
-                self.assertAlmostEqual(float(r["y"]), q["y"])
+                self.assertAlmostEqual(float(r["cz" if pose["cart"] else "z"]), q["z"] + 44)
+                self.assertAlmostEqual(float(r["cy" if pose["cart"] else "y"]), q["y"])
             report = json.loads(kit.read("B07-report.json"))
             solid = json.loads(kit.read("B07-solid.json"))
             self.assertEqual(report["hash"], solid["hash"])

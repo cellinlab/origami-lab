@@ -1,3 +1,4 @@
+import { support, survey } from '../src/line/transit.ts'
 import { backDrive } from './backDrive.ts'
 import { reverseSheet } from './reverseSheet.ts'
 import { checkContact } from './reverseContact.ts'
@@ -20,6 +21,12 @@ import {
   turnedAt,
   landedAt,
   withdrawAt,
+  lockAt,
+  splitAt,
+  arriveAt,
+  surveyAt,
+  unloadAt,
+  rejoinAt,
   wingsOut,
   backSeal,
   clearedAt,
@@ -78,6 +85,9 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
           ].join(' '),
           ...local.concat(rest).map((p) => {
             const c = [...p.center]
+            // Subtract sheet translation in world space. For rotor-local
+            // points the flipped local X axis points towards the A station.
+            c[0] += rotating(p) ? q.cart : -q.cart
             if (rotating(p)) c[2] += q.axis - q.sheetZ
             return [p.id, Number(rotating(p)), ...c, ...p.size].join(' ')
           }),
@@ -106,6 +116,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     })
   const sweeps = check(grid, 'installed', plan(poses.slice(heldAt, wingsOut + 1), false))
   const backSweeps = check(backGrid, 'back', plan(poses.slice(landedAt, withdrawAt + 1), true))
+  const carrySweeps = check(backGrid, 'carry', plan(poses.slice(withdrawAt, unloadAt + 1), true))
   const stations = [
     exchangeAt,
     heldAt,
@@ -124,10 +135,26 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     backHold,
     reseatAt,
     withdrawAt,
+    lockAt,
+    splitAt,
+    arriveAt,
+    surveyAt,
+    unloadAt,
+    rejoinAt,
   ]
   const layouts = stations.map((i) => ({
     i,
     parts: poses[i].world.slice(0, summary.parts),
+    carrier:
+      i > withdrawAt
+        ? poses[i].rest.filter(
+            (p) =>
+              p.group === 'tray' ||
+              p.group.startsWith('finger') ||
+              p.group === 'tool2' ||
+              p.group === 'y2',
+          )
+        : undefined,
     // Include the real probe carriage and head in both inspection poses.
     tools:
       i === backInsert || i === backExchange
@@ -142,6 +169,12 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     q.axis,
     q.angle,
     q.receiver,
+    q.cart,
+    q.tongue,
+    q.shoe,
+    q.split,
+    q.cy,
+    q.cz,
     q.grip,
     q.landed,
     q.rearOpen,
@@ -166,6 +199,12 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         'axisZ',
         'angle_rad',
         'offsetY',
+        'trayX',
+        'lowerWithdrawn',
+        'shoeStroke',
+        'splitY',
+        'probeCY',
+        'probeCZ',
         'grip',
         'landed',
         'rearOpen',
@@ -193,11 +232,14 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
   writeFileSync(dir + 'layout.json', JSON.stringify(layouts))
   const audit = {
     ...summary,
+    carrierLoad: support(),
+    survey: survey(sheet.skin(sheet.last)),
     station,
     transport,
     deviation,
     sweeps,
     backSweeps,
+    carrySweeps,
     coverage,
     reverse: rev,
     hash: ref.hash,

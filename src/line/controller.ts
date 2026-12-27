@@ -1,11 +1,11 @@
 // Offline sequencer. Preview time is a dimensionless playback clock scaled
 // in ms. No pin numbers, actuator timing or motion commands are generated.
 import { path, last, previewDelta, formStart, gatherStart, d, type Stop } from './cycle.ts'
-import { sequence, withdrawAt } from './preform.ts'
+import { sequence, unloadAt } from './preform.ts'
 import { program } from './leaf.ts'
 import { gatherTimeline } from './gather.ts'
 
-export const unload = formStart + withdrawAt
+export const unload = formStart + unloadAt
 export const clearance = unload + 1
 const routeCheck: Record<number, [string, string]> = {
   0: ['单张与四角定位', '双张或偏斜'],
@@ -48,7 +48,7 @@ function compile() {
     if (at === gatherStart + 12) add(at - 1, '前排独立承载', '前排承载不足')
     else if (at === clearance) {
       add(unload, '外部取件端已接手', '取件未确认')
-      add(clearance, '双座与托盘已清空', '取件区仍占用')
+      add(clearance, '双座上的试件已取走', '取件区仍占用')
     } else if (q.gate) add(at, ...check(q))
   })
   add(last, '空托盘回到 A 站', '托盘未归位')

@@ -58,7 +58,7 @@ export const gatherTimeline = [
   ['翻回前排', ''],
   ['空载返回 A 站', ''],
   ['前排复位，下吸座持纸', '滑座未复位'],
-  ['试台切换，空座退回', '退座未确认'],
+  ['确认空座已退回', '退座未确认'],
 ] as const
 export const gatherLabels = [
   ['取纸', 0],

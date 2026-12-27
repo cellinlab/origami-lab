@@ -24,7 +24,13 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
   const engaged =
     (lower && q.lower) || (isSide ? q.sides : prop ? q.prop : site === 'tip' ? q.tip : q.top)
   const x = isSide ? q.sx * (site === 'right' ? 1 : -1) : 0
-  const y = lower ? travel.lowerY : isSide ? q.sy : prop ? q.py : q.y
+  const y = lower
+    ? T.MathUtils.lerp(travel.lowerY, travel.receiverPark, q.tongue)
+    : isSide
+      ? q.sy
+      : prop
+        ? q.py
+        : q.y
   const z = lower ? d.deck + travel.lowerSeat : isSide ? q.sz + 6 : prop ? q.pz - 3 : q.z + 8
   const up = !lower && !prop
   const a = (2 * Math.PI * i) / sectors,
@@ -147,12 +153,13 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       const o = assembly[i]
       if (!o) return
       o.position.fromArray(installedWorld(p, q).center)
-      if (p.id === 'fork-piston') o.scale.z = p.size[2] / home[i].size[2]
+      if (p.id === 'fork-piston' || p.id.startsWith('fork-sole'))
+        o.scale.z = p.size[2] / home[i].size[2]
       o.rotation.y = rotating(p) ? q.angle : 0
       o.visible = !(section && rotating(p) && o.position.x < 0)
     })
     mesh.rotation.y = q.angle
-    mesh.position.z = q.sheetZ
+    mesh.position.set(q.cart, 0, q.sheetZ)
     const start = section && q.angle === 0 ? faces.half : 0
     geo.setDrawRange(start, section ? faces.half : faces.all.count)
     mesh.visible = t !== undefined && show && q.paper
@@ -186,6 +193,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       cup.visible = t !== undefined || (name !== 'crown' && name !== 'lower')
       if (!cup.visible) continue
       if (name === 'frontSeat' || name === 'rearSeat') {
+        cup.position.x = q.cart
         const rear = name === 'rearSeat'
         const cy = q.receiver + (rear ? rotor.rearY : rotor.frontY)
         const seat = station.land - rotor.landZ + (rear ? 38.5 : 60.7 - q.drop)

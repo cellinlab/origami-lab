@@ -24,6 +24,13 @@ import {
   raisedAt,
   landedAt,
   withdrawAt,
+  lockAt,
+  splitAt,
+  arriveAt,
+  unloadAt,
+  rejoinAt,
+  retract,
+  surveyZ,
   wingsOut,
   backSeal,
   clearedAt,
@@ -46,6 +53,39 @@ function assertApart(a: Part, b: Part, c: Part, e: Part, index: number) {
   if (crossing(a, b, c, e)) throw Error(['B07', index, a.id, b.id].join(' '))
 }
 export function interlocks(q: Form) {
+  if (
+    q.cart < 0 ||
+    q.cart > d.pitch ||
+    q.shoe < 0 ||
+    q.shoe > 1 ||
+    q.split < 0 ||
+    q.split > retract ||
+    q.tongue < 0 ||
+    q.tongue > 1
+  )
+    throw Error('B11 limits')
+  if (
+    q.split &&
+    (q.shoe !== 1 ||
+      q.tongue !== 1 ||
+      q.axis !== station.clear ||
+      q.receiver ||
+      q.outside !== 1 ||
+      q.grip)
+  )
+    throw Error('B11 uncaptured')
+  if (q.cart && (q.split !== retract || q.y !== 0 || q.z !== d.deck + d.park))
+    throw Error('B11 blocked')
+  if (
+    (q.cy || q.cz !== d.deck + d.park) &&
+    (q.cart !== d.pitch ||
+      !q.paper ||
+      q.cz < surveyZ ||
+      q.cy > 0 ||
+      q.cy < -32 ||
+      (q.cz < d.deck + d.park && q.cy !== -32))
+  )
+    throw Error('C probe')
   if (q.drop < 0 || q.drop > frontStroke || (q.front && (q.tip || q.drop || !q.landed)))
     throw Error('conflicting vacuum')
   if (
@@ -197,6 +237,29 @@ export function exposed(
 }
 
 export function checkTransfer(prev: Form, q: Form, t: number) {
+  if (
+    t > withdrawAt &&
+    t <= unloadAt &&
+    (!prev.paper || !q.paper || !q.front || !q.landed || q.drop || q.reverseK || q.grip)
+  )
+    throw Error('lost transport vacuum')
+  if (t >= lockAt && t <= rejoinAt && q.shoe !== 1) throw Error('unlocked cassette')
+  if (t >= splitAt && t < rejoinAt && q.split !== retract) throw Error('rear coupling')
+  if (t >= arriveAt && t <= unloadAt + 1 && q.cart !== d.pitch) throw Error('wrong dock')
+  if (prev.paper !== q.paper && (t !== unloadAt + 1 || prev.cy || prev.cz !== d.park + d.deck))
+    throw Error('early unloading')
+  if (
+    q.cart !== prev.cart &&
+    [q, prev].some(
+      (p) =>
+        p.split !== retract ||
+        p.shoe !== 1 ||
+        p.cy ||
+        p.cz !== d.deck + d.park ||
+        p.paper !== q.paper,
+    )
+  )
+    throw Error('moving transfer')
   if (t <= liftAt && (q.ballY !== rodHome.ballY || q.ballZ !== rodHome.ballZ || q.rod))
     throw Error('early rod')
   if (t > liftAt && t <= exchangeAt && !q.tip) throw Error('released before support')

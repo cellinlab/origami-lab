@@ -19,7 +19,7 @@ import { mm } from '../src/models/crane/pattern.ts'
 test('Line layout passes whole-segment sweep and parks before every transfer', () => {
   const { parts, pairs, transfers, intervals } = check()
   assert.equal(intervals, last)
-  assert.equal(transfers, 3)
+  assert.equal(transfers, 5)
   assert.equal(pairs, (last * parts * (parts - 1)) / 2)
   const bad = path.map((q) => ({ ...q }))
   const before = bad.findIndex((q) => q.tray === 0) - 1

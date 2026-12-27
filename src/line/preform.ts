@@ -7,8 +7,22 @@ import type { Part, XYZ } from './machine.ts'
 // B07 / B08. Machine mm, global Z. The upper head is the existing
 // B09 slide. Its rigid stem ends 8 mm above the nominal tool origin.
 // Absolute heights. The receiver translates on a separate rear guide.
-export const station = { home: 202, close: 80, gather: 120, turn: 186, land: 124, dock: 196 }
+export const station = {
+  home: 202,
+  clear: 224,
+  close: 80,
+  gather: 120,
+  turn: 186,
+  land: 124,
+  dock: 196,
+}
 export const rest = {
+  cart: 0,
+  tongue: 0,
+  shoe: 0,
+  split: 0,
+  cy: 0,
+  cz: d.deck + d.park,
   axis: station.home,
   angle: 0,
   spread: 1,
@@ -253,14 +267,42 @@ emit('双座保持，松开两侧夹指', { grip: false, spread: 1 })
 emit('两侧夹指向外撤出', { outside: 1 }, '夹指未退清')
 export const withdrawAt = sequence.length - 1
 mark('夹指退清')
-// Actual delivery to the next folding operation is still open. Only
-// reset the empty machine after a distinct, acknowledged unload.
+// B11. Split the receiving fork at Y=80. Handoff happens under its
+// steel spine, keeping both suction seats and the very same material grid.
+export const retract = 42
+export const surveyZ = 128
+emit('夹指保持张开，空架升至让行位', { axis: station.clear }, '转架未让行')
+emit('上吸头回到停车位', { y: rest.y }, '吸头未停车')
+emit('底部吸座退到托盘外', { tongue: 1 }, '底座未退清')
+emit('前后两只磁靴吸合托盘', { shoe: 1 }, '磁靴未锁定')
+export const lockAt = sequence.length - 1
+mark('托盘接叉')
+emit('复核双路真空与托盘接管', {}, '移载真空不足')
+emit('后梁解锁，沿导向退出 42 mm', { split: retract }, '后梁未脱开')
+export const splitAt = sequence.length - 1
+mark('后梁分离')
+emit('两座保持，托盘带纸移至 C 站', { cart: d.pitch }, 'C 站未到位')
+export const arriveAt = sequence.length - 1
+mark('带纸到 C')
+emit('C 站推杆对准前吸座', { cy: -32 }, '推杆偏位')
+emit('沿前吸座轴线试探上层净空', { cz: surveyZ }, '纸拱超高')
+export const surveyAt = sequence.length - 1
+mark('纸面探位')
+emit('C 站推杆升起', { cz: rest.cz }, '推杆未升起')
+emit('C 站推杆复位，保持双座', { cy: 0 }, '推杆未停车')
+export const unloadAt = sequence.length - 1
+mark('C 站待取')
 emit(
-  '假定试件已取走，释放双座',
+  '外部取走试件，释放双座',
   { landed: false, front: false, rearOpen: 0, rearOut: 0, paper: false },
   '取件未确认',
 )
-emit('空架升起', { axis: station.turn })
+emit('空托盘带前叉返回 B 站', { cart: 0 }, '前叉未归位')
+emit('插合后梁并锁紧', { split: 0 }, '后梁未锁紧')
+export const rejoinAt = sequence.length - 1
+emit('收回磁靴，后梁接回前叉', { shoe: 0 }, '磁靴未松开')
+emit('上吸头避开回转区', { y: -95 }, '上吸头未退出')
+emit('空架降至回转位', { axis: station.turn })
 emit('接纸座退出', { receiver: station.dock })
 emit('空夹指收回转动范围', { outside: 0 })
 emit('锁紧空夹指', { spread: 0 })
@@ -285,6 +327,12 @@ export function formAt(t: number, failure?: string): Form {
     landed: a.landed && b.landed,
   }
   for (const key of [
+    'cart',
+    'tongue',
+    'shoe',
+    'split',
+    'cy',
+    'cz',
     'rearOut',
     'rearOpen',
     'drop',

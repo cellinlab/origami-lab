@@ -13,6 +13,12 @@ import {
   turnedAt,
   landedAt,
   withdrawAt,
+  lockAt,
+  splitAt,
+  arriveAt,
+  surveyAt,
+  unloadAt,
+  rejoinAt,
   backSeal,
   backInsert,
   backExchange,
@@ -33,6 +39,8 @@ export function FormPanel({
   fault,
   flex,
   setLoadN,
+  clamp,
+  setPreload,
   sheet,
   jump,
   profile,
@@ -43,6 +51,8 @@ export function FormPanel({
   change,
   limit,
 }: {
+  clamp: { need: number; pass: boolean; preload: number }
+  setPreload: (n: number) => void
   fault?: string
   flex: { total: number; force: number }
   setLoadN: (load: number) => void
@@ -65,63 +75,81 @@ export function FormPanel({
     readSite(a, site)
       .lerp(readSite(b, site), q.k % 1)
       .sub(readSite(sheet.skin(0), site))
-  const picking = time >= landedAt && time <= withdrawAt
+  const carrying = time >= withdrawAt && time <= rejoinAt + 1
+  const picking = time >= landedAt && time < withdrawAt
   const flipping = time >= heldAt
   const relay = time >= liftAt
-  const stops = picking
-    ? phases.filter((p) => p.at >= landedAt && p.at <= withdrawAt)
-    : flipping
-      ? phases.filter(
-          (p) => p.at >= heldAt && (p.at <= landedAt || p.at === backHold || p.at >= withdrawAt),
-        )
-      : relay
-        ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
-        : phases.filter((p) => p.at <= liftAt)
+  const stops = carrying
+    ? phases.filter((p) => p.at >= withdrawAt)
+    : picking
+      ? phases.filter((p) => p.at >= landedAt && p.at <= withdrawAt)
+      : flipping
+        ? phases.filter(
+            (p) => p.at >= heldAt && (p.at <= landedAt || p.at === backHold || p.at >= withdrawAt),
+          )
+        : relay
+          ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
+          : phases.filter((p) => p.at <= liftAt)
   const load = sideLoad(sidePressure)
-  const numbers = picking
+  const numbers = carrying
     ? [
-        ['纸角升高', q.tipRise],
-        ['前座下降', q.drop],
-        ['球心 Z', q.ballZ],
+        ['托盘 X', q.cart],
+        ['后梁退出', q.split],
+        ['C 站杆端 Z', q.cz],
       ]
-    : flipping
+    : picking
       ? [
-          ['转轴高度', q.axis],
-          ['翻转角', (q.angle * 180) / Math.PI],
-          ['双座距接纸位', q.receiver],
+          ['纸角升高', q.tipRise],
+          ['前座下降', q.drop],
+          ['球心 Z', q.ballZ],
         ]
-      : relay
+      : flipping
         ? [
-            ['球心 Y', q.ballY],
-            ['球心 Z', q.ballZ],
-            ['纸角升高', dr('tip').z],
+            ['转轴高度', q.axis],
+            ['翻转角', (q.angle * 180) / Math.PI],
+            ['双座距接纸位', q.receiver],
           ]
-        : q.step === 9
+        : relay
           ? [
-              ['上层升高', dr('tip').z],
-              ['底层移动', dr('lower').length()],
-              ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+              ['球心 Y', q.ballY],
+              ['球心 Z', q.ballZ],
+              ['纸角升高', dr('tip').z],
             ]
-          : [
-              ['纸边距中线', Math.abs(offset)],
-              ['背面移动', dr('back').length()],
-              ['托臂高度', q.pz],
-            ]
+          : q.step === 9
+            ? [
+                ['上层升高', dr('tip').z],
+                ['底层移动', dr('lower').length()],
+                ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+              ]
+            : [
+                ['纸边距中线', Math.abs(offset)],
+                ['背面移动', dr('back').length()],
+                ['托臂高度', q.pz],
+              ]
   return (
     <>
       <div className="leaf-run">
         <button
-          onClick={() => jump(picking ? landedAt : flipping ? heldAt : relay ? liftAt : 0, true)}
+          onClick={() =>
+            jump(
+              carrying ? withdrawAt : picking ? landedAt : flipping ? heldAt : relay ? liftAt : 0,
+              true,
+            )
+          }
         >
-          {picking
-            ? '从双座接纸播放'
-            : flipping
-              ? '从夹持播放'
-              : relay
-                ? '从试提播放'
-                : '从接纸播放'}
+          {carrying
+            ? '从接叉播放'
+            : picking
+              ? '从双座接纸播放'
+              : flipping
+                ? '从夹持播放'
+                : relay
+                  ? '从试提播放'
+                  : '从接纸播放'}
         </button>
-        {picking ? (
+        {carrying ? (
+          <button onClick={() => jump(surveyAt)}>看 C 站探位</button>
+        ) : picking ? (
           <button onClick={toggle}>{profile ? '回到斜视' : '半剖看交接'}</button>
         ) : flipping ? (
           <button onClick={() => jump(raisedAt + 0.5)}>看翻面中途</button>
@@ -133,7 +161,13 @@ export function FormPanel({
       </div>
       <div className="leaf-holds">
         {!relay && <span data-on={q.sides && load.pass}>两侧</span>}
-        {picking ? (
+        {carrying ? (
+          <>
+            <span data-on={q.front && q.landed}>双座</span>
+            <span data-on={q.shoe === 1 && clamp.pass && fault !== '磁靴未锁定'}>托盘保持</span>
+            <span data-on={q.split === 0 && fault !== '后梁未锁紧'}>后梁接合</span>
+          </>
+        ) : picking ? (
           <>
             <span data-on={q.grip}>侧夹</span>
             <span data-on={q.landed}>后座</span>
@@ -202,7 +236,21 @@ export function FormPanel({
         onChange={(e) => jump(+e.target.value)}
       />
       <p>
-        {picking ? (
+        {carrying ? (
+          fault ? (
+            '保持当前轴位，禁止进入下一动作。'
+          ) : time < lockAt ? (
+            '先抬高夹指，退回下吸座。前叉两只磁靴下降 1 mm，贴合托盘。'
+          ) : time < splitAt ? (
+            '托盘确认吸持，复核两路真空后才允许后梁脱开。'
+          ) : time < arriveAt ? (
+            '定位销已退出。两只吸座保持原来的纸角，随托盘移动 280 mm。'
+          ) : time <= unloadAt ? (
+            '推杆在前吸座正上方试探，止于 Z=128 mm，标称间隙至少 2.37 mm。试件尚未收窄。'
+          ) : (
+            '外部取件是假设。前叉空载返回，插合后梁后才松开磁靴。'
+          )
+        ) : picking ? (
           fault === '背面托杆未承载' ? (
             '上吸头继续吸住原页。托杆承载未确认，禁止泄压。'
           ) : fault === '前座残留负压' ? (
@@ -226,7 +274,7 @@ export function FormPanel({
           ) : time < withdrawAt ? (
             '双座重新保持，才允许松开两侧夹指。'
           ) : (
-            '双座保持，等待取件。继续播放将假定试件已取走。'
+            '双座保持，托盘准备接叉。'
           )
         ) : fault === '托杆未承载' ? (
           '上吸头保持吸附。先检查球头高度和承载信号，不得泄压。'
@@ -267,7 +315,11 @@ export function FormPanel({
         )}
       </p>
       {flipping ? (
-        time >= withdrawAt ? (
+        carrying ? (
+          <button className="bench-link" disabled={!!fault} onClick={() => jump(time, true)}>
+            {time < unloadAt ? '继续到 C 站待取' : '模拟取件并返回'}
+          </button>
+        ) : time >= withdrawAt ? (
           <a className="bench-link" href="?mode=line&station=B&turn=1&reverse=1">
             独立试台 · 看背面试提 ↗
           </a>
@@ -285,13 +337,33 @@ export function FormPanel({
           看第 9 步试提终点
         </button>
       )}
+      {carrying && (
+        <div className="cell-load">
+          <label>
+            单只磁靴假设吸持力　<b>{clamp.preload.toFixed(1)} N</b>
+            <input
+              type="range"
+              aria-label="单只磁靴假设吸持力"
+              min="0"
+              max="14"
+              step="0.1"
+              value={clamp.preload}
+              onChange={(e) => setPreload(+e.target.value)}
+            />
+          </label>
+          <p>
+            {clamp.pass ? '通过侧翻与滑移初筛' : '低于试算线，接叉时暂停'}。假设 2.5 秒横移 280
+            mm，每只磁靴至少需 {clamp.need.toFixed(2)} N。未计冲击和磁路气隙。
+          </p>
+        </div>
+      )}
       {flipping && (
         <>
           <a className="line-download" href="./line/B10-installed.zip" download>
             <ArrowDownToLine size={18} />
-            整机翻面架 STEP、导套和轴表
+            {carrying ? '前叉 STEP、配合试片 STL 和轴表' : '整机翻面架 STEP、导套和轴表'}
           </a>
-          {q.paper && <Grip angle={q.angle} picking={picking} />}
+          {q.paper && !carrying && <Grip angle={q.angle} picking={picking} />}
         </>
       )}
       {((relay && time <= clampAt) || (picking && time <= backReturn)) && (

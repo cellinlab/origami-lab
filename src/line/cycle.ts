@@ -202,7 +202,17 @@ export const formEnd = formStart + formSteps.length - 1
 for (const [i, [action, gate]] of gatherTimeline.entries()) {
   if (i === gatherTimeline.length - 1) {
     for (const [k, node] of formSteps.entries()) {
-      at(9, 6, node.action, { y: node.y, z: node.z - d.deck }, !!node.gate)
+      at(
+        9,
+        6,
+        node.action,
+        {
+          tray: node.cart,
+          y: node.cart ? node.cy : node.y,
+          z: (node.cart ? node.cz : node.z) - d.deck,
+        },
+        !!node.gate,
+      )
       route.at(-1)!.form = k
     }
   }
@@ -274,7 +284,7 @@ export function frame(time: number) {
     form: a.form !== undefined && b.form !== undefined ? a.form + u : (t ? b : a).form,
     gather:
       a.form !== undefined && b.gather !== undefined && t
-        ? 27 + u
+        ? 28
         : a.gather !== undefined && b.gather !== undefined
           ? a.gather + u
           : (t ? b : a).gather,
@@ -294,6 +304,8 @@ export function previewDelta(t: number, ms: number) {
       a = formSteps[Math.max(0, i - 1)],
       b = formSteps[i]
     if (i > heldAt) {
+      if (a.cart !== b.cart) return ms / (b.paper ? 4600 : 2900)
+      if (a.cz !== b.cz) return ms / 1800
       if (a.reverseK !== b.reverseK) return ms / 110
       if (a.angle !== b.angle) return ms / 4100
       if (i > gatherAtB && i <= foldedAt) return ms / 45

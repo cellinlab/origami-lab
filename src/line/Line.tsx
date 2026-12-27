@@ -1,3 +1,4 @@
+import { support as holding } from './transit.ts'
 import rev from './reverse.json' with { type: 'json' }
 import { probeDeflection } from './probe.ts'
 import {
@@ -11,6 +12,10 @@ import {
   backHold,
   backReturn,
   withdrawAt,
+  splitAt,
+  lockAt,
+  unloadAt,
+  rejoinAt,
 } from './preform.ts'
 import preData from './preform.json' with { type: 'json' }
 import { unpackForm, type FormSheet } from './preformSheet.ts'
@@ -89,6 +94,7 @@ export async function loadForm() {
   return unpackForm(main, back)
 }
 export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+  const transfer = new URLSearchParams(location.search).has('transfer')
   const back = new URLSearchParams(location.search).has('back')
   const flip = new URLSearchParams(location.search).has('flip')
   const relay = new URLSearchParams(location.search).has('relay')
@@ -100,6 +106,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
+      if (transfer) return formStart + splitAt + 0.5
       if (back) return formStart + backExchange
       if (flip) return formStart + raisedAt + 0.5
       if (relay) return formStart + exchangeAt
@@ -113,7 +120,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     [view, select] = useState<View>(
       relay || back
         ? 'profile'
-        : forming || flip
+        : forming || flip || transfer
           ? 'form'
           : gathering
             ? 'gather'
@@ -134,7 +141,8 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const detail = q.op === 1
   const leaf = q.leaf === undefined ? null : leafAt(q.leaf)
   const g = q.gather === undefined ? null : gatherAt(q.gather, spline)
-  const picking = q.form !== undefined && q.form >= landedAt && q.form <= withdrawAt
+  const carrying = q.form !== undefined && q.form >= withdrawAt && q.form <= rejoinAt + 1
+  const picking = q.form !== undefined && q.form >= landedAt && q.form < withdrawAt
   const form = q.form === undefined ? null : formAt(q.form)
   const [pressure, change] = useState(1)
   const [vacuum, adjust] = useState(10)
@@ -154,7 +162,11 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     !!form &&
     ((q.form! >= insertAt && q.form! <= clampAt) ||
       (q.form! >= backInsert && q.form! <= backReturn))
+  const [preload, setPreload] = useState(8)
+  const clamp = holding(preload)
+  const loose = !!form && q.form! >= lockAt && q.form! < rejoinAt && !clamp.pass
   const low =
+    loose ||
     rodLow ||
     sideLow ||
     seatLow ||
@@ -233,15 +245,20 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
       const seatRod = formStart + (t < formStart + insertAt ? insertAt : backInsert)
       const stopOverload = overloaded && t < seatRod && pos >= seatRod
       if (stopOverload) pos = seatRod
-      const retain = formStart + (t < formStart + backHold ? backHold : withdrawAt)
+      const retain =
+        formStart +
+        (t < formStart + backHold ? backHold : t < formStart + withdrawAt ? withdrawAt : unloadAt)
       const pauseUnload = t < retain && pos >= retain
       if (pauseUnload) pos = retain
       const pauseForm = near && t < stopForm && pos >= stopForm
       if (pauseForm) pos = stopForm
+      const noClamp = !clamp.pass && t < formStart + lockAt && pos >= formStart + lockAt
+      if (noClamp) pos = formStart + lockAt
       if (stopSide) pos = seal
       set(pos)
 
       if (
+        noClamp ||
         stopOverload ||
         stopSide ||
         pauseUnload ||
@@ -257,7 +274,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, fault, replay, low, vacuum, support, insufficient, overloaded, view])
+  }, [playing, fault, replay, low, vacuum, support, insufficient, overloaded, clamp.pass, view])
   function toLeaf(at: number, play = false) {
     jump(leafStart + at)
     select('leaf')
@@ -340,15 +357,17 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
           <div className="line-bottom">
             <div className="line-status">
               <b>
-                {rodLow
-                  ? '暂停 · 托杆挠度超出试算值'
-                  : sideLow
-                    ? '暂停 · 侧吸头压差不足'
-                    : low
-                      ? '暂停 · 请复核压差'
-                      : alarm
-                        ? '暂停 · ' + failure
-                        : q.action}
+                {loose
+                  ? '暂停 · 磁靴吸持力不足'
+                  : rodLow
+                    ? '暂停 · 托杆挠度超出试算值'
+                    : sideLow
+                      ? '暂停 · 侧吸头压差不足'
+                      : low
+                        ? '暂停 · 请复核压差'
+                        : alarm
+                          ? '暂停 · ' + failure
+                          : q.action}
               </b>
               <span>
                 {detail && q.score && q.score.phase !== 'done'
@@ -430,20 +449,26 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                         : '72 μm 整纸 · 绿吸头表示保持，未求解纸张受力'
                     : form
                       ? q.form === withdrawAt
-                        ? '双座保持 · 继续播放将假定已取走试件，空架复位'
-                        : q.form! > withdrawAt
-                          ? '试件已移走 · 空架复位，随后切换至教程目标对照'
-                          : picking
-                            ? q.form === backHold
-                              ? '侧夹、后座和球头保持 · 继续播放将沿原路放回纸角'
-                              : view === 'profile'
-                                ? '整纸半剖 · 隐去近侧纸面和夹指，碰撞检查仍覆盖整纸'
-                                : '背面试提 · 保持两侧与后座，前座独立升降'
-                            : q.form! >= heldAt
-                              ? '72 μm 整纸 · 四对夹指跟随材料点，翻转时锁定夹距'
-                              : q.form! >= liftAt && view === 'profile'
-                                ? '半剖显示 · 隐去近侧半张纸和部分机构，检查仍使用整张纸'
-                                : '72 μm 整纸 · 绿点表示接触保持，尚未完成压实'
+                        ? '双座保持 · 继续播放看托盘接叉，带纸移至 C 站'
+                        : carrying
+                          ? q.form === unloadAt
+                            ? '双座保持 · 继续播放将模拟外部取件，空叉返回 B 站'
+                            : q.form! < unloadAt
+                              ? '双座与原纸一起移动 · C 站仅探位，未内翻鹤喙'
+                              : '试件已取走 · 前叉随托盘返回'
+                          : q.form! > withdrawAt
+                            ? '试件已移走 · 空架复位，随后切换至教程目标对照'
+                            : picking
+                              ? q.form === backHold
+                                ? '侧夹、后座和球头保持 · 继续播放将沿原路放回纸角'
+                                : view === 'profile'
+                                  ? '整纸半剖 · 隐去近侧纸面和夹指，碰撞检查仍覆盖整纸'
+                                  : '背面试提 · 保持两侧与后座，前座独立升降'
+                              : q.form! >= heldAt
+                                ? '72 μm 整纸 · 四对夹指跟随材料点，翻转时锁定夹距'
+                                : q.form! >= liftAt && view === 'profile'
+                                  ? '半剖显示 · 隐去近侧半张纸和部分机构，检查仍使用整张纸'
+                                  : '72 μm 整纸 · 绿点表示接触保持，尚未完成压实'
                       : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
             </p>
           </div>
@@ -458,7 +483,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                   jump(path.findIndex((v) => operations[v.op].bay === i))
                   select('work')
                 }}
-                aria-pressed={op.bay === i}
+                aria-pressed={(carrying && q.tray > 0 ? 2 : op.bay) === i}
               >
                 <b>{'ABC'[i]}</b>
                 {name}
@@ -466,33 +491,41 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             ))}
           </div>
           <div className="line-card">
-            <a className="line-download" href="?mode=line&auto=1">整线自动试运行 ↗</a>
-            <small>
-              {'ABC'[op.bay]} 站　/　教程 {op.steps}
+            <a className="line-download" href="?mode=line&auto=1">
+              整线自动试运行 ↗
+            </a>
+            <small style={{ display: 'block', marginTop: 8 }}>
+              {carrying ? '跨站移载　/　第 10 步试件' : 'ABC'[op.bay] + ' 站　/　教程 ' + op.steps}
             </small>
             <h2>
-              {picking
-                ? '第 10 步 · 背面试提'
-                : form && q.form! >= heldAt
-                  ? '第 9–10 步 · 四点翻面'
-                  : form && q.form! >= liftAt
-                    ? '第 9 步 · 托杆接力'
-                    : op.name}
+              {carrying
+                ? 'B → C · 带纸移载'
+                : picking
+                  ? '第 10 步 · 背面试提'
+                  : form && q.form! >= heldAt
+                    ? '第 9–10 步 · 四点翻面'
+                    : form && q.form! >= liftAt
+                      ? '第 9 步 · 托杆接力'
+                      : op.name}
             </h2>
-            <strong>{op.tool}</strong>
+            <strong>{carrying ? 'B11 分离式前叉 · C 站推杆' : op.tool}</strong>
             <p>
-              {picking
-                ? '保留左右两对夹指和后吸座。前座泄压、下降，上吸头只提一页，再让球头从下方接手。'
-                : form && q.form! >= heldAt
-                  ? '托杆送到背面后，四对夹指接住纸边。抬离下吸座、收折、翻转，等前后吸座都接住再开夹。'
-                  : form && q.form! >= liftAt
-                    ? '下吸座固定底页。球头从开口进入，向上托住纸背，确认承载后才松开上吸头。'
-                    : op.detail}
+              {carrying
+                ? '托盘接住前叉，后梁脱开，两只吸座与试件同车移载。C 站推杆降到前吸座上方，检查可用空间。'
+                : picking
+                  ? '保留左右两对夹指和后吸座。前座泄压、下降，上吸头只提一页，再让球头从下方接手。'
+                  : form && q.form! >= heldAt
+                    ? '托杆送到背面后，四对夹指接住纸边。抬离下吸座、收折、翻转，等前后吸座都接住再开夹。'
+                    : form && q.form! >= liftAt
+                      ? '下吸座固定底页。球头从开口进入，向上托住纸背，确认承载后才松开上吸头。'
+                      : op.detail}
             </p>
             {form && (
               <FormPanel
                 fault={alarm ? failure : undefined}
                 flex={flex}
+                clamp={clamp}
+                setPreload={setPreload}
                 setLoadN={setLoadN}
                 time={q.form!}
                 sheet={sheet}
@@ -720,13 +753,15 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             )}
             <div className={'line-gate' + (alarm ? ' tripped' : '')}>
               <b>
-                {rodLow
-                  ? '暂停 · 托杆挠度超出试算值'
-                  : low
-                    ? '暂停 · 请复核压差'
-                    : alarm
-                      ? '模拟停机 · ' + failure
-                      : '放行条件 · ' + op.gate}
+                {loose
+                  ? '暂停 · 磁靴吸持力不足'
+                  : rodLow
+                    ? '暂停 · 托杆挠度超出试算值'
+                    : low
+                      ? '暂停 · 请复核压差'
+                      : alarm
+                        ? '模拟停机 · ' + failure
+                        : '放行条件 · ' + op.gate}
               </b>
               <p>
                 {alarm
@@ -762,6 +797,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
               C 站 · 开缝与折喙试台 ↗
             </a>
             <h3>工序导航</h3>
+            <a className="bench-link" href="?mode=line&transfer=1">
+              B → C · 托盘带纸移载 ↗
+            </a>
             <a className="bench-link" href="?mode=line&back=1">
               第 10 步 · 整机背面接力 ↗
             </a>

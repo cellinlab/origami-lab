@@ -74,9 +74,9 @@ test('B07 keeps the A04 entry and B09 proof lift exact while extending both prec
   assert.ok(Math.abs(tip - 11.77) < 0.005)
   assert.ok(Math.abs(Math.abs(edgeX(sheet.skin(34))) - 32.22) < 0.005)
 })
-test('B07 axes share the global clock and the receiver remains until after the return', () => {
+test('B07 and B11 share the global clock, with the receiver parked before transit', () => {
   assert.equal(frame(formStart - 1).gather, 27)
-  assert.equal(frame(formEnd + 0.5).gather, 27.5)
+  assert.equal(frame(formEnd + 0.5).gather, 28)
   assert.equal(frame(formEnd + 1).gather, 28)
   assert.equal(sequence.length, formEnd - formStart + 1)
   for (const [i, node] of sequence.entries()) {
@@ -85,8 +85,11 @@ test('B07 axes share the global clock and the receiver remains until after the r
     if (j === formEnd) continue
     const f = frame(j + 0.25),
       p = formAt(f.form!)
-    assert.ok(Math.abs(f.z + d.deck - p.z) < 1e-10 && Math.abs(f.y - p.y) < 1e-10)
-    assert.equal(f.tray, 0)
+    assert.ok(
+      Math.abs(f.z + d.deck - (p.cart ? p.cz : p.z)) < 1e-10 &&
+        Math.abs(f.y - (p.cart ? p.cy : p.y)) < 1e-10,
+    )
+    assert.equal(f.tray, p.cart)
     interlocks(p)
   }
   assert.deepEqual(formRig(sequence[0]), formRig(sequence.at(-1)!))

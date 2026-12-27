@@ -14,6 +14,7 @@ files = [
     "B10-travel.csv",
     "B10-report.json",
     "B10-sleeve-fit.stl",
+    "B11-bore-fit.stl",
     "B10-bushing.stl",
 ]
 
@@ -28,6 +29,14 @@ def bushing():
     return cq.Workplane("XY").box(8, 11, 6).edges("|X").fillet(0.5).cut(slot)
 
 
+def spine(length, bore):
+    return (
+        cq.Workplane("XY")
+        .box(6, length, 12)
+        .cut(cq.Workplane("XZ").circle(bore / 2).extrude(length / 2 + 1, both=True))
+    )
+
+
 def mounted(parts):
     group = {}
     colors = {}
@@ -36,6 +45,8 @@ def mounted(parts):
         w, l, h = p["size"]
         if name.startswith("turn-") and "bearing" in name:
             shape = bushing()
+        elif name == "fork-cassette":
+            shape = spine(l, 4.1)
         elif name == "fork-stem0":
             # Nominal metal guide. The printed coupon has a looser bore.
             shape = tube(0, 0, -h / 2, h, 4, 3.01)
@@ -74,7 +85,7 @@ def mounted(parts):
                 )
         group[name] = shape.translate(tuple(p["center"]))
         colors[name] = p["paint"]
-    for i in range(4):
+    for i in range(4 if "turn-0-rod0" in group else 0):
         for j in range(2):
             rod, stem, pad = [f"turn-{i}-{k}{j}" for k in ("rod", "stem", "pad")]
             group[rod] = group[rod].union(group.pop(stem)).union(group.pop(pad))
@@ -83,6 +94,17 @@ def mounted(parts):
 
 
 def package(palette):
+    coupon = spine(22, 4.4).rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 11)).val()
+    coupon.exportStl(
+        str(out / "B11-bore-fit.stl"), tolerance=0.01, angularTolerance=0.07
+    )
+    fit = trimesh.load_mesh(out / "B11-bore-fit.stl")
+    assert (
+        fit.is_volume
+        and fit.body_count == 1
+        and abs(fit.volume / coupon.Volume() - 1) < 0.001
+    )
+    assert coupon.isInside((2.5, 0, 10)) and not coupon.isInside((2.1, 0, 10))
     sample = tube(0, 0, 0, 15.7, 4, 3.2).val()
     sample.exportStl(
         str(out / "B10-sleeve-fit.stl"), tolerance=0.01, angularTolerance=0.07
@@ -117,7 +139,9 @@ def package(palette):
                 if key in row:
                     assert float(row[key]) == center
         group = list(mounted(q["parts"]))
-        assert len(group) == 41
+        assert len(group) == 45
+        if "carrier" in q:
+            group.extend(mounted(q["carrier"]))
         shapes = {k: b for k, b, _ in group}
         stem = shapes["fork-stem0"].val().BoundingBox()
         shaft = shapes["fork-piston"].val().BoundingBox()

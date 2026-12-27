@@ -117,6 +117,15 @@ export function drawLine(
       geo = new T.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: 24 })
         .translate(0, 0, -w / 2)
         .rotateY(Math.PI / 2)
+    } else if (p.id === 'fork-cassette') {
+      const outline = new T.Shape()
+      outline.moveTo(-3, -6).lineTo(3, -6).lineTo(3, 6).lineTo(-3, 6).closePath()
+      const bore = new T.Path()
+      bore.absarc(0, 0, 2.05, 0, 2 * Math.PI, true)
+      outline.holes.push(bore)
+      geo = new T.ExtrudeGeometry(outline, { depth: l, bevelEnabled: false })
+        .translate(0, 0, -l / 2)
+        .rotateX(Math.PI / 2)
     } else if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
     else if (p.shape === 'plate') {
       const outline = new T.Shape()
@@ -262,7 +271,7 @@ export function drawLine(
             ? new T.Vector3(0, -31, 125)
             : mode === 'form' || mode === 'profile'
               ? new T.Vector3(
-                  0,
+                  b,
                   0,
                   (mode === 'profile' ? 98 : 92) +
                     (q.form === undefined ? 0 : formAt(q.form).sheetZ - 80),
@@ -330,8 +339,10 @@ export function drawLine(
       }
     score?.update(q, flat && show, mode === 'nib')
     bay?.update(q.leaf, show)
-    if (q.form !== undefined) gripper?.update(parked!, false, holdFault, true)
-    else
+    if (q.form !== undefined) {
+      const lower = formAt(q.form).tongue
+      gripper?.update(lower ? gatherAt(27 + lower, gather!) : parked!, false, holdFault, true)
+    } else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
     pre?.update(q.form, show, holdFault, sideFault, cut, failure)
     holes.visible = !!trial

@@ -57,7 +57,8 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
   const layout = (t: number) => {
     const q = sequence[t],
       local = drive.parts(t)
-    const rest = formRig(q).concat(probeRig(q), machine(path[formStart + t]), fixed)
+    const seat = q.tongue ? gatherRig(gatherAt(27 + q.tongue, spline)) : fixed
+    const rest = formRig(q).concat(probeRig(q), machine(path[formStart + t]), seat)
     const world = local.map((p) => installedWorld(p, q)).concat(rest)
     return { q, local, rest, world }
   }
@@ -93,7 +94,7 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
     if (spin) spins++
     if (
       b.q.axis < station.close ||
-      b.q.axis > station.home ||
+      b.q.axis > station.clear ||
       b.q.receiver < 0 ||
       b.q.receiver > station.dock
     )
@@ -119,6 +120,24 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
         if (i >= externalEnd && j < a.world.length - fixed.length) continue
         const r = a.world[j]
         if (spin && rotating(p) === rotating(r)) continue
+        if (p.id === 'fork-pilot' && r.id === 'fork-cassette') {
+          // Pilot runs inside the cassette bore. During horizontal travel
+          // the entire pin must already be beyond the mouth of the bore.
+          const clear = (pin: Part, front: Part) => pin.center[1] - 9 >= front.center[1] + 60
+          if (!(clear(p, r) && clear(end, b.world[j])))
+            for (const [pin, front] of [
+              [p, r],
+              [end, b.world[j]],
+            ]) {
+              const depth = front.center[1] + 60 - pin.center[1] + 9
+              if (
+                depth > 19 ||
+                Math.hypot(pin.center[0] - front.center[0], pin.center[2] - front.center[2]) > 0.05
+              )
+                throw Error('B11 pilot clash')
+            }
+          continue
+        }
         if (!spin && handPair(p, r, end, b.world[j])) continue
         const x = spin && rotating(p) ? envelope(a.local[i], a.q.axis) : p
         const y = spin && rotating(r) ? envelope(a.local[j], a.q.axis) : r
@@ -130,7 +149,11 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
     poses.push(b)
     a = b
   }
-  if (spins !== 2 || JSON.stringify(a.world) !== JSON.stringify(idle.world))
+  if (
+    spins !== 2 ||
+    JSON.stringify(a.world) !==
+      JSON.stringify(idle.world.slice(0, -fixed.length).concat(gatherRig(gatherAt(28, spline))))
+  )
     throw Error('B10 not home')
   const flex = forkFlex()
   const contacts = receivingRims(sheet.skin(sequence[landedAt].k), indices().all.array).map(

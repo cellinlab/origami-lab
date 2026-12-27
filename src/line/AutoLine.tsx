@@ -4,7 +4,7 @@ import { type GatherSpline } from './gather.ts'
 import { type FormSheet } from './preformSheet.ts'
 import { drawLine, type View } from './scene.ts'
 import { frame, path, last, formStart, type Stop } from './cycle.ts'
-import { landedAt, heldAt, liftAt, turnedAt, reseatAt } from './preform.ts'
+import { landedAt, heldAt, liftAt, turnedAt, reseatAt, withdrawAt, arriveAt } from './preform.ts'
 import {
   advanceRun,
   initial,
@@ -33,7 +33,9 @@ const stages = [
   [formStart, 'B', '侧折与顶折'],
   [formStart + liftAt, 'B', '提层与托杆接力'],
   [formStart + turnedAt - 1, 'B', '翻面与背面试提'],
-  [unload, 'B', '外部取件与复位'],
+  [formStart + withdrawAt, 'B', '托盘接叉与带纸移载'],
+  [formStart + arriveAt, 'C', '前座上方探位'],
+  [unload, 'C', '取件与空叉返回'],
   [path.findIndex((q) => q.op === 3), 'B', '吸头与导指空跑'],
   [path.findIndex((q) => q.op === 5), 'C', '颈喙空跑与回盘'],
 ] as const
@@ -194,9 +196,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
               {alarm
                 ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
                 : done
-                  ? '试件已在 B 站取走。C 站完成空行程，没有产出纸鹤。'
+                  ? '试件已到 C 站并模拟取走。空叉回位后完成空行程，尚未折成纸鹤。'
                   : loaded
-                    ? 'A 站折边后送往 B 站。试提结束后模拟外部取件，C 站只走空行程。'
+                    ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
                     : material === 'unknown'
                       ? '等待取件区清空确认。'
                       : '试件已取走。后续检查机构退让和托盘回程。'}
@@ -251,6 +253,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
               <ArrowDownToLine size={17} />
               导出本轮确认记录
             </a>
+            <a className="bench-link" href="?mode=line&transfer=1">
+              查看带纸移载与探位 ↗
+            </a>
             <h3>机构与打印件</h3>
             <div className="kits">
               {(
@@ -258,7 +263,7 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
                   ['A03', 'A · 折边'],
                   ['A04', 'A · 收角'],
                   ['B07', 'B · 预折'],
-                  ['B10-installed', 'B · 翻面'],
+                  ['B10-installed', 'B → C · 移载'],
                   ['C17', 'C · 折喙台'],
                   ['Line-01', '整线装配'],
                 ] as const

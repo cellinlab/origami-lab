@@ -27,7 +27,7 @@ class InstalledTurnover(unittest.TestCase):
             self.assertEqual(report["travel"], hashlib.sha256(trace).hexdigest())
             rows = list(csv.DictReader(trace.decode().splitlines()))
             cmd = json.loads(line.read("B07-cycle.json"))["sequence"]
-            self.assertEqual(len(rows), 773)
+            self.assertEqual(len(rows), 788)
             self.assertEqual(len(cmd), len(rows))
             for i, (row, q) in enumerate(zip(rows, cmd, strict=True)):
                 self.assertEqual(int(row["node"]), i)
@@ -38,6 +38,12 @@ class InstalledTurnover(unittest.TestCase):
                 self.assertEqual(row["landed"] == "true", q["landed"])
                 for label, attr in [
                     ("drop", "drop"),
+                    ("trayX", "cart"),
+                    ("splitY", "split"),
+                    ("lowerWithdrawn", "tongue"),
+                    ("probeCY", "cy"),
+                    ("probeCZ", "cz"),
+                    ("shoeStroke", "shoe"),
                     ("probeY", "ballY"),
                     ("probeZ", "ballZ"),
                     ("upperY", "y"),
@@ -74,12 +80,18 @@ class InstalledTurnover(unittest.TestCase):
                     727,
                     757,
                     761,
+                    765,
+                    767,
+                    768,
+                    770,
+                    772,
+                    775,
                 ],
             )
             for frame in layouts:
                 i = frame["i"]
                 self.assertGreater(kit.getinfo("B10-%03d.step" % i).file_size, 100000)
-                self.assertEqual(len(frame["parts"]), 57)
+                self.assertEqual(len(frame["parts"]), 61)
                 for p in frame["parts"]:
                     if p["shape"] == "ball":
                         for k, val in zip("XYZ", p["center"], strict=True):
@@ -101,6 +113,17 @@ class InstalledTurnover(unittest.TestCase):
                 if frame["i"] in [723, 724]:
                     self.assertEqual(frame["tools"]["pose"], cmd[frame["i"]])
                     self.assertEqual(len(frame["tools"]["probe"]), 14)
+            self.assertEqual(len(report["carrySweeps"]), 2)
+            for sweep in report["carrySweeps"]:
+                self.assertIn("faces 2227456", sweep)
+            self.assertGreater(report["survey"]["gap"], 2.37)
+            self.assertTrue(report["carrierLoad"]["pass"])
+            self.assertGreater(kit.getinfo("B11-bore-fit.stl").file_size, 500)
+            step = next(q for q in layouts if q["i"] == 770)
+            centers = {p["id"]: p["center"] for p in step["parts"] + step["carrier"]}
+            self.assertEqual(centers["fork-sole0"], [310, -22, 46.5])
+            self.assertEqual(centers["tool2-end"], [280, -32, 130])
+            self.assertEqual(centers["fork-pilot"], [30, 113, 55])
             self.assertEqual(report["spins"], 2)
             self.assertLess(report["deviation"], 1e-9)
             self.assertGreater(kit.getinfo("B10-bushing.stl").file_size, 500)

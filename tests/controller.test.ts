@@ -21,7 +21,7 @@ import {
   backExchange,
   backReturn,
   landedAt,
-  withdrawAt,
+  unloadAt,
 } from '../src/line/preform.ts'
 const finish = 1e6
 const good = virtualInput()
@@ -31,7 +31,7 @@ test('one virtual cycle returns empty to A, with all receipts independent of pre
   assert.equal(nominal.pos, last)
   assert.equal(path[last].tray, -d.pitch)
   assert.equal(path[last].paper, 0)
-  assert.equal(requests.length, 93)
+  assert.equal(requests.length, 108)
   assert.equal(new Set(requests.map((r) => r.id)).size, requests.length)
   assert.equal(logCSV(nominal).trim().split('\r\n').length, requests.length + 1)
   assert.equal(nominal.log.length, requests.length)
@@ -89,11 +89,11 @@ test('loss of takeover acknowledgement keeps the incumbent support commanded', (
     else assert.equal(sequence[i + 1][key], false)
   }
   assert.equal(stop('取件未确认'), unload)
-  assert.equal(frame(unload).form, withdrawAt)
-  const q = sequence[withdrawAt]
+  assert.equal(frame(unload).form, unloadAt)
+  const q = sequence[unloadAt]
   assert.ok(q.landed && q.front && q.paper && !q.grip)
   assert.equal(stop('取件区仍占用'), clearance)
-  assert.equal(sequence[withdrawAt + 1].axis, q.axis)
+  assert.equal(sequence[unloadAt + 1].axis, q.axis)
   assert.equal(
     stop('喙部推杆未退清'),
     path.findIndex((s) => s.gate && s.op === 6),
