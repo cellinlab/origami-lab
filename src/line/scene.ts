@@ -250,8 +250,10 @@ export function drawLine(
     cam.position.add(v)
     orbit.target.add(v)
   }
-  let holdFault = false
-  function update(next: Stop, reference: boolean, fault = false) {
+  let holdFault = false,
+    sideFault = false
+  function update(next: Stop, reference: boolean, fault = false, lostSide = false) {
+    sideFault = lostSide
     holdFault = fault
     q = next
     show = reference
@@ -284,7 +286,7 @@ export function drawLine(
     if (q.form !== undefined) gripper?.update(parked!, false, holdFault, true)
     else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
-    pre?.update(q.form, show, holdFault)
+    pre?.update(q.form, show, holdFault, sideFault)
     holes.visible = !!trial
     paper.mesh.visible =
       !live &&
@@ -346,7 +348,7 @@ export function drawLine(
   }
   function view(v: View) {
     mode = v
-    if (!trial) update(q, show, holdFault)
+    if (!trial) update(q, show, holdFault, sideFault)
     else sheetUpdate()
     focus()
     orbit.target.copy(target)

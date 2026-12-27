@@ -31,6 +31,7 @@
 
 ```sh
 node scripts/line.ts
+node scripts/formSolid.ts
 node --test tests/gather.test.ts
 python fixtures/line.py
 ```

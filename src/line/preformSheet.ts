@@ -5,16 +5,20 @@ import { Vector3 } from 'three'
 const n = 115,
   width = 3 * n * n,
   stride = (3 * n * (n + 1)) / 2
-// Unrounded entry net followed by 74 fold and 14 lift increments. The
+// Unrounded entry net, forward folds and 14 lift increments. The
 // unfolding is an exact reversal, including the inserted half step.
 export function unpackForm(data: ArrayBuffer) {
-  if (data.byteLength !== width * 8 + 88 * stride * 4) throw Error('B07 size')
-  const home = new Float64Array(data, 0, width)
+  const [magic, turn, peak, lifts] = new Uint32Array(data, 0, 4)
+  if (magic !== 0x32463742 || turn <= 34 || peak <= turn || lifts !== 14) throw Error('B07 header')
+  const open = 2 * peak,
+    last = open + lifts
+  if (data.byteLength !== 16 + width * 8 + (peak + lifts) * stride * 4) throw Error('B07 size')
+  const home = new Float64Array(data, 16, width)
   if (home.some((x) => !Number.isFinite(x) || Math.abs(x) > 130)) throw Error('B07 entry')
-  const delta = new Int32Array(data, width * 8)
+  const delta = new Int32Array(data, 16 + width * 8)
   const nets = [home]
-  for (let k = 1; k <= 88; k++) {
-    const a = nets[k === 75 ? 0 : k - 1],
+  for (let k = 1; k <= peak + lifts; k++) {
+    const a = nets[k === peak + 1 ? 0 : k - 1],
       b = new Float64Array(width)
     let m = (k - 1) * stride
     for (let i = 0; i < n; i++)
@@ -29,19 +33,19 @@ export function unpackForm(data: ArrayBuffer) {
     nets.push(b)
   }
   function poles(k: number) {
-    if (!Number.isInteger(k) || k < 0 || k > 162) throw RangeError('B07 knot')
-    return nets[k <= 74 ? k : k <= 148 ? 148 - k : k - 74]
+    if (!Number.isInteger(k) || k < 0 || k > last) throw RangeError('B07 knot')
+    return nets[k <= peak ? k : k <= open ? open - k : k - peak]
   }
   const cache = new Map<number, Float64Array>()
   function skin(k: number) {
-    const i = k <= 148 ? Math.min(k, 148 - k) : k
+    const i = k <= open ? Math.min(k, open - k) : k
     if (!cache.has(i)) {
-      if (cache.size >= 4) cache.delete(cache.keys().next().value!)
+      if (cache.size >= 8) cache.delete(cache.keys().next().value!)
       cache.set(i, vertices(poles(i)))
     }
     return cache.get(i)!
   }
-  return { poles, skin }
+  return { poles, skin, turn, peak, open, last }
 }
 export type FormSheet = ReturnType<typeof unpackForm>
 export const sectors = 48
@@ -74,7 +78,9 @@ export function readSite(v: Float64Array, s: Site, j = 0) {
 
 // The two faces of the 72 µm sheet have different projected offsets.
 // Measure the tutorial's edge on the midsurface, grid point (0,112).
-export function edgeX(v: Float64Array) {
-  const a = 3 * 112 * 225
+export function edgeCoordinate(v: Float64Array, axis: 0 | 1 | 2) {
+  const a = 3 * 112 * 225 + axis
   return (v[a] + v[a + 3 * 225 * 225]) / 2
 }
+
+export const edgeX = (v: Float64Array) => edgeCoordinate(v, 0)

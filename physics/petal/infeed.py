@@ -169,7 +169,7 @@ class Feed(Continue):
             A, e = self.evaluate(y, lim, 0.00018)
             g = C @ y
             p = quantize(self.pos(y))
-            if self.peak < tolerance and g.min() > 0.112:
+            if self.peak < tolerance and g.min(initial=np.inf) > 0.112:
                 return p
             if it > 6 and self.peak > 0.025:
                 raise ValueError("divergent projection")

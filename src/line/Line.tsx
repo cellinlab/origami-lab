@@ -1,7 +1,7 @@
 import preData from './preform.json' with { type: 'json' }
 import { unpackForm, type FormSheet } from './preformSheet.ts'
 import { FormPanel } from './FormPanel.tsx'
-import { sequence, formAt, liftAt } from './preform.ts'
+import { sequence, formAt, liftAt, sideAt, sideLoad } from './preform.ts'
 import {
   handover,
   receiverLoad,
@@ -78,7 +78,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
-      if (forming) return formStart + 40
+      if (forming) return formStart + sideAt
       if (gathering) return gatherStart + 9.5
       if (folding) return startFold
       if (station === 'A') return locateStroke(rear)
@@ -114,7 +114,11 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const seat = useMemo(() => receiverLoad(gatherAt(22, spline)), [spline])
   const [support, setSupport] = useState(8)
   const seatLow = (!!form || (!!g && g.t >= 22 && g.t <= 27)) && support < seat.need
+  const [sidePressure, setSidePressure] = useState(12)
+  const insufficient = !sideLoad(sidePressure).pass
+  const sideLow = insufficient && !!form?.sides && q.form! >= 6
   const low =
+    sideLow ||
     seatLow ||
     (!!leaf?.leaves && pressure < holdingThreshold()) ||
     (!!g && g.t >= 12 && g.t <= 22 && vacuum < limit)
@@ -130,7 +134,10 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     renderer.current = scene
     return () => scene.dispose()
   }, [])
-  useEffect(() => renderer.current?.update(q, paper, seatLow || alarm), [t, paper, seatLow, alarm])
+  useEffect(
+    () => renderer.current?.update(q, paper, seatLow || alarm, sideLow),
+    [t, paper, seatLow, alarm, sideLow],
+  )
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
     if (form && (view === 'gather' || view === 'work')) select('form')
@@ -173,20 +180,23 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             : landed
               ? dock + 5
               : res.time
+      const seal = formStart + 6
+      const stopSide = insufficient && t < seal && pos >= seal
       const near = view === 'form' || view === 'profile'
       const stopForm = near && t < formStart + liftAt ? formStart + liftAt : formEnd
       const pauseForm = near && t < stopForm && pos >= stopForm
       if (pauseForm) pos = stopForm
+      if (stopSide) pos = seal
       set(pos)
 
-      if (pauseForm || landed || waitForB || res.halt || pos >= last) {
+      if (stopSide || pauseForm || landed || waitForB || res.halt || pos >= last) {
         trip(res.halt)
         run(false)
       } else id = requestAnimationFrame(tick)
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, fault, replay, low, vacuum, support, view])
+  }, [playing, fault, replay, low, vacuum, support, insufficient, view])
   function toLeaf(at: number, play = false) {
     jump(leafStart + at)
     select('leaf')
@@ -208,7 +218,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     }
   }
   function move(v: View) {
-    if (v === 'form' && !form) jump(formStart + 40)
+    if (v === 'form' && !form) jump(formStart + sideAt)
     if (v === 'gather' && !g) jump(gatherStart + 9.5)
     if (v === 'leaf' && !leaf) jump(startFold)
     if (v === 'press' && !detail) jump(locateStroke(rear))
@@ -268,7 +278,15 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
           </div>
           <div className="line-bottom">
             <div className="line-status">
-              <b>{low ? '暂停 · 请复核压差' : alarm ? '暂停 · ' + failure : q.action}</b>
+              <b>
+                {sideLow
+                  ? '暂停 · 侧吸头压差不足'
+                  : low
+                    ? '暂停 · 请复核压差'
+                    : alarm
+                      ? '暂停 · ' + failure
+                      : q.action}
+              </b>
               <span>
                 {detail && q.score && q.score.phase !== 'done'
                   ? '第 ' + (guide + 1) + ' / ' + guides.length + ' 段'
@@ -384,6 +402,8 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                 jump={goForm}
                 profile={view === 'profile'}
                 toggle={() => move(view === 'profile' ? 'form' : 'profile')}
+                sidePressure={sidePressure}
+                adjustSide={setSidePressure}
                 vacuum={support}
                 change={setSupport}
                 limit={seat.need}

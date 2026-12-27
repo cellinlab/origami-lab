@@ -1,3 +1,4 @@
+import { diskAudit, visibleDiskFace } from '../src/line/contactDisk.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
@@ -6,7 +7,19 @@ import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { lineSheet } from '../scripts/lineSheet.ts'
 import data from '../src/line/preform.json' with { type: 'json' }
-import { sequence, formAt, liftAt, formRig } from '../src/line/preform.ts'
+import {
+  sequence,
+  formAt,
+  liftAt,
+  formRig,
+  railMin,
+  turn,
+  peak,
+  open,
+  lastKnot,
+  sideLoad,
+  sideAt,
+} from '../src/line/preform.ts'
 import { validateForm, propLoad, interlocks, exposed } from '../src/line/preformCheck.ts'
 import { unpackForm, readSite, edgeX } from '../src/line/preformSheet.ts'
 import { decodeGather } from '../src/line/gather.ts'
@@ -15,20 +28,26 @@ import { advance, formStart, formEnd, frame, d } from '../src/line/cycle.ts'
 
 const bytes = readFileSync('public/physics/preform.bin')
 const sheet = unpackForm(Uint8Array.from(gunzipSync(bytes)).buffer)
-test('B07 preserves every 72 µm pole through both folds, reopening and the B09 pickup', () => {
+test('B07 keeps the A04 entry and B09 proof lift exact while extending both precreases', () => {
   const reference = lineSheet(),
     plan = program(reference)
   assert.equal(createHash('sha256').update(bytes).digest('hex'), data.hash)
   for (let k = 0; k <= 162; k++) {
+    if (k > 34 && k < 148) continue
     const src = reference.poles(k)
-    assert.ok(sheet.poles(k).every((v, i) => v === src[i]))
+    assert.ok(sheet.poles(k <= 34 ? k : open + k - 148).every((v, i) => v === src[i]))
   }
-  assert.throws(() => sheet.poles(163))
+  assert.throws(() => sheet.poles(lastKnot + 1))
   assert.throws(() => unpackForm(new ArrayBuffer(12)))
-  assert.deepEqual(sheet.skin(148), sheet.skin(0))
+  assert.equal(sheet.turn, turn)
+  assert.equal(sheet.peak, peak)
+  assert.equal(sheet.open, open)
+  for (let i = 0; i <= peak; i++) assert.equal(sheet.poles(open - i), sheet.poles(i))
+  assert.ok(Math.abs(Math.abs(edgeX(sheet.skin(turn))) - 22.18) < 0.005)
+  assert.ok(Math.abs(edgeX(sheet.skin(34))) - Math.abs(edgeX(sheet.skin(turn))) > 10)
   const target = plan.nodes[plan.marks[2]]
   const end = sequence[liftAt]
-  assert.equal(end.k, target.k)
+  assert.equal(end.k - open, target.k - 148)
   assert.ok(Math.hypot(end.y - target.y, end.z - d.deck - target.z) < 1e-10)
   const tip = readSite(sheet.skin(end.k), 'tip').z - readSite(sheet.skin(0), 'tip').z
   assert.ok(Math.abs(tip - 11.77) < 0.005)
@@ -52,7 +71,7 @@ test('B07 axes share the global clock and the receiver remains until after the r
   assert.deepEqual(formRig(sequence[0]), formRig(sequence.at(-1)!))
   assert.throws(() => interlocks({ ...sequence[40], sides: false }), /grip/)
   assert.throws(() => interlocks({ ...sequence[liftAt], prop: true }), /layer/)
-  assert.throws(() => interlocks({ ...sequence[40], sx: 28.99 }), /limits/)
+  assert.throws(() => interlocks({ ...sequence[40], sx: railMin + 4.99 }), /limits/)
   assert.throws(() => formAt(-0.01))
   assert.ok(propLoad().margin > 0.449)
   assert.ok(propLoad(2000, 1.2e-6).margin < 0)
@@ -71,9 +90,39 @@ test('B07 rejects a moving obstruction between two clear endpoint rays', () => {
 test('B07 all swept rigid boxes, closed skin triangles and active contact markers', () => {
   const spline = decodeGather(Uint8Array.from(readFileSync('public/physics/square.bin')).buffer)
   const audit = validateForm(sheet, spline)
-  assert.equal(audit.cells, 202496 * 192)
-  assert.equal(audit.rays, 40474)
-  assert.ok(audit.drift7 < 0.057 && audit.seatMove < 0.078)
-  assert.ok(audit.minBoot > 2 && audit.maxBoot < 8.51)
-  assert.ok(audit.upper > 7.77 && audit.lower > 5.61)
+  assert.equal(audit.cells, 202496 * 342)
+  assert.equal(audit.rays, 77224)
+  assert.ok(audit.drift7 < 0.042 && audit.seatMove < 0.006)
+  assert.ok(audit.minBoot > 2 && audit.maxBoot < 8.86)
+  assert.ok(audit.upper > 8.18 && audit.lower > 6.21)
+})
+test('B07 rejects the previous contact footprint and preserves room on both 42 mm guides', () => {
+  const a = diskAudit(sheet)
+  assert.deepEqual(a.faces, [41, 41])
+  assert.equal(a.patches, 12218)
+  assert.throws(() => diskAudit(sheet, [[50, -52, 1.6]]), /disk obstructed|disk turned away/)
+  assert.ok(sequence[sideAt].sx - 5 < 24)
+  for (const q of sequence) assert.ok(q.sx - 5 - railMin > 2.3)
+})
+test('A triangle traversing the inside of a suction patch blocks a vertical approach', () => {
+  const face = (x: number, z: number) => [
+    new Vector3(x - 1, 0, z),
+    new Vector3(x + 1, 0, z),
+    new Vector3(x, 1, z),
+  ]
+  const target = { ids: [0, 1, 2], a: face(0, 0), b: face(0, 0) }
+  for (const z of [-0.072, 0.072]) {
+    const other = { ids: [3, 4, 5], a: face(-4, z), b: face(4, z) }
+    assert.equal(visibleDiskFace(target, other), z < 0)
+  }
+})
+test('B07 lateral holding screen uses bore area and a simultaneous pull and shear load', () => {
+  const { capacity, need, mu } = sideLoad()
+  assert.ok(Math.abs(need - 9.846675) < 1e-6 && capacity > 6.09)
+  assert.equal(sideLoad(9.8).pass, false)
+  assert.equal(sideLoad(9.9).pass, true)
+  assert.ok(sideLoad(12, 5, mu / 2).capacity < capacity)
+  assert.equal(sideLoad(12, 5, mu, 0.75).capacity, capacity / 4)
+  assert.throws(() => sideLoad(1, 0, 0))
+  assert.throws(() => sideLoad(NaN))
 })

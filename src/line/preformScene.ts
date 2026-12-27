@@ -1,8 +1,8 @@
 import * as T from 'three'
 import type { Part } from './machine.ts'
 import { datum, sites, type Site } from './preformMap.ts'
-import { formAt, formRig, sequence, type Form } from './preform.ts'
-import { type FormSheet, readSite, sectors } from './preformSheet.ts'
+import { formAt, formRig, sequence, sealAt, type Form } from './preform.ts'
+import { type FormSheet, readSite, sectors, edgeCoordinate } from './preformSheet.ts'
 import { indices } from './skins.ts'
 import { travel } from './gather.ts'
 import d from './dimensions.json' with { type: 'json' }
@@ -34,7 +34,7 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
       ? q.sz === sequence[6].sz
       : prop
         ? q.pz === sequence[4].pz
-        : q.z === (site === 'tip' ? sequence[161].z : sequence[4].z))
+        : q.z === (site === 'tip' ? sequence[sealAt].z : sequence[4].z))
   return {
     base: new T.Vector3(x + u * root, y + w * root, z),
     contact: on ? marker : free,
@@ -78,8 +78,39 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     scene.add(cup)
     return { cup, name, p }
   })
+  // A dimension overlay, not a tie between the edges. The white mark
+  // is the X=0 datum at the current Y,Z of the symmetric edge pair.
+  const bar = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()])
+  const measure = new T.Line(
+    bar,
+    new T.LineDashedMaterial({
+      color: 0x7e2846,
+      dashSize: 2,
+      gapSize: 1,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+    }),
+  )
+  measure.frustumCulled = false
+  measure.renderOrder = 40
+  scene.add(measure)
+  const dots = [-1, 0, 1].map((sign) => {
+    const dot = new T.Mesh(
+      new T.SphereGeometry(sign ? 1.4 : 1.15, 16, 12),
+      new T.MeshBasicMaterial({
+        color: sign ? 0x9c1c45 : 0xffffff,
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+      }),
+    )
+    dot.renderOrder = 41
+    scene.add(dot)
+    return dot
+  })
   let last = -1
-  function update(t: number | undefined, show: boolean, fault: boolean) {
+  function update(t: number | undefined, show: boolean, fault: boolean, sideFault: boolean) {
     const q = formAt(t ?? 0)
     formRig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
     mesh.visible = t !== undefined && show
@@ -89,6 +120,20 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       f = (t ?? 0) % 1
     const a = sheet.skin(l.k),
       b = sheet.skin(r.k)
+    measure.visible = mesh.visible && q.step === 7
+    for (const p of dots) p.visible = measure.visible
+    if (measure.visible) {
+      const value = (i: 0 | 1 | 2) =>
+        T.MathUtils.lerp(edgeCoordinate(a, i), edgeCoordinate(b, i), f)
+      const x = Math.abs(value(0)),
+        y = value(1),
+        z = datum + value(2)
+      dots.forEach((p, i) => p.position.set((i - 1) * x, y, z))
+      bar.attributes.position.setXYZ(0, -x, y, z)
+      bar.attributes.position.setXYZ(1, x, y, z)
+      bar.attributes.position.needsUpdate = true
+      measure.computeLineDistances()
+    }
     if (mesh.visible && last !== q.k) {
       last = q.k
       for (let i = 0; i < a.length; i++) pos.array[i] = a[i] + (b[i] - a[i]) * f
@@ -107,7 +152,11 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
         p.setXYZ(2 * i + 1, y.x, y.y, y.z)
         if (!i)
           cup.material.color.set(
-            fault && name === 'lower' ? 0xbe4921 : right.engaged ? 0x00836b : 0x25383a,
+            (sideFault && (name === 'right' || name === 'left')) || (fault && name === 'lower')
+              ? 0xbe4921
+              : right.engaged
+                ? 0x00836b
+                : 0x25383a,
           )
       }
       p.needsUpdate = true
@@ -118,7 +167,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     update,
     dispose() {
       nodes.forEach((o) => o.geometry.dispose())
-      for (const ob of [mesh, ...cups.map((x) => x.cup)]) {
+      for (const ob of [mesh, measure, ...dots, ...cups.map((x) => x.cup)]) {
         ob.geometry.dispose()
         ob.material.dispose()
       }

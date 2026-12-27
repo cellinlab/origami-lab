@@ -2,7 +2,18 @@ import { machine, type Part } from './machine.ts'
 import { crossing } from './check.ts'
 import { d, formStart, formEnd, path } from './cycle.ts'
 import { gatherAt, gatherRig, type GatherSpline } from './gather.ts'
-import { formAt, formRig, sequence, type Form } from './preform.ts'
+import {
+  formAt,
+  formRig,
+  sequence,
+  railMin,
+  open,
+  lastKnot,
+  turn,
+  peak,
+  sideAt,
+  type Form,
+} from './preform.ts'
 import { indices } from './skins.ts'
 import { readSite, rims, sectors, type FormSheet } from './preformSheet.ts'
 import { sites, datum, type Site } from './preformMap.ts'
@@ -12,11 +23,18 @@ function assertApart(a: Part, b: Part, c: Part, e: Part, index: number) {
   if (crossing(a, b, c, e)) throw Error(['B07', index, a.id, b.id].join(' '))
 }
 export function interlocks(q: Form) {
-  if (q.k < 0 || q.k > 162) throw Error('paper span')
-  if (q.k > 0 && q.k < 148 && !(q.sides && q.top && q.prop && !q.tip)) throw Error('precrease grip')
-  if (q.k > 148 && (!q.tip || q.top || q.prop || q.sides || q.py < 180 || q.sy < 90))
+  if (q.k < 0 || q.k > lastKnot) throw Error('paper span')
+  if (q.k > 0 && q.k < open && !(q.sides && q.top && q.prop && !q.tip))
+    throw Error('precrease grip')
+  if (q.k > open && (!q.tip || q.top || q.prop || q.sides || q.py < 180 || q.sy < 90))
     throw Error('wrong layer')
-  if (q.sx - 5 < 24 || q.sx + 5 > 58 || q.sy + 4 > 143 || q.sy + 204 < 165 || q.sz + 26 + 10 > 190)
+  if (
+    q.sx - 5 < railMin ||
+    q.sx + 5 > 58 ||
+    q.sy + 4 > 143 ||
+    q.sy + 204 < 165 ||
+    q.sz + 26 + 10 > 190
+  )
     throw Error('side limits')
   if (q.py - 6 > 207 || q.py + 214 < 229 || q.pz > 84) throw Error('prop limit')
 }
@@ -232,10 +250,10 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
     }
     const motion = readSite(b, 'back').distanceTo(back)
     maxBack = Math.max(maxBack, motion)
-    if (t <= 40) drift7 = Math.max(drift7, motion)
-    if (q.k === 74) {
-      upper = readSite(b, 'crown').z - readSite(sheet.skin(34), 'crown').z
-      lower = readSite(b, 'prop').z - readSite(sheet.skin(34), 'prop').z
+    if (t <= sideAt) drift7 = Math.max(drift7, motion)
+    if (q.k === peak) {
+      upper = readSite(b, 'crown').z - readSite(sheet.skin(turn), 'crown').z
+      lower = readSite(b, 'prop').z - readSite(sheet.skin(turn), 'prop').z
     }
     maxHeight = Math.max(maxHeight, readSite(b, 'right').z)
     for (let p = 0; p < faces.length; p += 3) {

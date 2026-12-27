@@ -58,8 +58,9 @@
 
 ```sh
 node scripts/line.ts
-node --test tests/line.test.ts tests/score.test.ts tests/leaf.test.ts
+node scripts/formSolid.ts
+node --test tests/line.test.ts tests/score.test.ts tests/leaf.test.ts tests/preform.test.ts
 uv run --python 3.13 --with cadquery==2.8.0 --with trimesh==5.2.6 python fixtures/line.py
 ```
 
-输出在 .work/line 和 public/line/Line-01.zip。每段用同一单调参数 3t²−2t³ 插值。对主线 101 个简化机构包围盒逐对求三个方向上同时重叠的时间区间，678 段共 3423900 对次。新增组件另外检查，详见 [A03](FOLDING.md)、[A04](COLLAPSE.md) 和 [B07](PREFORM.md)。允许贴合，舍入容差为十亿分之一毫米。此检查不涵盖详细紧固件、软管、纸面接触或装配误差。另检查吸头在长槽中点和两端的实体相交、试台连通、STEP 回读和 STL 闭合性。尚未制造或实测。
+输出在 .work/line 和 public/line/Line-01.zip。每段用同一单调参数 3t²−2t³ 插值。对主线 101 个简化机构包围盒逐对求三个方向上同时重叠的时间区间，828 段共 4181400 对次。新增组件另外检查，详见 [A03](FOLDING.md)、[A04](COLLAPSE.md) 和 [B07](PREFORM.md)。允许贴合，舍入容差为十亿分之一毫米。此检查不涵盖详细紧固件、软管、纸面接触或装配误差。另检查吸头在长槽中点和两端的实体相交、试台连通、STEP 回读和 STL 闭合性。尚未制造或实测。

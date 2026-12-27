@@ -1,4 +1,4 @@
-"""B07 side pickup block and six installation layouts, in machine mm."""
+"""B07 side pickup block and seven installation layouts, in machine mm."""
 
 import json
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -13,6 +13,7 @@ files = [
     "B07-cycle.json",
     "B07-travel.csv",
     "B07-report.json",
+    "B07-solid.json",
 ]
 
 
@@ -51,6 +52,11 @@ def mounted(parts):
 
 
 def package():
+    reports = [
+        json.loads((out / f"B07-{name}.json").read_text())
+        for name in ["report", "solid"]
+    ]
+    assert reports[0]["hash"] == reports[1]["hash"]
     stl = out / "B07-block.stl"
     part = block().translate((0, 0, 4)).val()
     part.exportStl(str(stl), tolerance=0.01, angularTolerance=0.08)

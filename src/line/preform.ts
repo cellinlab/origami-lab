@@ -9,8 +9,12 @@ const patch = (i: number) => {
   const [sx, sy, sz, y, z, pz] = input.drive[i]
   return { sx, sy, sz, y, z, pz, py: 35.3 }
 }
+export const { turn, peak } = input
+export const open = 2 * peak,
+  lastKnot = open + 14
+export const railMin = 16
 const side = patch(0),
-  tip = patch(75)
+  tip = patch(peak + 1)
 type Pose = typeof rest & { k: number; sides: boolean; top: boolean; prop: boolean; tip: boolean }
 export type Form = Pose & { action: string; gate: string; step: number }
 export const sequence: Form[] = [],
@@ -31,28 +35,32 @@ emit('固定顶部两面', { top: true, prop: true }, '顶部接触不稳')
 emit('两侧吸头落到正面', { sz: side.sz })
 emit('两侧独立建立吸附', { sides: true }, '一侧未吸住')
 mark('两侧吸附')
-for (let k = 1; k <= 148; k++) {
-  const j = Math.min(k, 148 - k)
-  step = k <= 34 ? 7 : 8
-  emit(
+const gates: Record<number, string> = {
+  [turn]: '背页被带起',
+  [peak]: '顶角超程',
+  [open - turn]: '顶部未复位',
+  [open]: '开口方向不符',
+}
+for (let k = 1; k <= open; k++) {
+  const j = Math.min(k, open - k)
+  step = k <= turn ? 7 : 8
+  const action =
     k <= 34
       ? '只收正面两侧'
-      : k <= 74
-        ? '上吸下托，弯起顶角'
-        : k <= 114
-          ? '放回顶角'
-          : '左右斜边复展',
-    { k, ...patch(j) },
-    (
-      { 34: '背页被带起', 74: '顶角超程', 114: '顶部未复位', 148: '开口方向不符' } as Record<
-        number,
-        string
-      >
-    )[k],
-  )
-  if (k === 34) mark('侧折止点')
-  if (k === 74) mark('顶折止点')
+      : k <= turn
+        ? '沿加长横轨继续内收'
+        : k <= peak
+          ? '上吸下托，弯起顶角'
+          : k <= open - turn
+            ? '放回顶角'
+            : '左右斜边复展'
+  emit(action, { k, ...patch(j) }, gates[k])
+  if (k === 34) mark('原侧折位置')
+  if (k === turn) mark('侧折止点')
+  if (k === peak) mark('顶折止点')
 }
+export const sideAt = turn + 6,
+  topAt = peak + 6
 emit('放开两侧和顶部，下吸座保持', { top: false, sides: false, prop: false }, '底层未保持')
 emit('上方吸头升起，下托臂下降', { z: rest.z, sz: rest.sz, pz: rest.pz })
 emit('两侧退到纸外', { sy: rest.sy, sx: rest.sx })
@@ -62,14 +70,15 @@ mark('复展到位')
 emit('上吸头移到开口端', { y: tip.y })
 emit('接触正面最上层', { z: tip.z })
 emit('上下吸附分路保持', { tip: true }, '上层失压')
-for (let k = 149; k <= 162; k++) {
-  const { y, z } = patch(k - 148 + 75)
-  emit('试提正面单层', { k, y, z }, k === 162 ? '下层跟起' : '')
+export const sealAt = sequence.length - 1
+for (let k = open + 1; k <= lastKnot; k++) {
+  const { y, z } = patch(k - open + peak + 1)
+  emit('试提正面单层', { k, y, z }, k === lastKnot ? '下层跟起' : '')
 }
 export const liftAt = sequence.length - 1
 mark('试提终点')
-for (let k = 161; k >= 148; k--) {
-  const { y, z } = patch(k - 148 + 75)
+for (let k = lastKnot - 1; k >= open; k--) {
+  const { y, z } = patch(k - open + peak + 1)
   emit('按原路放回试提角', { k, y, z })
 }
 emit('上吸头泄压', { tip: false }, '上吸头未释放')
@@ -106,7 +115,7 @@ export function formRig(q: Form) {
     add(g, 'post', [sign * 74, 154, 108], [12, 18, 164], 'ivory')
     add(g, 'bearing', [sign * 63, 154, z], [10, 22, 20], 'charcoal')
     add(g, 'arm', [sign * 52, q.sy + 104, z], [12, 200, 8], 'steel')
-    add(g, 'rail', [sign * 41, q.sy, z], [34, 8, 8], 'teal')
+    add(g, 'rail', [(sign * (58 + railMin)) / 2, q.sy, z], [58 - railMin, 8, 8], 'teal')
     add(g, 'block', [sign * q.sx, q.sy, z - 8], [10, 8, 8], 'orange')
     add(g, 'tube', [sign * q.sx, q.sy, q.sz + 10], [3, 3, 8], 'steel', 'round')
     add('jack', 'post' + g, [sign * 19, 218, 50], [12, 26, 68], 'ivory')
@@ -114,4 +123,23 @@ export function formRig(q: Form) {
   }
   add('jack', 'rod', [0, q.py + 104, q.pz - 5], [12, 220, 4], 'steel')
   return parts
+}
+
+// Force in mN, bore in mm, differential pressure in kPa. Worst direction
+// of a single resultant in the Coulomb model, without a peel moment.
+export function sideLoad(pressure = 12, force = 5, mu = 0.3, bore = 1.5) {
+  if (
+    ![pressure, force, mu, bore].every(Number.isFinite) ||
+    pressure < 0 ||
+    force < 0 ||
+    mu <= 0 ||
+    bore <= 0 ||
+    bore > 2.7
+  )
+    throw RangeError('side load')
+  const area = Math.PI * (bore / 2) ** 2,
+    ratio = Math.hypot(1, 1 / mu)
+  const need = (force * ratio) / area,
+    capacity = (area * pressure) / ratio
+  return { force, mu, bore, pressure, need, capacity, pass: pressure >= need }
 }
