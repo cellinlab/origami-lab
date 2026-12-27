@@ -1,3 +1,4 @@
+import { fibreSection } from './fibreSection.ts'
 import {
   Box3,
   BufferGeometry,
@@ -14,6 +15,7 @@ import { sectionFrame, slice } from './warpLayers.ts'
 import { rig } from './rig.ts'
 import { axialSign } from './wrap.ts'
 import { spinePlane } from './spineProbe.ts'
+import type { WrapMap } from './spineMesh.ts'
 import { type warpMesh } from './warpMesh.ts'
 
 export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
@@ -58,6 +60,8 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     new BufferGeometry(),
     new LineBasicMaterial({ color: 0xf34517, depthTest: false, transparent: true }),
   )
+  const section = fibreSection()
+  scene.add(section.group)
   const dot = new Points(
     points,
     new PointsMaterial({ size: 10, color: 0x172c31, transparent: true, depthTest: false }),
@@ -72,7 +76,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     new PointsMaterial({ size: 10, color: 0xe51a51, transparent: true, depthTest: false }),
   )
   ;[ray, curve, dot, core, hot].forEach((v, i) => {
-    v.renderOrder = i + 1
+    v.renderOrder = i + 4
     v.frustumCulled = false
     v.scale.x = axialSign
     scene.add(v)
@@ -91,11 +95,13 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       new Vector3(-0.0001, 1, 0),
       new Vector3(0.19, 0.465, 1),
       new Vector3(1.1, 0.55, 0.76),
+      new Vector3(0.81, -0.587, 0),
     ][id]
     camera.position.copy(controls.target).addScaledVector(dir.normalize(), 300)
     camera.updateProjectionMatrix()
     controls.update()
   }
+  let lastTurn: WrapMap | undefined
   function update(
     k: number,
     marks: Vector3[],
@@ -104,10 +110,16 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     peak?: Vector3,
     path?: Vector3[],
     ruler = false,
+    turn?: WrapMap,
+    skins?: Vector3[][],
   ) {
-    if (view !== mode) aim(mode)
-    if (frame !== k) {
-      const { positions } = lab.frame(k)
+    const detail = mode === 5 && skins && path
+    const id = detail ? 6 : mode
+    if (view !== id) aim(id)
+    if (frame !== k || turn !== lastTurn) {
+      const { positions } = lab.frame(k, turn)
+      lastTurn = turn
+      lastSlice = -1
       const { g, pos } = k < lab.opened ? start : end
       pos.array.set(positions)
       pos.needsUpdate = true
@@ -124,7 +136,9 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     const global = cut ? sectionFrame(0).global : plane.global
     const measuring = mode === 5 || ruler
     ray.visible = !!line || measuring
-    curve.visible = measuring && !!path
+    section.group.visible = !!detail
+    if (detail) section.update(skins, path)
+    curve.visible = measuring && !!path && !detail
     if (measuring) {
       if (path) curve.geometry.setFromPoints(path)
       marks.forEach((p, i) => p.toArray(trace.array, i * 3))
@@ -135,7 +149,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       trace.setXYZ(1, ...global(line.a, line.b, reach))
       trace.needsUpdate = true
     }
-    mesh.visible = !cut
+    mesh.visible = !cut && !detail
     dot.visible = core.visible = !cut
     hot.visible = !!peak && !cut && mode !== 5
     if (peak) {
@@ -159,7 +173,8 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       contour.geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
       lastSlice = k
     }
-    if (mode === 4 && peak) center.copy(peak).multiply(mesh.scale)
+    if (detail) new Box3().setFromPoints(skins.flat()).getCenter(center).multiply(mesh.scale)
+    else if (mode === 4 && peak) center.copy(peak).multiply(mesh.scale)
     else if (mode === 5) center.lerpVectors(marks[0], marks[1], 0.5).multiply(mesh.scale)
     else if (mode === 1 || cut) {
       if (line) center.set(...global(line.a, line.b, 0))
@@ -169,7 +184,9 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     recenter()
     fit(
       mode === 5
-        ? Math.max(ruler ? 1.06 : 1.9, marks[0].distanceTo(marks[1]) * 0.86)
+        ? skins
+          ? 0.13
+          : Math.max(ruler ? 1.06 : 1.9, marks[0].distanceTo(marks[1]) * 0.86)
         : mode === 4 && peak
           ? 1.8
           : cut
@@ -194,6 +211,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       end.g.dispose()
       contour.geometry.dispose()
       contour.material.dispose()
+      section.dispose()
       hot.geometry.dispose()
       hot.material.dispose()
       curve.geometry.dispose()

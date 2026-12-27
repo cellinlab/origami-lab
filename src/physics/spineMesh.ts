@@ -95,10 +95,10 @@ export function spineMesh(
     ...data,
     count: rows.length,
     steps: increments,
-    frame(i: number) {
+    frame(i: number, motion: WrapMap | undefined = wrap) {
       if (!Number.isInteger(i) || i < 0 || i > increments) throw RangeError('spine frame')
       if (!i) return init.slice()
-      const map = wrap ? wrap(i) : spine(inclination(i), band).map
+      const map = motion ? motion(i) : spine(inclination(i), band).map
       const out = new Float32Array(init.length)
       for (let j = 0; j < samples.length; j++)
         out.set(project(...transport(map, samples[j], thickness)), 3 * j)

@@ -56,18 +56,33 @@ export function longitudinal(v: number) {
 // x is the chart position measured from the first tangent. The source
 // coordinate X=x-z*S is continuous and piecewise affine. The inverse
 // moves the two skins in opposite directions without moving a cut edge.
-export function shear(b: Zone, x: number, u = b.u) {
-  if (x <= -apron || x >= b.width + apron) return 0
-  if (x < 0) return -u * (1 + x / apron)
-  if (x > b.width) return u * (1 - (x - b.width) / apron)
+export function shear(b: Zone, x: number, u = b.u, apronWidth = apron) {
+  if (x <= -apronWidth || x >= b.width + apronWidth) return 0
+  if (x < 0) return -u * (1 + x / apronWidth)
+  if (x > b.width) return u * (1 - (x - b.width) / apronWidth)
   return u * ((2 * x) / b.width - 1)
 }
-export function slide(b: Zone, X: number, z: number, u = b.u) {
-  if (X <= -apron || X >= b.width + apron) return X
+export function slide(b: Zone, X: number, z: number, u = b.u, apronWidth = apron) {
+  if (X <= -apronWidth || X >= b.width + apronWidth) return X
   const d = z * u
-  if (X < d) return (X - d) / (1 + d / apron)
-  if (X > b.width - d) return b.width + (X - b.width + d) / (1 + d / apron)
+  if (X < d) return (X - d) / (1 + d / apronWidth)
+  if (X > b.width - d) return b.width + (X - b.width + d) / (1 + d / apronWidth)
   return (X - d) / (1 - (2 * d) / b.width)
+}
+// On the six old returns, taper the slip support into the narrowing
+// corner. The transverse shift leaves the axial coordinate l unchanged.
+function ramp(t: number) {
+  const f = max(0, min(1, t))
+  return f * f * (3 - 2 * f)
+}
+export function sectionSlip(stage: Stage, b: Zone, l: number) {
+  const s = abs(l)
+  const base = b.u * longitudinal(l)
+  if (!stage.flow?.adaptive || stage.part !== 'tuck' || !stage.step || b.nx === 0)
+    return [base, apron] as const
+  const width = max(0.05, min(apron, 0.085 * (s - 2.35)))
+  const target = b.u * 0.54 * ramp((s - 3) / 1.5) * ramp((62.95 - s) / 1.5)
+  return [base + (target - base) * ramp(stage.step / 13), width] as const
 }
 export function relabel(stage: Stage, p: Point, inverse = false) {
   const { x, y, z } = p
@@ -78,9 +93,9 @@ export function relabel(stage: Stage, p: Point, inverse = false) {
     const l = x * b.ny - y * b.nx
     // For the mirrored bends l is negative. Keep only the ray pointing
     // into the original 90 degree corner.
-    const u = b.u * longitudinal(l)
-    if (!u) continue
-    const diff = inverse ? -z * shear(b, X, u) : slide(b, X, z, u) - X
+    const [u, width] = sectionSlip(stage, b, l)
+    if (!u || X <= -width || X >= b.width + width) continue
+    const diff = inverse ? -z * shear(b, X, u, width) : slide(b, X, z, u, width) - X
     return { x: x + diff * b.nx, y: y + diff * b.ny, z }
   }
   return p

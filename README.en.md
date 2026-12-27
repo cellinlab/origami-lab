@@ -32,9 +32,13 @@ Open `?mode=kami&layers=1` and compare 两次穿过前页 with 看止点. Both c
 
 Open `?mode=kami&layers=1`, select 再次经过 and advance one frame. The probe 11.47 mm from the centreline meets the rim before it crosses four full layers. Choose 上次止点 at frame 94 to see why only the rear leaf reaches the innermost probe. Those 70 intervals clear the 72 μm constant-thickness checks. The inner turn still stops 6.08 mm short of the axis at this section. [Inspect both crossings and reproduce the checks](specs/INFEED.md)
 
+### Step 17 · What happens across the paper thickness?
+
+Open `?mode=warp&slip=1&skin=1` to compare the inner skin, middle and outer skin. All three lines start at 131.95 μm. The outer arc already needs 245.04 μm when the neck opens. Changing the shape and slip near the beak reduces the final count of excessive midpoint readings from 12,359 to 389. Two continuous collision checks cleared the neck coupon. **The old creases still exceed the trial strain limit.** [Inspect the cut and reproduce the checks](specs/CARRIER.md)
+
 ### Can the plies slide during the reverse fold?
 
-Open `?mode=warp&slip=1` and choose “分层滑动 · 423”. Two marks initially 1 mm apart end up 1.0093 mm apart in space, yet the paper between them measures at least 1.0241 mm. Click the map to compare paths. At the end of the revised turn, 12,359 of 209,418 lines still exceed 1.02 mm when measured through their midpoints. Both continuous collision checks cleared the neck coupon. Material strains still exceed the trial limit. [Measurements and reproduction](specs/INTERPLY.md)
+Open `?mode=warp&slip=1` and choose “分层滑动 · 423”. Two marks initially 1 mm apart end up 1.0093 mm apart in space, yet the paper between them measures at least 1.0241 mm. Click the map to compare paths. At the end of the “分层滑动” trial, 12,359 of 209,418 lines still exceed 1.02 mm when measured through their midpoints. Both continuous collision checks cleared the neck coupon. Material strains still exceed the trial limit. [Measurements and reproduction](specs/INTERPLY.md)
 
 ### Do the eight layers line up at the neck?
 

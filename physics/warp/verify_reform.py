@@ -1,6 +1,7 @@
 """Continuous checks on the rendered mesh, including the unchanged join."""
 
 import hashlib
+import sys
 from pathlib import Path
 
 import ipctk as ipc
@@ -8,13 +9,19 @@ import numpy as np
 from verify72 import collision_mesh, load, meshes, orientation
 
 
-def verify():
-    with Path(".work/sequence/reform72.grid").open("rb") as f:
+def verify(carrier=False):
+    name = "carrier72" if carrier else "reform72"
+    digest = (
+        "a5775bc5d8c882e2dfcbf0722a16daae0e0edd2f91b4f5c9ce92877aa195fc70"
+        if carrier
+        else "a1a949eff875094d58adb5eeb71a8af0cad4406ade7dc2465b8a156a7fde04e6"
+    )
+    with Path(f".work/sequence/{name}.grid").open("rb") as f:
         actual = hashlib.file_digest(f, "sha256").hexdigest()
-    if actual != "a1a949eff875094d58adb5eeb71a8af0cad4406ade7dc2465b8a156a7fde04e6":
+    if actual != digest:
         raise ValueError(("unexpected rendered trajectory", actual))
     _, _, original, poses = meshes()
-    faces, end = load("reform72")
+    faces, end = load(name)
     if (
         not np.array_equal(faces, original)
         or end.shape != poses.shape
@@ -35,8 +42,8 @@ def verify():
             raise ValueError(("unresolved sweep", i))
         print("clear", i, flush=True)
         a = b
-    orientation("reform72", faces, end, search=True)
+    orientation(name, faces, end, search=True)
 
 
 if __name__ == "__main__":
-    verify()
+    verify("--carrier" in sys.argv)

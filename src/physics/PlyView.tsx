@@ -1,21 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react'
+import { carrier, carrierHash, carrierSlipHash } from './carrier.ts'
+import report from './carrierProbe.json' with { type: 'json' }
 import type { Reform } from './reform.ts'
 import { history } from './warp.ts'
 import { trials } from './warpLaw.ts'
 import { warpMesh } from './warpMesh.ts'
 import { warpScene } from './warpScene.ts'
-import { materialLine, middleChord, segment, type Ruler } from './warpProbe.ts'
+import { materialLine, middleChord, segment, skinGauges, type Ruler } from './warpProbe.ts'
 import { interply, interplyHash, type Slip } from './interply.ts'
-import { fieldSize, chordMap, firstFailures, type Span } from './plyMap.ts'
+import { fieldSize, chordMap, type Span } from './plyMap.ts'
 import { opened, finish } from './tuckMesh.ts'
 import './ply.css'
 
 export async function loadInterply(read: (name: string, hash: string) => Promise<ArrayBuffer>) {
-  return interply(await read('interply', interplyHash))
+  const [previous, shape, shift] = await Promise.all([
+    read('interply', interplyHash),
+    read('carrier', carrierHash),
+    read('carrierSlip', carrierSlipHash),
+  ])
+  return { slip: interply(previous), shape, adjusted: interply(shift, false) }
 }
 
-const labels = ['原路径', '分层滑动']
+const depths = ['内表面', '中面', '外表面']
+const labels = ['原路径', '分层滑动', '调整喙根']
+const firstFailures = [0, 1].map((i) =>
+  report.map((data) => opened + data.findIndex((row) => row.over[i] > 0)),
+)
+const firstPeak = { x: 16.3, y: 3.4, dx: 1, dy: 0 }
+const nextPeak = { x: 19.9, y: 3.9, dx: 0.6, dy: -0.8 }
 const n = fieldSize
 type MapData = ReturnType<typeof chordMap>
 const f = (v: number) => v.toFixed(4)
@@ -124,39 +137,67 @@ function PaperMap({ map, line, select }: { map: MapData; line: Ruler; select: (v
   )
 }
 
-export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
+export function PlyView({
+  flow,
+  slip,
+  shape,
+  adjusted,
+}: {
+  flow: Reform
+  slip: Slip
+  shape: ArrayBuffer
+  adjusted: Slip
+}) {
+  const newFlow = useMemo(() => carrier(flow, shape), [flow, shape])
   const lab = useMemo(() => warpMesh(flow, true), [flow])
   const seq = useMemo(
-    () => [undefined, slip].map((move) => history(trials[1], flow, 'limited', move)),
-    [flow, slip],
+    () => [
+      history(trials[1], flow, 'limited'),
+      history(trials[1], flow, 'limited', slip),
+      history(trials[1], newFlow, 'limited', adjusted),
+    ],
+    [flow, slip, newFlow, adjusted],
   )
   const [via, split] = useState(true)
   const maps = useMemo(() => seq.map((rows) => chordMap(rows[finish], via)), [seq, via])
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof warpScene> | null>(null)
-  const [line, setLine] = useState<Ruler>('cross')
-  const [which, choose] = useState(1),
-    [mode, look] = useState(1)
-  const [k, set] = useState(finish),
+  const skins = useMemo(() => skinGauges(seq[2][opened]), [seq])
+  const [micro] = useState(() => new URLSearchParams(location.search).get('skin') === '1')
+  const [line, setLine] = useState<Ruler>(micro ? skins[2] : firstPeak)
+  const depth = skins.findIndex((g) => g === line)
+  const detail = depth >= 0
+  const [which, choose] = useState(2),
+    [mode, look] = useState(micro ? 5 : 1)
+  const [k, set] = useState(micro ? opened : finish),
     [run, play] = useState(false)
   const map = maps[which],
     stages = seq[which]
-  const results = useMemo(
-    () =>
-      seq.map((rows) => ({
-        chord: middleChord(rows[k], line),
-        curve: materialLine(rows[k], line),
-        fine: run ? null : materialLine(rows[k], line, true, 8192),
-      })),
-    [line, k, seq, run],
-  )
-  const { curve, chord } = results[which]
+  const turn = which === 2 ? newFlow.wrap : flow.wrap
+  const current = report[which][k - opened]
+  const results = useMemo(() => {
+    function measure(stage: (typeof stages)[number], gauge: Ruler) {
+      return {
+        chord: middleChord(stage, gauge),
+        curve: materialLine(stage, gauge),
+        fine: run ? null : materialLine(stage, gauge, true, 8192),
+      }
+    }
+    if (detail) return skins.map((g) => measure(stages[k], g))
+    return seq.map((rows) => measure(rows[k], line))
+  }, [detail, skins, stages, line, k, seq, run])
+  const selected = detail ? depth : which
+  const { curve, chord } = results[selected]
+  const format = detail ? (mm: number) => (mm * 1000).toFixed(2) : f
+  const unit = detail ? 'μm' : 'mm'
   const first = useMemo(
     () =>
-      stages.findIndex(
-        (v, i) => i >= opened && materialLine(v, line, true, 128).total > chord.limit,
-      ),
-    [stages, line, chord.limit],
+      stages.findIndex((v, i) => {
+        if (i < opened) return false
+        const length = materialLine(v, line, true, 128).total
+        return length > chord.limit || (detail && length < 0.98 * chord.length)
+      }),
+    [stages, line, chord.limit, chord.length, detail],
   )
   useEffect(() => {
     const scene = warpScene(host.current!, lab)
@@ -167,8 +208,24 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
     }
   }, [lab])
   useEffect(() => {
-    view.current?.update(k, chord.ends, mode, undefined, undefined, curve.points, true)
-  }, [k, mode, chord, curve])
+    view.current?.update(
+      k,
+      chord.ends,
+      mode,
+      undefined,
+      undefined,
+      curve.points,
+      true,
+      turn,
+      detail && mode === 5
+        ? Array.from({ length: 17 }, (_, j) =>
+            j % 8 === 0
+              ? results[j / 8].curve.points
+              : materialLine(stages[k], { ...skins[1], z: skins[0].z * (1 - j / 8) }).points,
+          )
+        : undefined,
+    )
+  }, [k, mode, chord, curve, turn, detail, results, stages, skins])
   useEffect(() => {
     if (!run) return
     if (k === finish) {
@@ -188,7 +245,7 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
     look(5)
   }
   const { x, y, dx, dy } = segment(line)
-  const { peak, least } = results[which].fine ?? curve
+  const { peak, least } = results[selected].fine ?? curve
   return (
     <main className="body-lab warp ply">
       <header>
@@ -222,7 +279,7 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
               [
                 ['全景', 0],
                 ['近看', 1],
-                ['测线', 5],
+                [detail ? '截面' : '测线', 5],
               ] as const
             ).map(([name, i]) => (
               <button
@@ -230,7 +287,7 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
                 aria-pressed={mode === i}
                 onClick={() => {
                   look(i)
-                  view.current?.aim(i)
+                  view.current?.aim(i === 5 && detail ? 6 : i)
                 }}
               >
                 {name}
@@ -238,7 +295,7 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
             ))}
           </div>
           <div className="body-controls">
-            <small>拖动旋转 · 紫线连两端，橙线跟随纸张中面</small>
+            <small>拖动旋转 · 紫线连两端，橙线跟随{detail ? depths[depth] : '纸张中面'}</small>
             <div>
               <button
                 aria-label={run ? '暂停' : '播放'}
@@ -271,34 +328,68 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
           <h2>
             内翻时纸够长吗？<span>17 · 72 μm 裁片</span>
           </h2>
-          <div className="cut-times">
-            {(['cross', 1, 'rim', 5] as const).map((v, i) => (
-              <button key={v} aria-pressed={line === v} onClick={() => select(v)}>
-                {['复查线', '内侧线', '边缘线', '跨层 5 mm'][i]}
+          <div className="ply-warning">
+            <span>旧折痕超出 ±2% 试算线</span>
+            <button
+              onClick={() => {
+                go(opened)
+                view.current?.aim(6)
+                select(skins[2])
+              }}
+            >
+              看纸厚 · 408
+            </button>
+          </div>
+          <div className="cut-times carrier-lines">
+            {([firstPeak, nextPeak, 'cross', 1, 'rim', 5] as const).map((v, i) => (
+              <button key={i} aria-pressed={line === v} onClick={() => select(v)}>
+                {['上版最长线', '新版最长线', '复查线', '内侧线', '边缘线', '跨层 5 mm'][i]}
               </button>
             ))}
           </div>
-          <div className="body-line">
-            <strong>原长 {chord.length} mm</strong>
-            <span>
-              ({x.toFixed(1)}, {y.toFixed(1)}) → ({(x + dx).toFixed(1)}, {(y + dy).toFixed(1)})
-            </span>
-          </div>
+          {detail ? (
+            <>
+              <div className="cut-times carrier-lines">
+                {skins.map((g, i) => (
+                  <button key={i} aria-pressed={depth === i} onClick={() => select(g)}>
+                    {depths[i]}
+                  </button>
+                ))}
+              </div>
+              <div className="body-line">
+                <strong>原长 {format(chord.length)} μm</strong>
+                <span>{labels[which]} · 同一段纸</span>
+              </div>
+            </>
+          ) : (
+            <div className="body-line">
+              <strong>原长 {chord.length} mm</strong>
+              <span>
+                ({x.toFixed(1)}, {y.toFixed(1)}) → ({(x + dx).toFixed(1)}, {(y + dy).toFixed(1)})
+              </span>
+            </div>
+          )}
           <table>
             <thead>
               <tr>
                 <th>第 {k} 帧</th>
-                <th>端距 mm</th>
-                <th>沿纸 mm</th>
+                <th>端距 {unit}</th>
+                <th>沿纸 {unit}</th>
               </tr>
             </thead>
             <tbody>
               {results.map(({ chord: c, curve: v, fine }, i) => (
-                <tr key={i} className={which === i ? 'ply-current' : ''}>
-                  <th>{labels[i]}</th>
-                  <td className={c.excess ? 'body-risk' : ''}>{f(c.distance)}</td>
-                  <td className={(fine ?? v).total > c.limit ? 'body-risk' : ''}>
-                    {f((fine ?? v).total)}
+                <tr key={i} className={selected === i ? 'ply-current' : ''}>
+                  <th>{detail ? depths[i] : labels[i]}</th>
+                  <td className={c.excess ? 'body-risk' : ''}>{format(c.distance)}</td>
+                  <td
+                    className={
+                      (fine ?? v).total > c.limit || (detail && (fine ?? v).total < c.length * 0.98)
+                        ? 'body-risk'
+                        : ''
+                    }
+                  >
+                    {format((fine ?? v).total)}
                   </td>
                 </tr>
               ))}
@@ -316,14 +407,23 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
           <div className="warp-choice ply-jump">
             <button onClick={() => go(opened)}>开缝</button>
             {first < 0 ? (
-              <span>沿纸 128 段未超线</span>
+              <span>{detail ? '128 段总长在范围内' : '128 段总长未超上限'}</span>
             ) : (
-              <button onClick={() => go(first)}>沿纸 128 段超线 · {first}</button>
+              <button onClick={() => go(first)}>
+                {detail ? '128 段超范围' : '128 段超上限'} · {first}
+              </button>
             )}
             <button onClick={() => go(finish)}>内翻到底</button>
           </div>
+          {detail && (
+            <p className="ply-explain">
+              开缝时，三条等长的线绕过同一道旧折痕。中面半径 42 μm，纸厚 72 μm，内外半径分别为 6 和
+              78 μm。中面长度不变，两侧却要压短和拉长约
+              86%。细线连接原纸厚度方向的点。点「新版最长线」返回路径对比。
+            </p>
+          )}
           <h3>
-            原纸测线 <span>{labels[which]} · 终点</span>
+            中面测线 <span>{labels[which]} · 终点</span>
           </h3>
           <div className="warp-choice ply-jump">
             <button aria-pressed={!via} onClick={() => split(false)}>
@@ -332,15 +432,40 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
             <button aria-pressed={via} onClick={() => split(true)}>
               加中点量两段
             </button>
-            <span>
-              {via ? '本帧两段' : '本帧端距'}{' '}
-              {materialLine(stages[k], line, true, via ? 2 : 1).total.toFixed(4)}
-            </span>
+            {!detail && (
+              <span>
+                {via ? '本帧两段' : '本帧端距'}{' '}
+                {materialLine(stages[k], line, true, via ? 2 : 1).total.toFixed(4)}
+              </span>
+            )}
+          </div>
+          <div className="ply-counts">
+            <div>
+              <strong>超长测线 · 第 {k} 帧</strong>
+              <span>共 {map.count.toLocaleString()} 条</span>
+            </div>
+            {report.map((data, i) => {
+              const count = data[k - opened].over[Number(via)]
+              return (
+                <button
+                  key={i}
+                  onClick={() => choose(i)}
+                  aria-pressed={which === i}
+                  aria-label={labels[i] + '超长 ' + count + ' 条'}
+                >
+                  <span>{labels[i]}</span>
+                  <i>
+                    <i style={{ width: (count * 100) / 15000 + '%' }} />
+                  </i>
+                  <b>{count.toLocaleString()}</b>
+                </button>
+              )
+            })}
           </div>
           <PaperMap map={map} line={line} select={select} />
           <div className="warp-scan">
             <span>
-              超线 <b className="body-risk">{map.over.toLocaleString()}</b> /{' '}
+              终点超长 <b className="body-risk">{map.over.toLocaleString()}</b> /{' '}
               {map.count.toLocaleString()}
             </span>
             <button
@@ -368,10 +493,15 @@ export function PlyView({ flow, slip }: { flow: Reform; slip: Slip }) {
             ))}
           </div>
           <div className="body-note">
-            <b>仍有过度拉伸和压缩</b>
+            <b>第 {k} 帧 · 七道旧折痕</b>
+            <p>
+              三维主伸长比 {current.low.toFixed(3)} 至 {current.high.toFixed(3)}。1
+              表示长度不变，低于 1 表示受压，高于 1 表示受拉。
+            </p>
+            <b>裁片未检出穿透，材料变形仍超限</b>
             <br />
             测线只给纸长下界，分段越细越接近沿纸长度。2%
-            是试算值，未标定纸张极限。两种试算共用同一纸壳，白点跟踪同一对材料点，透过纸层显示。仅检查颈部裁片。
+            是试算值，未标定纸张极限。「调整喙根」改变了弯曲形状和各层滑动。白点跟踪所选的一对原纸位置。三种试算都只覆盖颈部裁片。
           </div>
           <a className="seat-link" href="?mode=warp&ruler=1&flow=1">
             查看七道旧折痕与厚向剪切 →

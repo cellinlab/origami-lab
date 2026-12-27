@@ -44,8 +44,8 @@ if (mode === 'feed' || mode === 'sequence') {
     .then(async ({ WarpView, loadReform, read }) => {
       if (new URLSearchParams(location.search).get('slip') === '1') {
         const { PlyView, loadInterply } = await import('./physics/PlyView.tsx')
-        const [flow, slip] = await Promise.all([loadReform(), loadInterply(read)])
-        root.render(<PlyView flow={flow} slip={slip} />)
+        const [flow, options] = await Promise.all([loadReform(), loadInterply(read)])
+        root.render(<PlyView flow={flow} {...options} />)
         return
       }
       const flow =

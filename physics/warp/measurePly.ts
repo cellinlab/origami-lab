@@ -1,4 +1,4 @@
-import { loadFlow, loadSlip } from './readReform.ts'
+import { loadCarrier, loadCarrierSlip, loadFlow, loadSlip } from './readReform.ts'
 import { history, fieldAt, type Stage } from '../../src/physics/warp.ts'
 import { trials } from '../../src/physics/warpLaw.ts'
 import { strain, middleChord, materialLine, type Ruler } from '../../src/physics/warpProbe.ts'
@@ -6,11 +6,17 @@ import { chordMap } from '../../src/physics/plyMap.ts'
 import { scanBends } from '../../src/physics/warpScan.ts'
 import { director } from '../../src/physics/spineMesh.ts'
 
+const adjust = process.argv.includes('--carrier')
 const f = loadFlow(),
   slip = loadSlip()
-const before = history(trials[1], f, 'limited')
-const after = history(trials[1], f, 'limited', slip)
-const maps = [before, after].map((s) => chordMap(s[468]))
+const before = history(trials[1], f, 'limited', adjust ? slip : undefined)
+const after = history(
+  trials[1],
+  adjust ? loadCarrier() : f,
+  'limited',
+  adjust ? loadCarrierSlip() : slip,
+)
+const maps = [before, after].map((s) => chordMap(s[468], adjust))
 for (const m of maps) console.log(m.worst, m.over, m.count)
 const lines: Ruler[] = [5, 1, 'rim', 'cross', ...maps.map((m) => m.worst.span)]
 for (const s of [before, after]) {

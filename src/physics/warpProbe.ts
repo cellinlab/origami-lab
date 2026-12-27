@@ -119,21 +119,38 @@ export function markSection(stage: Stage, active: boolean, index: number) {
 // Material segments entirely inside the annular sector. Their straight
 // chords bound the material length from below even if the interior bends.
 export type Gauge = 1 | 5 | 'rim' | 'cross'
-export type Ruler = Gauge | Span
+export type Ruler = Gauge | (Span & { z?: number })
+
+// The same transverse reference interval on three depths of the sheet.
+// At the open handoff this return is a half circle of radius 42 microns.
+// Keep the original points after that, even when they leave the arc.
+export function skinGauges(stage: Stage) {
+  if (stage.frame !== 408) throw RangeError('expected open handoff')
+  const b = stage.zones[5]
+  const l = 12
+  return [-h, 0, h].map((z) => ({
+    x: l * b.ny + b.lo * b.nx,
+    y: -l * b.nx + b.lo * b.ny,
+    dx: b.width * b.nx,
+    dy: b.width * b.ny,
+    z,
+  }))
+}
 function preset(gauge: Gauge) {
   if (gauge === 'cross') return { x: 15, y: 3.6, length: 1 }
   if (gauge === 'rim') return { x: 21, y: -4, length: 1 }
   return { x: gauge === 5 ? 21 : 20.1, y: gauge === 5 ? -2.5 : -2.9, length: gauge }
 }
 export function segment(gauge: Ruler) {
-  if (typeof gauge === 'object') return { ...gauge, length: Math.hypot(gauge.dx, gauge.dy) }
+  if (typeof gauge === 'object')
+    return { ...gauge, z: gauge.z ?? 0, length: Math.hypot(gauge.dx, gauge.dy) }
   const v = preset(gauge)
-  return { ...v, dx: 0, dy: v.length }
+  return { ...v, dx: 0, dy: v.length, z: 0 }
 }
 export function middleChord(stage: Stage, gauge: Ruler, active = true) {
-  const { x, y, dx, dy, length } = segment(gauge)
+  const { x, y, dx, dy, length, z } = segment(gauge)
   const map = fieldAt(stage)
-  const ends = [0, 1].map((v) => vector(map({ x: x + dx * v, y: y + dy * v, z: 0 }, active)))
+  const ends = [0, 1].map((v) => vector(map({ x: x + dx * v, y: y + dy * v, z }, active)))
   const distance = ends[0].distanceTo(ends[1])
   const limit = length * 1.02
   return { length, ends, distance, limit, excess: Math.max(0, distance - limit) }
@@ -144,9 +161,9 @@ export function middleChord(stage: Stage, gauge: Ruler, active = true) {
 export function materialLine(stage: Stage, gauge: Ruler, active = true, parts = 128) {
   if (!Number.isInteger(parts) || parts < 1) throw RangeError('material subdivisions')
   const map = fieldAt(stage)
-  const { x, y, dx, dy, length } = segment(gauge)
+  const { x, y, dx, dy, length, z } = segment(gauge)
   const points = Array.from({ length: parts + 1 }, (_, i) =>
-    vector(map({ x: x + (dx * i) / parts, y: y + (dy * i) / parts, z: 0 }, active)),
+    vector(map({ x: x + (dx * i) / parts, y: y + (dy * i) / parts, z }, active)),
   )
   let shortest = Infinity
   let total = 0,

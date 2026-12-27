@@ -1,12 +1,13 @@
-import { loadFlow } from './readReform.ts'
+import { loadCarrier, loadFlow } from './readReform.ts'
 import { history, fieldAt, sourceAt, type Point } from '../../src/physics/warp.ts'
 import { trials } from '../../src/physics/warpLaw.ts'
 import { station } from '../../src/physics/warpLayers.ts'
 import { warpMesh } from '../../src/physics/warpMesh.ts'
 import { writeFileSync, mkdirSync } from 'node:fs'
-const root = '.work/sequence/ply/'
+const adjust = process.argv.includes('--carrier')
+const root = adjust ? '.work/sequence/carrier/' : '.work/sequence/ply/'
 mkdirSync(root, { recursive: true })
-const f = loadFlow(),
+const f = adjust ? loadCarrier() : loadFlow(),
   s = history(trials[1], f)
 type Vec = [number, number, number]
 // Higher resolution at the reverse fold. The 1/n² factor preserves

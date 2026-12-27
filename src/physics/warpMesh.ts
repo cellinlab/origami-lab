@@ -4,7 +4,7 @@ import { sequenceMesh } from './sequenceMesh.ts'
 import { drive, knots } from './feed.ts'
 import { kamiGauge } from './kami.ts'
 import type { Reform } from './reform.ts'
-import { spineMesh } from './spineMesh.ts'
+import { spineMesh, type WrapMap } from './spineMesh.ts'
 import { tuckPose, opened, finish } from './tuckMesh.ts'
 
 export const straightIndex = 7 * perTurn
@@ -50,11 +50,11 @@ export function warpMesh(flow?: Reform, bowed = false) {
   function refined() {
     return (end ??= spineMesh(src, true, undefined, kamiGauge, flow?.wrap))
   }
-  function frame(k: number) {
+  function frame(k: number, turn?: WrapMap) {
     const a = tuckPose(k)
     if (a.part === 'tuck') {
       const mesh = refined()
-      return { positions: mesh.frame(a.step), faces: mesh.faces, labels: mesh.labels }
+      return { positions: mesh.frame(a.step, turn), faces: mesh.faces, labels: mesh.labels }
     }
     if (bowed && seatIndex(k)) {
       const op = bow(seatIndex(k))

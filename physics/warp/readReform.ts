@@ -1,3 +1,4 @@
+import { carrier, carrierHash, carrierSlipHash } from '../../src/physics/carrier.ts'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { interply, interplyHash } from '../../src/physics/interply.ts'
@@ -14,4 +15,11 @@ export function loadSlip() {
 }
 export function loadFlow() {
   return reform(read('feed', feed.hash), read('reform', digest))
+}
+
+export function loadCarrier() {
+  return carrier(loadFlow(), read('carrier', carrierHash))
+}
+export function loadCarrierSlip() {
+  return interply(read('carrierSlip', carrierSlipHash), false)
 }

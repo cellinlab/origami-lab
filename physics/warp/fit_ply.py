@@ -206,15 +206,20 @@ def build(
 
 
 if __name__ == "__main__":
-    solve = build()
+    carrier = "--carrier" in sys.argv
+    if carrier:
+        root = Path(".work/sequence/carrier")
+    solve = (
+        build(guide=120, rays=65, alpha=20, beta=4000, bias=60) if carrier else build()
+    )
     data = bytearray()
     for k in range(5, 61, 5):
-        x = solve(k)
+        x = solve(k, 410) if carrier else solve(k)
         w = np.round(x * 2**15).astype("<i2")
         if not np.max(abs(x - w / 2**15)) <= 2**-16:
             raise ArithmeticError("quantization")
         data.extend(w.tobytes())
-    path = Path("public/physics/interply.bin")
+    path = Path("public/physics") / ("carrierSlip.bin" if carrier else "interply.bin")
     print(hashlib.sha256(data).hexdigest())
     if "--write" in sys.argv:
         path.write_bytes(data)

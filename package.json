@@ -33,6 +33,8 @@
     "physics:history": "node physics/fan/history.ts",
     "physics:square": "node physics/square/run.ts",
     "physics:corner": "node physics/corner/audit.ts",
+    "physics:carrier": "node physics/warp/reform.ts --carrier",
+    "physics:carrier:readings": "node physics/warp/carrier_report.ts",
     "physics:turn": "node physics/petal/closure.ts --turn",
     "physics:infeed": "node physics/petal/closure.ts --infeed",
     "physics:closure": "node physics/petal/closure.ts",

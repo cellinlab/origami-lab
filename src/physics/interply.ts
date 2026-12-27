@@ -63,7 +63,7 @@ function displacement(net: Float64Array, x: number, y: number) {
   return [dx * Math.sign(x), dy * Math.sign(y)]
 }
 
-export function interply(bytes: ArrayBuffer) {
+export function interply(bytes: ArrayBuffer, delayed = true) {
   if (bytes.byteLength !== 12 * 2 * count) throw Error('interply field size')
   const data = new DataView(bytes)
   const nets = Array.from({ length: 13 }, (_, i) => unpack(data, i))
@@ -95,7 +95,7 @@ export function interply(bytes: ArrayBuffer) {
     // Hold back the feed during the first part of the tuck. The clock
     // is strictly increasing (slope >= 1 - 5 pi / 34). It rejoins the
     // nominal clock with matching derivative at local knot 34.
-    const clock = step < 34 ? step - 5 * Math.sin((Math.PI * step) / 34) ** 2 : step
+    const clock = delayed && step < 34 ? step - 5 * Math.sin((Math.PI * step) / 34) ** 2 : step
     const k = Math.floor(clock / 5),
       t = clock / 5 - k
     function current() {

@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, openSync, writeSync, closeSync } from 'node:fs'
-import { loadFlow } from './readReform.ts'
+import { loadCarrier, loadFlow } from './readReform.ts'
 import { warpMesh } from '../../src/physics/warpMesh.ts'
 mkdirSync('.work/sequence', { recursive: true })
-const w = warpMesh(loadFlow()).refined()
-const file = openSync('.work/sequence/reform72.grid', 'w')
+const adjust = process.argv.includes('--carrier')
+const w = warpMesh(adjust ? loadCarrier() : loadFlow()).refined()
+const file = openSync(
+  adjust ? '.work/sequence/carrier72.grid' : '.work/sequence/reform72.grid',
+  'w',
+)
 const hash = createHash('sha256')
 function put(a: Uint32Array | Float32Array) {
   hash.update(a)
