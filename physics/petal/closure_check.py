@@ -26,7 +26,13 @@ def read(name="closure"):
 
 
 if __name__ == "__main__":
-    data, faces, xyz = read("infeed" if "--infeed" in sys.argv else "closure")
+    data, faces, xyz = read(
+        "turn"
+        if "--turn" in sys.argv
+        else "infeed"
+        if "--infeed" in sys.argv
+        else "closure"
+    )
     for gpu in (False, True):
         verify(data, len(xyz) - 1, 224, gpu=gpu)
         window(xyz, faces, gpu, 0)

@@ -13,6 +13,7 @@ import { extendKami, columns, crossY } from './closure.ts'
 import { ClosurePanel } from './ClosurePanel.tsx'
 import closure from './closure.json' with { type: 'json' }
 import feed from './infeed.json' with { type: 'json' }
+import turn from './turn.json' with { type: 'json' }
 import './kami.css'
 
 export async function loadPaper() {
@@ -28,9 +29,11 @@ export async function loadPaper() {
   if (new URLSearchParams(location.search).get('layers') === '1') {
     if (closure.parent !== report.hash) throw Error('wrong closure parent')
     if (feed.parent !== closure.hash) throw Error('wrong infeed parent')
-    const [first, second] = await Promise.all([
+    if (turn.parent !== feed.hash) throw Error('wrong turn parent')
+    const [first, second, third] = await Promise.all([
       read('closure', closure.hash),
       read('infeed', feed.hash),
+      read('turn', turn.hash),
     ])
     const next = extendKami(path, first)
     if (next.count !== closure.count || next.count - path.count !== closure.spans)
@@ -38,7 +41,10 @@ export async function loadPaper() {
     const last = extendKami(next, second)
     if (last.count !== feed.count || last.count - next.count !== feed.spans)
       throw Error('wrong infeed path')
-    return { path: last, parent, extended: true }
+    const all = extendKami(last, third)
+    if (all.count !== turn.count || all.count - last.count !== turn.spans)
+      throw Error('wrong turn path')
+    return { path: all, parent, extended: true }
   }
   return { path, parent, extended: false }
 }
@@ -232,7 +238,7 @@ export function KamiView({ paper }: { paper: Paper | null }) {
   const model = useMemo(() => (paper ? null : tuckModel(true, false, kamiGauge)), [paper])
   const scan = paper?.extended
   const first = scan ? paper.parent.count : 0
-  const [station, select] = useState(1)
+  const [station, select] = useState(0)
   const [k, setK] = useState(() =>
       paper
         ? scan

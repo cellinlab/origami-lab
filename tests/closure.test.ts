@@ -22,6 +22,8 @@ import {
 import { foldAtMarks } from '../src/physics/relieve.ts'
 import base from '../src/physics/relieve.json' with { type: 'json' }
 import kami from '../src/physics/kami.json' with { type: 'json' }
+import scan from '../src/physics/turnRays.json' with { type: 'json' }
+import turn from '../src/physics/turn.json' with { type: 'json' }
 import feed from '../src/physics/infeed.json' with { type: 'json' }
 import report from '../src/physics/closure.json' with { type: 'json' }
 
@@ -212,4 +214,127 @@ test('cutting the entire moving strip independently recovers the depths of the f
   const final = section(fed, fed.count)
   assert.ok(Math.abs(final.edge[0][0] + 11.031428) < 1e-6)
   assert.ok(Math.abs(final.bend - 6.076831) < 1e-6)
+})
+
+const bundle = read('turn', turn.hash)
+const turned = extendKami(fed, bundle)
+test('extend the same sheet through the inside turn, including the wing and anchor errors', () => {
+  assert.equal(turn.parent, feed.hash)
+  assert.equal(turn.count, turned.count)
+  assert.equal(turn.spans, 76)
+  assert.equal(turned.count, fed.count + turn.spans)
+  assert.deepEqual(turned.poles(fed.count), fed.poles(fed.count))
+  const bad = bundle.slice(0)
+  new Int32Array(bad, 16)[128]++
+  assert.throws(() => extendKami(fed, bad), /seam/)
+  const marks = [fed.count, fed.count + 51, turned.count]
+  assert.deepEqual(
+    marks.map((k) => ({
+      ...residual(turned, k),
+      angles: foldAtMarks(turned.at(k / turned.count)).map((x) => x.angle),
+    })),
+    turn.markers,
+  )
+  const [first, high, last] = turn.markers
+  assert.ok(high.tip > last.tip && last.tip > first.tip && last.neck > first.neck)
+  assert.ok(last.hub < first.hub && last.side < first.side && last.back < first.back)
+  assert.ok(sideError(turned, turned.count) < sideError(fed, fed.count))
+  assert.ok(last.angles.every((angle, i) => angle < first.angles[i]))
+  const final = section(turned, turned.count)
+  assert.ok(
+    Math.abs(final.bend - 2.632) < 0.0001 && Math.abs(final.edge[0][0] + 10.594989) < 0.0001,
+  )
+})
+test('a positive-skin peak between acceptable endpoints is suppressed by the first inserted knot', () => {
+  const a = 0.002,
+    b = 55.7104
+  const mark = new Vector3((a - b) / Math.SQRT2, (a + b - 150) / Math.SQRT2, 0)
+  const p = turned.poles(fed.count),
+    q = turned.poles(fed.count + 2)
+  const direct = chartPose(
+    p.map((v, i) => (v + q[i]) / 2),
+    112,
+    0,
+    0,
+    0.072,
+  )
+  for (const step of [1e-3, 1e-4, 1e-5]) {
+    const check = (state: ReturnType<typeof chartPose>) => compressionAt(state, 0.036, step, mark)
+    assert.ok(Math.abs(check(direct) - 0.0200917514) < 1e-6)
+    for (const [i, target] of [0.019709818, 0.019804384, 0.019676524].entries())
+      assert.ok(Math.abs(check(turned.at((fed.count + i) / turned.count)) - target) < 1e-6)
+  }
+})
+test('resolve both skins and material transitions even when a ray crosses the same leaf twice', () => {
+  const mid = [21, 20, 30, 31, 41, 40],
+    all = [10, 11, ...mid]
+  const ids = [[41, 40], [21, 21, 41, 40], [21, 20, 20, 21, 41, 40], [21, 20, 20, 31, 41, 40], mid]
+  const passes = [[4], [-2, 4], [2, 2, 4], [2, -3, 4], [2, 3, 4]]
+  const times = scan.bands[0].events.map((e) => Number(e[0]))
+  assert.equal(times.length, 4)
+  assert.deepEqual(
+    scan.bands[0].events.map((e) => e[1]),
+    ids.slice(1),
+  )
+  assert.ok(scan.bands.slice(1).every((b) => b.events.length === 0))
+  for (const t of [
+    ...Array.from({ length: turn.spans * 4 + 1 }, (_, i) => i / 4),
+    ...times.flatMap((t) => [t - 1e-5, t + 1e-5]),
+  ]) {
+    const k = fed.count + t
+    const rows = columns(turned, k, start)
+    const j = times.filter((v) => t > v).length
+    assert.deepEqual(
+      rows.map((r) => r.hits.map((h) => h.label)),
+      [ids[j], all, all, all],
+    )
+    assert.deepEqual(rows[0].passes, passes[j])
+    assert.deepEqual(
+      rows.map((r) => r.count),
+      [[1, 1, 2, 2, 3][j], 4, 4, 4],
+    )
+    const { contours } = section(turned, k)
+    for (const row of rows) {
+      const x = -row.x
+      const z = contours
+        .flatMap(([a, b, c, d]) => (a > x === c > x ? [] : [b + ((d - b) * (x - a)) / (c - a)]))
+        .sort((a, b) => b - a)
+      assert.equal(z.length, row.hits.length)
+      row.hits.forEach((hit, i) => assert.ok(Math.abs(z[i] - hit.z) < 1e-8))
+    }
+  }
+})
+
+test('the moving rim separates the entire three- and four-region intervals in the cut', () => {
+  for (let i = 0; i <= 340; i++) {
+    const { contours, edge } = section(turned, start + i / 2)
+    const outside = stations[3],
+      front = -edge[0][0],
+      rear = -edge[1][0]
+    assert.ok(outside > front && rear > 9.5 && front - rear > 0.052 && front - rear < 0.066)
+    if (i === 0) assert.ok(Math.abs(outside - front - 1.104538) < 1e-6)
+    if (i === 340) assert.ok(Math.abs(outside - front - 5.935011) < 1e-6)
+    // Reconstruct ray depths from the entire strip, independently of
+    // labels. A ray in the bevel still has 8 hits, but enters on the rim.
+    const lower = i >= 339 ? 3.17 : 9.5
+    for (const [left, right, count] of [
+      [lower, rear, 6],
+      [rear, front, 8],
+      [front, outside, 8],
+    ]) {
+      for (const u of [0.0001, 0.25, 0.5, 0.75, 0.9999]) {
+        const x = -(left + (right - left) * u)
+        const z = contours
+          .flatMap(([a, b, c, d]) => (a > x === c > x ? [] : [b + ((d - b) * (x - a)) / (c - a)]))
+          .sort((a, b) => b - a)
+        assert.equal(z.length, count)
+        if (left === rear) {
+          assert.ok(
+            z[0] >= Math.min(edge[0][1], edge[1][1]) - 1e-6 &&
+              z[0] <= Math.max(edge[0][1], edge[1][1]) + 1e-6,
+          )
+        }
+      }
+    }
+  }
 })

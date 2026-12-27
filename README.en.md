@@ -24,9 +24,13 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Does the probe cross the same leaf twice?
+
+Open `?mode=kami&layers=1` and compare 两次穿过前页 with 看止点. Both cuts have six intersections at 3.17 mm. Only the second cut reaches three distinct regions. The 76 new intervals correct a compression peak between poses and clear the continuous checks at 72 μm. The return is still missing at this probe and the wing tip is 31.25 mm short of its target. [Inspect the material order and reproduce the checks](specs/TURN.md)
+
 ### Where is the missing paper in step 9?
 
-Open `?mode=kami&layers=1`, select 再次经过 and advance one frame. The probe 11.47 mm from the centreline meets the rim before it crosses four full layers. Select 3.17 mm to see why only the rear leaf reaches the innermost probe. The new 70 intervals clear the 72 μm constant-thickness checks. The inner turn still stops 6.08 mm short of the axis at this section. [Inspect both crossings and reproduce the checks](specs/INFEED.md)
+Open `?mode=kami&layers=1`, select 再次经过 and advance one frame. The probe 11.47 mm from the centreline meets the rim before it crosses four full layers. Choose 上次止点 at frame 94 to see why only the rear leaf reaches the innermost probe. Those 70 intervals clear the 72 μm constant-thickness checks. The inner turn still stops 6.08 mm short of the axis at this section. [Inspect both crossings and reproduce the checks](specs/INFEED.md)
 
 ### Can the plies slide during the reverse fold?
 

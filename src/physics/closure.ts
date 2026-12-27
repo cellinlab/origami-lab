@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import rays from './closureRays.json' with { type: 'json' }
 import feed from './infeedRays.json' with { type: 'json' }
+import bounds from './turnRays.json' with { type: 'json' }
+import prior from './infeed.json' with { type: 'json' }
 import previous from './closure.json' with { type: 'json' }
 import { fiducials } from './petal.ts'
 import { kamiGauge, type decodeKami } from './kami.ts'
@@ -125,11 +127,22 @@ function sample(path: Kami, k: number, first: number) {
   return point
 }
 
+// Interpolate the original chart at the actual ray hit. A triangle may
+// straddle a sector boundary, and one sector may occur more than once.
+function material(i: number, j: number, k: number, r: number, s: number, t: number) {
+  const a = ((r * (i % 225) + s * (j % 225) + t * (k % 225)) * 150) / 224
+  const row = (id: number) => Math.floor((id % 50625) / 225)
+  const b = ((r * row(i) + s * row(j) + t * row(k)) * 150) / 224
+  if (a >= b || b <= 75) throw Error('unclassified material')
+  const group = a > 75 ? 4 : a + b > 150 ? 3 : a < (150 - b) * (Math.SQRT2 - 1) ? 1 : 2
+  return 10 * group + Math.floor(i / 50625)
+}
+
 export function columns(path: Kami, k: number, first: number) {
   const point = sample(path, k, first)
-  const scan = k > previous.count ? feed : rays
+  const scan = k > prior.count ? bounds : k > previous.count ? feed : rays
   return scan.bands.map(({ x, faces }) => {
-    const hits = new Map<number, number>()
+    const hits: { label: number; z: number }[] = []
     for (const [i, j, h, label] of faces) {
       const a = point(i),
         b = point(j),
@@ -140,15 +153,27 @@ export function columns(path: Kami, k: number, first: number) {
         s = cross(c, a),
         t = cross(a, b),
         sum = r + s + t
-      if (Math.min(r / sum, s / sum, t / sum) < -1e-9) continue
-      hits.set(label, (a.z * r + b.z * s + c.z * t) / sum)
+      if (Math.abs(sum) < 1e-14 || Math.min(r / sum, s / sum, t / sum) < -1e-9) continue
+      const z = (a.z * r + b.z * s + c.z * t) / sum
+      // Both triangles can own a point on their shared edge.
+      if (hits.some((p) => Math.abs(p.z - z) < 1e-9)) continue
+      hits.push({ label: label ?? material(i, j, h, r / sum, s / sum, t / sum), z })
     }
-    const ordered = Array.from(hits, ([label, z]) => ({ label, z })).sort((a, b) => b.z - a.z)
-    const rim = hits.has(12)
-    const layers = [1, 2, 3, 4].map(
-      (id) => !(id === 1 && rim) && hits.has(id * 10) && hits.has(id * 10 + 1),
-    )
-    return { x, hits: ordered, rim, layers, count: layers.filter(Boolean).length }
+    const ordered = hits.sort((a, b) => b.z - a.z)
+    const passes: number[] = []
+    const rim = hits.some((h) => h.label === 12)
+    const tangent = ordered.length % 2 !== 0
+    if (!tangent)
+      for (let i = 0; i < ordered.length; i += 2) {
+        const u = ordered[i].label,
+          v = ordered[i + 1].label
+        const id = Math.floor(u / 10)
+        // Negative codes distinguish the rim, a grazing return, and a
+        // crossing that enters and exits through different sectors.
+        passes.push(u === 12 || v === 12 ? -1 : u === v ? -2 : Math.floor(v / 10) !== id ? -3 : id)
+      }
+    const layers = [1, 2, 3, 4].map((id) => passes.includes(id))
+    return { x, hits: ordered, rim, tangent, passes, layers, count: layers.filter(Boolean).length }
   })
 }
 
@@ -159,7 +184,7 @@ export function section(path: Kami, k: number) {
   const contours: number[][] = []
   const edge: number[][] = []
   let bend = Infinity
-  for (const face of feed.section) {
+  for (const face of bounds.section) {
     const segment: number[] = []
     for (let i = 0; i < 3; i++) {
       const u = face[i],

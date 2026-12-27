@@ -180,3 +180,30 @@
   font-size: 1.2px;
   fill: #746d66;
 }
+.kami .paper-profile button {
+  color: #6744a4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 3px 6px;
+}
+.kami .ply-order {
+  color: #613994;
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.paper-profile .covered-span {
+  margin-top: 12px;
+  color: #70402f;
+}
+.paper-profile .covered-track {
+  height: 6px;
+  margin: 5px 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #e5e0d6;
+}
+.covered-track i {
+  display: block;
+  background: #bb5731;
+  height: 100%;
+}

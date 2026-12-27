@@ -16,15 +16,18 @@ from motion import D
 from scipy import sparse as sp
 
 
-def getq():
-    report = json.loads(Path("src/physics/closure.json").read_text())
-    raw = Path("public/physics/closure.bin").read_bytes()
+def getq(name="closure", start=510, spans=24):
+    report = json.loads(Path(f"src/physics/{name}.json").read_text())
+    raw = Path(f"public/physics/{name}.bin").read_bytes()
     if hashlib.sha256(raw).hexdigest() != report["hash"]:
         raise ValueError("unexpected predecessor")
     data = gzip.decompress(raw)
-    if tuple(np.frombuffer(data, "<u4", 4)) != (0x31534C43, 510, 24, 20010):
+    if tuple(np.frombuffer(data, "<u4", 4)) != (0x31534C43, start, spans, 20010):
         raise ValueError("unexpected previous path dimensions")
-    net = np.frombuffer(data, dtype="<i4", offset=16).reshape(25, -1, 3).sum(0) / scale
+    net = (
+        np.frombuffer(data, dtype="<i4", offset=16).reshape(spans + 1, -1, 3).sum(0)
+        / scale
+    )
     idx = np.triu_indices(115)
     out = np.zeros((115, 115, 3))
     out[idx] = net
@@ -117,7 +120,7 @@ class Feed(Continue):
             H, rhs = H + A @ self.T, rhs + A @ target.T.ravel()
         return H, rhs, C, x
 
-    def move(self, q):
+    def move(self, q, *, iterations=24, tolerance=0.019705):
         H, b, C, x = self.step(q)
         ratio, cut, damp, coef, add, amp, lim, r, act = (
             85000,
@@ -149,16 +152,16 @@ class Feed(Continue):
         self.aim = self.T[[i + len(a) * j for i in ids for j in range(3)]]
         keep = self.aim.T @ self.aim
         M += r * keep
-        for it in range(24):
+        for it in range(iterations):
             self.density = 12
             A, e = self.evaluate(y, lim, 0.00018)
             g = C @ y
             p = quantize(self.pos(y))
-            if self.peak < 0.019705 and g.min() > 0.112:
+            if self.peak < tolerance and g.min() > 0.112:
                 return p
             if it > 6 and self.peak > 0.025:
                 raise ValueError("divergent projection")
-            if it == 23:
+            if it == iterations - 1:
                 raise ValueError("unresolved projection")
             w = np.clip((e + 0.00018) / 0.00033, 0.03, 1) ** 2
             R = A.T @ A.multiply(w[:, None])
