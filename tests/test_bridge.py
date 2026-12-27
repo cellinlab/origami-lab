@@ -27,7 +27,7 @@ class InstalledTurnover(unittest.TestCase):
             self.assertEqual(report["travel"], hashlib.sha256(trace).hexdigest())
             rows = list(csv.DictReader(trace.decode().splitlines()))
             cmd = json.loads(line.read("B07-cycle.json"))["sequence"]
-            self.assertEqual(len(rows), 707)
+            self.assertEqual(len(rows), 773)
             self.assertEqual(len(cmd), len(rows))
             for i, (row, q) in enumerate(zip(rows, cmd, strict=True)):
                 self.assertEqual(int(row["node"]), i)
@@ -36,13 +36,50 @@ class InstalledTurnover(unittest.TestCase):
                 self.assertEqual(float(row["offsetY"]), q["receiver"])
                 self.assertEqual(row["grip"] == "true", q["grip"])
                 self.assertEqual(row["landed"] == "true", q["landed"])
+                for label, attr in [
+                    ("drop", "drop"),
+                    ("probeY", "ballY"),
+                    ("probeZ", "ballZ"),
+                    ("upperY", "y"),
+                    ("upperZ", "z"),
+                    ("reverseK", "reverseK"),
+                    ("tipRise", "tipRise"),
+                ]:
+                    self.assertEqual(float(row[label]), q[attr])
+                for label, attr in [
+                    ("upperVacuum", "tip"),
+                    ("frontVacuum", "front"),
+                    ("probeHeld", "rod"),
+                ]:
+                    self.assertEqual(row[label] == "true", q[attr])
+                self.assertEqual(row["fault"], q["gate"])
             layouts = json.loads(kit.read("B10-layout.json"))
-            self.assertEqual([q["i"] for q in layouts],
-                             [329, 553, 556, 560, 689, 690, 691, 693, 695])
+            self.assertEqual(
+                [q["i"] for q in layouts],
+                [
+                    329,
+                    553,
+                    556,
+                    560,
+                    689,
+                    690,
+                    691,
+                    693,
+                    695,
+                    699,
+                    700,
+                    720,
+                    723,
+                    724,
+                    727,
+                    757,
+                    761,
+                ],
+            )
             for frame in layouts:
                 i = frame["i"]
                 self.assertGreater(kit.getinfo("B10-%03d.step" % i).file_size, 100000)
-                self.assertEqual(len(frame["parts"]), 56)
+                self.assertEqual(len(frame["parts"]), 57)
                 for p in frame["parts"]:
                     if p["shape"] == "ball":
                         for k, val in zip("XYZ", p["center"], strict=True):
@@ -50,6 +87,20 @@ class InstalledTurnover(unittest.TestCase):
             self.assertEqual(len(report["sweeps"]), 2)
             for sweep in report["sweeps"]:
                 self.assertIn("faces 28754432", sweep)
+            self.assertGreater(kit.getinfo("B10-sleeve-fit.stl").file_size, 500)
+            self.assertEqual(len(report["backSweeps"]), 2)
+            self.assertEqual(
+                report["reverse"]["hash"],
+                hashlib.sha256(
+                    (root / "public/physics/reverse.bin").read_bytes()
+                ).hexdigest(),
+            )
+            for sweep in report["backSweeps"]:
+                self.assertIn("faces 13769728", sweep)
+            for frame in layouts:
+                if frame["i"] in [723, 724]:
+                    self.assertEqual(frame["tools"]["pose"], cmd[frame["i"]])
+                    self.assertEqual(len(frame["tools"]["probe"]), 14)
             self.assertEqual(report["spins"], 2)
             self.assertLess(report["deviation"], 1e-9)
             self.assertGreater(kit.getinfo("B10-bushing.stl").file_size, 500)

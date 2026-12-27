@@ -131,7 +131,8 @@ def installed(q, local):
             if name == "Pad"
             else "steel",
         )
-    yield "A04-boot", tube(0, -32, 68.5, q["lower"]["z"] - 68.5, 4, 1.5), "teal"
+    if "lower" in q:
+        yield "A04-boot", tube(0, -32, 68.5, q["lower"]["z"] - 68.5, 4, 1.5), "teal"
 
 
 def package():

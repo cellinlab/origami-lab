@@ -13,6 +13,12 @@ import {
   turnedAt,
   landedAt,
   withdrawAt,
+  backSeal,
+  backInsert,
+  backExchange,
+  backHold,
+  reseatAt,
+  backReturn,
   foldedAt,
   exchangeAt,
   releaseAt,
@@ -51,7 +57,7 @@ export function FormPanel({
   change: (t: number) => void
   limit: number
 }) {
-  const q = formAt(time),
+  const q = formAt(time, fault),
     a = sheet.skin(Math.floor(q.k)),
     b = sheet.skin(Math.ceil(q.k))
   const offset = edgeX(a) + (edgeX(b) - edgeX(a)) * (q.k % 1)
@@ -59,44 +65,65 @@ export function FormPanel({
     readSite(a, site)
       .lerp(readSite(b, site), q.k % 1)
       .sub(readSite(sheet.skin(0), site))
+  const picking = time >= landedAt && time <= withdrawAt
   const flipping = time >= heldAt
   const relay = time >= liftAt
-  const stops = flipping
-    ? phases.filter((p) => p.at >= heldAt)
-    : relay
-      ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
-      : phases.filter((p) => p.at <= liftAt)
+  const stops = picking
+    ? phases.filter((p) => p.at >= landedAt && p.at <= withdrawAt)
+    : flipping
+      ? phases.filter(
+          (p) => p.at >= heldAt && (p.at <= landedAt || p.at === backHold || p.at >= withdrawAt),
+        )
+      : relay
+        ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
+        : phases.filter((p) => p.at <= liftAt)
   const load = sideLoad(sidePressure)
-  const numbers = flipping
+  const numbers = picking
     ? [
-        ['转轴高度', q.axis],
-        ['翻转角', (q.angle * 180) / Math.PI],
-        ['双座距接纸位', q.receiver],
+        ['纸角升高', q.tipRise],
+        ['前座下降', q.drop],
+        ['球心 Z', q.ballZ],
       ]
-    : relay
+    : flipping
       ? [
-          ['球心 Y', q.ballY],
-          ['球心 Z', q.ballZ],
-          ['纸角升高', dr('tip').z],
+          ['转轴高度', q.axis],
+          ['翻转角', (q.angle * 180) / Math.PI],
+          ['双座距接纸位', q.receiver],
         ]
-      : q.step === 9
+      : relay
         ? [
-            ['上层升高', dr('tip').z],
-            ['底层移动', dr('lower').length()],
-            ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+            ['球心 Y', q.ballY],
+            ['球心 Z', q.ballZ],
+            ['纸角升高', dr('tip').z],
           ]
-        : [
-            ['纸边距中线', Math.abs(offset)],
-            ['背面移动', dr('back').length()],
-            ['托臂高度', q.pz],
-          ]
+        : q.step === 9
+          ? [
+              ['上层升高', dr('tip').z],
+              ['底层移动', dr('lower').length()],
+              ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+            ]
+          : [
+              ['纸边距中线', Math.abs(offset)],
+              ['背面移动', dr('back').length()],
+              ['托臂高度', q.pz],
+            ]
   return (
     <>
       <div className="leaf-run">
-        <button onClick={() => jump(flipping ? heldAt : relay ? liftAt : 0, true)}>
-          {flipping ? '从夹持播放' : relay ? '从试提播放' : '从接纸播放'}
+        <button
+          onClick={() => jump(picking ? landedAt : flipping ? heldAt : relay ? liftAt : 0, true)}
+        >
+          {picking
+            ? '从双座接纸播放'
+            : flipping
+              ? '从夹持播放'
+              : relay
+                ? '从试提播放'
+                : '从接纸播放'}
         </button>
-        {flipping ? (
+        {picking ? (
+          <button onClick={toggle}>{profile ? '回到斜视' : '半剖看交接'}</button>
+        ) : flipping ? (
           <button onClick={() => jump(raisedAt + 0.5)}>看翻面中途</button>
         ) : (
           <button onClick={toggle}>
@@ -106,7 +133,15 @@ export function FormPanel({
       </div>
       <div className="leaf-holds">
         {!relay && <span data-on={q.sides && load.pass}>两侧</span>}
-        {flipping ? (
+        {picking ? (
+          <>
+            <span data-on={q.grip}>侧夹</span>
+            <span data-on={q.landed}>后座</span>
+            <span data-on={q.front}>前座</span>
+            <span data-on={q.tip}>上吸头</span>
+            <span data-on={q.rod}>托杆</span>
+          </>
+        ) : flipping ? (
           <>
             <span data-on={q.rod}>托杆</span>
             <span data-on={time < detachAt || fault === '下吸座未释放'}>下吸座</span>
@@ -138,7 +173,9 @@ export function FormPanel({
           </button>
         ))}
         {!relay && <button onClick={() => jump(exchangeAt)}>托杆交接</button>}
-        {flipping ? (
+        {picking ? (
+          <button onClick={() => jump(raisedAt + 0.5)}>看翻面中途</button>
+        ) : flipping ? (
           <button onClick={() => jump(exchangeAt)}>回到试提</button>
         ) : (
           relay && <button onClick={() => jump(0)}>回到接纸</button>
@@ -165,13 +202,37 @@ export function FormPanel({
         onChange={(e) => jump(+e.target.value)}
       />
       <p>
-        {fault === '托杆未承载' ? (
+        {picking ? (
+          fault === '背面托杆未承载' ? (
+            '上吸头继续吸住原页。托杆承载未确认，禁止泄压。'
+          ) : fault === '前座残留负压' ? (
+            '前座仍有吸力，禁止上吸头抽气。两侧和后座继续保持。'
+          ) : fault === '回程未吸住' ? (
+            '保持球头承载，禁止撤杆。'
+          ) : fault === '接纸失压' ? (
+            '双座未确认接纸，四对夹指继续保持。'
+          ) : fault ? (
+            '暂停后续动作，保留上一次确认的支撑。'
+          ) : time < backSeal ? (
+            '后夹指先退。上吸头接触纸面后，前座先泄压，避免两面同时抽气。'
+          ) : time < backInsert ? (
+            '前座降到下限位，给托杆让路。上吸头沿原纸上的同一圈材料点试提。'
+          ) : time <= backExchange ? (
+            '球头进入后再上抬 7 mm。确认托杆承载后，上吸头才释放。'
+          ) : time <= backHold ? (
+            '后座与侧夹保持，托杆接住纸角。在这里暂停。继续播放可看试提回程，尚未做背面花瓣折。'
+          ) : time < reseatAt ? (
+            '上吸头再次接住纸角，退杆后沿原路放回。前座升起，等上吸头泄压再接回。'
+          ) : time < withdrawAt ? (
+            '双座重新保持，才允许松开两侧夹指。'
+          ) : (
+            '双座保持，等待取件。继续播放将假定试件已取走。'
+          )
+        ) : fault === '托杆未承载' ? (
           '上吸头保持吸附。先检查球头高度和承载信号，不得泄压。'
         ) : flipping ? (
           fault === '夹持不足' ? (
             '保留托杆和下吸座支撑。四对夹指尚未确认承载，不得退杆。'
-          ) : fault === '接纸失压' ? (
-            '前后座须分别确认吸附。保持夹指闭合，禁止松开。'
           ) : time <= clampAt ? (
             '两侧先从纸外伸入，夹住同一张纸的四处边缘。夹持不足时，托杆不得撤出。'
           ) : time <= rodClear ? (
@@ -181,11 +242,9 @@ export function FormPanel({
           ) : time <= turnedAt ? (
             '夹距锁定。绕纵轴转过半圈，开口仍朝向前端。下方可查看各角度的静态夹力试算。'
           ) : time < withdrawAt ? (
-            '双座从后方伸入 196 mm。两路吸附都确认后，四对夹指才能张开。'
-          ) : time === withdrawAt ? (
-            '已送到背面接纸位。整机在此等待取件。继续会假定取走试件，空架回转。'
+            '双座从后方伸入 196 mm。等两路吸附都确认，才可松开后两对夹指。'
           ) : (
-            '空载回程。背面试提目前可在独立试台查看。'
+            '空载回程。试件取走后，转架空载复位。'
           )
         ) : relay ? (
           time < exchangeAt ? (
@@ -214,7 +273,7 @@ export function FormPanel({
           </a>
         ) : (
           <button className="bench-link" disabled={!!fault} onClick={() => jump(time, true)}>
-            继续到双座接纸
+            {time < backHold ? '继续到背面托杆保持' : '沿原路放回试件'}
           </button>
         )
       ) : relay ? (
@@ -232,10 +291,10 @@ export function FormPanel({
             <ArrowDownToLine size={18} />
             整机翻面架 STEP、导套和轴表
           </a>
-          {q.paper && <Grip angle={q.angle} />}
+          {q.paper && <Grip angle={q.angle} picking={picking} />}
         </>
       )}
-      {relay && time <= clampAt && (
+      {((relay && time <= clampAt) || (picking && time <= backReturn)) && (
         <div className="cell-load">
           <label>
             托杆假设端载　<b>{flex.force.toFixed(2)} N</b>

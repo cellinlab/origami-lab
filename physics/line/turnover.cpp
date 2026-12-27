@@ -17,9 +17,11 @@ struct Pair {
   Bounds swept;
 };
 int main(int argc, char **argv) {
-  const bool reverse = argc == 3 && string(argv[2]) == "reverse";
+  const string mode = argc == 3 ? argv[2] : "";
+  const bool back = mode == "back" || mode == "back-f32";
+  const bool reverse = back || mode == "reverse";
   const bool installed = argc == 3 && (string(argv[2]) == "installed" || string(argv[2]) == "installed-f32");
-  const bool gpu = installed && string(argv[2]) == "installed-f32";
+  const bool gpu = mode == "installed-f32" || mode == "back-f32";
   if (argc != 2 && !reverse && !installed)
     return 2;
   ifstream f(argv[1], ios::binary);
@@ -38,7 +40,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -79,11 +81,15 @@ int main(int argc, char **argv) {
   int turns = 0;
   for (int t = 0; t < frames; t++) {
     step(b);
-    if (reverse && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
+    // Lift and return along identical material knots. Keep both transfer
+    // dwells and both insertion strokes in the sweep.
+    if (back && (!b.flipped || b.z != 124 || b.k != 510 + clamp(min(t-7,61-t),0,20)))
+      throw runtime_error("wrong installed pickup");
+    if (reverse && !back && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
       throw runtime_error("wrong reverse motion");
     if (installed && (b.k != 384 + clamp(t - 10, 0, 126) || b.flipped != int(t >= 138)))
       throw runtime_error("wrong installed motion");
-    if (b.k > (reverse ? 530 : 510) || (t && (b.k < a.k || b.k > a.k + 1)))
+    if (b.k > (reverse ? 530 : 510) || (t && (b.k < a.k - int(back) || b.k > a.k + 1)))
       throw runtime_error("frame jump");
     f.seekg(start + streamoff(n * (b.k - (reverse ? 510 : installed ? 148 : 0)) * sizeof(V)));
     read(r);

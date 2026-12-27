@@ -22,6 +22,15 @@ import {
   turnedAt,
   landedAt,
   withdrawAt,
+  wingsOut,
+  backSeal,
+  clearedAt,
+  backLift,
+  backInsert,
+  backExchange,
+  backHold,
+  backReturn,
+  reseatAt,
   station,
 } from '../src/line/preform.ts'
 import { checkTransfer, interlocks } from '../src/line/preformCheck.ts'
@@ -75,8 +84,9 @@ test('The rotary shaft and sheet move together with all four pairs locked throug
 })
 test('Deployment, the loaded turn, rear fork, and empty reset clear the shared line', () => {
   const { summary, poses } = checkBridge(sheet, spline)
+  assert.ok(summary.entry.extended < -6 && summary.entry.budget > 3.86)
   assert.equal(summary.spins, 2)
-  assert.equal(summary.parts, 56)
+  assert.equal(summary.parts, 57)
   assert.deepEqual(poses[0].world, poses[formLast].world)
   assert.ok(summary.parked > 2e6 && summary.pairs > 8e6 && summary.radius < 91)
   assert.ok(summary.contacts.every((q) => q.margin > 0.3))
@@ -120,4 +130,83 @@ test('The rear support screen includes offset torsion, self weight and the paper
   assert.ok(forkFlex(0).bend > 0 && forkFlex(40).total > f.total)
   assert.ok(forkFlex(30, 65, 2000, 770).total > 3)
   assert.throws(() => forkFlex(-1))
+})
+
+test('A single 72 micron sheet survives the reverse pickup, dwell and return without resetting the side clamps', () => {
+  const full = unpackForm(
+    ...(['preform', 'reverse'].map(
+      (name) => Uint8Array.from(gunzipSync(readFileSync('public/physics/' + name + '.bin'))).buffer,
+    ) as [ArrayBuffer, ArrayBuffer]),
+  )
+  const seed = full.skin(full.last)
+  const held = tool.pose(s[landedAt]).filter((h) => !h.wing)
+  const n = 225,
+    count = n * n
+  const mid = (v: Float64Array, i: number) => (v[3 * i + 2] + v[3 * (i + count) + 2]) / 2
+  for (let i = wingsOut; i <= reseatAt; i++) {
+    const q = s[i]
+    const v = full.skin(q.k, q.reverseK)
+    assert.ok(q.grip && q.paper && q.landed && !(q.tip && q.front))
+    assert.deepEqual(
+      tool.pose(q).filter((h) => !h.wing),
+      held,
+    )
+    for (const j of [0, n - 1, n * (n - 1), 60 * n + 221, 221 * n + 60])
+      for (const side of [j, j + count])
+        assert.deepEqual(v.slice(3 * side, 3 * side + 3), seed.slice(3 * side, 3 * side + 3))
+    assert.ok(Math.abs(mid(seed, count - 1) - mid(v, count - 1) - q.tipRise) < 1e-9)
+  }
+  assert.ok(s[backHold].tipRise > 8.91 && s[backHold].tipRise < 8.92)
+  assert.ok(!s[backHold].tip && s[backHold].rod)
+  assert.equal(s[reseatAt].reverseK, 0)
+  assert.ok(s[reseatAt].front)
+  assert.throws(() => full.skin(full.last - 1, 1))
+  assert.throws(() => full.skin(full.last, 21))
+})
+test('Reverse handoffs fail closed on residual vacuum, early withdrawal, lost probe contact and an extended front seat', () => {
+  const fail = (i: number, bad: Partial<(typeof s)[number]>) => () =>
+    checkTransfer(s[i - 1], { ...s[i], ...bad }, i)
+  assert.throws(fail(backSeal - 1, { front: true }), /residual/)
+  assert.throws(fail(clearedAt, { tip: false }), /piston/)
+  assert.throws(fail(backLift, { grip: false }), /side grip/)
+  assert.throws(fail(backExchange, { rod: false }), /probe lost/)
+  assert.throws(fail(backReturn, { tip: false }), /vacuum lost/)
+  assert.throws(fail(reseatAt, { front: false }), /front vacuum lost/)
+  assert.throws(() => interlocks({ ...s[backSeal], front: true }), /conflicting/)
+  assert.throws(() => interlocks({ ...s[backInsert], drop: 0 }), /unsupported/)
+  assert.throws(() => interlocks({ ...s[backHold], rod: false }), /unsupported/)
+  const front = (t: number) => tool.parts(t).find((p) => p.id === 'socket-cup')!
+  const height = (t: number) => front(t).center[2] + 4
+  assert.ok(Math.abs(height(backSeal) - height(backInsert) - 10) < 1e-8)
+  const b = s[backInsert]
+  assert.ok(
+    b.ballZ < height(backSeal) &&
+      b.ballZ > height(backSeal) - 8 &&
+      Math.abs(b.ballY - front(backSeal).center[1]) < 4,
+  )
+  for (const i of [
+    backSeal - 1,
+    backSeal,
+    clearedAt,
+    backLift,
+    backInsert,
+    backExchange,
+    backReturn,
+    reseatAt,
+  ]) {
+    const j = i + formStart
+    assert.deepEqual(advance(j - 0.05, 3, 9), { time: j, halt: true })
+  }
+})
+
+test('Failure injection keeps only acknowledged vacuum and probe states in the cutaway and panel', () => {
+  const stopped = (i: number) => formAt(i, s[i].gate)
+  assert.ok(!stopped(landedAt).landed && stopped(landedAt).grip)
+  assert.ok(stopped(backSeal - 1).front && !stopped(backSeal - 1).tip)
+  assert.ok(!stopped(backSeal).tip)
+  assert.ok(stopped(backExchange).tip && !stopped(backExchange).rod)
+  assert.ok(stopped(backExchange + 1).tip && stopped(backExchange + 1).rod)
+  assert.ok(!stopped(backReturn).tip && stopped(backReturn).rod)
+  assert.ok(!stopped(reseatAt).front)
+  assert.ok(s[backExchange].rod && s[backReturn].tip)
 })

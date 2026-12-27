@@ -1,7 +1,8 @@
+import { rimBinding } from './reversePath.ts'
 import { bridge, installedWorld } from './bridge.ts'
 import { rotating, rig as rotor } from './turnover.ts'
 import { receivingRims } from './receiver.ts'
-import { heldAt, landedAt, station, detachAt } from './preform.ts'
+import { landedAt, station, detachAt, backSeal } from './preform.ts'
 import { probeRig } from './probe.ts'
 import * as T from 'three'
 import type { Part } from './machine.ts'
@@ -61,7 +62,9 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   geo.setIndex(faces.all)
   const flip = bridge(sheet)
   const endRims = receivingRims(sheet.skin(sequence[landedAt].k), faces.all.array)
-  const assembly = flip.parts(0).map((p) => {
+  const bound = rimBinding(sheet.skin(sheet.last), faces.all.array, sequence[backSeal].y)
+  const home = flip.parts(0)
+  const assembly = home.map((p) => {
     if (p.id === 'socket-cup' || p.id === 'catch-cup') return null
     return create(p)
   })
@@ -135,28 +138,30 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     fault: boolean,
     sideFault: boolean,
     cut: boolean,
+    failure?: string,
   ) {
-    const q = formAt(t ?? 0)
+    const q = formAt(t ?? 0, failure)
     rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
-    const section = cut && (t ?? 0) <= heldAt
+    const section = cut
     flip.parts(t ?? 0).forEach((p, i) => {
       const o = assembly[i]
       if (!o) return
       o.position.fromArray(installedWorld(p, q).center)
+      if (p.id === 'fork-piston') o.scale.z = p.size[2] / home[i].size[2]
       o.rotation.y = rotating(p) ? q.angle : 0
       o.visible = !(section && rotating(p) && o.position.x < 0)
     })
     mesh.rotation.y = q.angle
     mesh.position.z = q.sheetZ
-    const start = section ? faces.half : 0
-    geo.setDrawRange(start, faces.all.count - start)
+    const start = section && q.angle === 0 ? faces.half : 0
+    geo.setDrawRange(start, section ? faces.half : faces.all.count)
     mesh.visible = t !== undefined && show && q.paper
     // Side and prop bellows remain fitted to the parked hardware.
     const l = sequence[Math.floor(t ?? 0)],
       r = sequence[Math.ceil(t ?? 0)],
       f = (t ?? 0) % 1
-    const a = sheet.skin(l.k),
-      b = sheet.skin(r.k)
+    const a = sheet.skin(l.k, l.reverseK),
+      b = sheet.skin(r.k, r.reverseK)
     measure.visible = mesh.visible && q.step === 7
     for (const p of dots) p.visible = measure.visible
     if (measure.visible) {
@@ -171,8 +176,8 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       bar.attributes.position.needsUpdate = true
       measure.computeLineDistances()
     }
-    if (mesh.visible && last !== q.k) {
-      last = q.k
+    if (mesh.visible && last !== q.k + q.reverseK) {
+      last = q.k + q.reverseK
       for (let i = 0; i < a.length; i++) pos.array[i] = a[i] + (b[i] - a[i]) * f
       pos.needsUpdate = true
       geo.computeVertexNormals()
@@ -183,7 +188,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       if (name === 'frontSeat' || name === 'rearSeat') {
         const rear = name === 'rearSeat'
         const cy = q.receiver + (rear ? rotor.rearY : rotor.frontY)
-        const seat = station.land - rotor.landZ + (rear ? 38.5 : 60.7)
+        const seat = station.land - rotor.landZ + (rear ? 38.5 : 60.7 - q.drop)
         const free = seat + (rear ? 6.5 : 8)
         endRims[Number(rear)].forEach((rim, i) => {
           const angle = (-i * 2 * Math.PI) / sectors,
@@ -195,7 +200,28 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
           p.setXYZ(i * 2, r * Math.cos(angle), cy + r * Math.sin(angle), seat)
           p.setXYZ(i * 2 + 1, rim.x, rim.y + q.receiver, height)
         })
-        cup.material.color.set(q.landed && (t ?? 0) >= landedAt ? 0x00836b : 0x25383a)
+        cup.material.color.set(
+          (rear ? q.landed : q.front) && (t ?? 0) >= landedAt ? 0x00836b : 0x25383a,
+        )
+        p.needsUpdate = true
+        cup.geometry.computeVertexNormals()
+        continue
+      }
+      if (name === 'crown' && q.angle === Math.PI && q.sheetZ === station.land && q.paper) {
+        const next = bound(b)
+        bound(a).forEach((v, i) => {
+          const theta = (2 * Math.PI * i) / sectors,
+            u = Math.cos(theta),
+            w = Math.sin(theta)
+          const touch = v.lerp(next[i], f)
+          touch.z += station.land - rotor.landZ
+          const free = new T.Vector3(4 * u, q.y + 4 * w, q.z)
+          const s = T.MathUtils.clamp((q.z - touch.z) / 2, 0, 1)
+          touch.lerp(free, s).setZ(Math.max(q.z, touch.z))
+          p.setXYZ(i * 2, 2.9 * u, q.y + 2.9 * w, q.z + 8)
+          p.setXYZ(i * 2 + 1, touch.x, touch.y, touch.z)
+        })
+        cup.material.color.set(q.tip ? 0x00836b : 0x25383a)
         p.needsUpdate = true
         cup.geometry.computeVertexNormals()
         continue

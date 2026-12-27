@@ -13,7 +13,7 @@ export const landing = 510
 
 // Each increment is in the original material chart. The untouched part
 // includes both side grips and the entire wing on the rear receiver.
-export function decodeReverse(sheet: Kami, bytes: ArrayBuffer) {
+export function decodeReverse(sheet: Pick<Kami, 'count' | 'poles'>, bytes: ArrayBuffer) {
   if (sheet.count !== landing || bytes.byteLength < 16) throw Error('missing landing')
   const [tag, count, minSum, size] = new Uint32Array(bytes, 0, 4)
   const ids: number[][] = []

@@ -4,8 +4,17 @@ import { rotating, rig } from './turnover.ts'
 import { type Part, machine } from './machine.ts'
 import { crossing } from './check.ts'
 import { type FormSheet } from './preformSheet.ts'
-import { formRig, sequence, station, detachAt, heldAt, withdrawAt, landedAt } from './preform.ts'
-import { probeRig } from './probe.ts'
+import {
+  formRig,
+  sequence,
+  station,
+  detachAt,
+  heldAt,
+  withdrawAt,
+  landedAt,
+  backInsert,
+} from './preform.ts'
+import { probeRig, probeDeflection } from './probe.ts'
 import { formStart, formEnd, path } from './cycle.ts'
 import { gatherAt, gatherRig, type GatherSpline } from './gather.ts'
 import { indices } from './skins.ts'
@@ -105,8 +114,9 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
       // the existing A04/B07/B09 sweeps. The subsequent slide and head
       // motions are checked here as well.
       if (i >= a.local.length && t <= detachAt) continue
-      if (i >= externalEnd) continue
+      if (i >= externalEnd && !(t > landedAt && i < a.world.length - fixed.length)) continue
       for (let j = i + 1; j < a.world.length; j++) {
+        if (i >= externalEnd && j < a.world.length - fixed.length) continue
         const r = a.world[j]
         if (spin && rotating(p) === rotating(r)) continue
         if (!spin && handPair(p, r, end, b.world[j])) continue
@@ -134,6 +144,13 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
       return { low, high, margin }
     },
   )
+  const entry = poses[backInsert]
+  const cup = entry.local.find((p) => p.id === 'socket-cup')!
+  const bottom = entry.q.ballZ - 3.35
+  const gap = bottom - (cup.center[2] + cup.size[2] / 2)
+  const extended = gap - entry.q.drop
+  const budget = gap - flex.total - probeDeflection().total
+  if (extended >= 0 || budget <= 0) throw Error('reverse probe clearance')
   return {
     poses,
     drive,
@@ -146,6 +163,7 @@ export function checkBridge(sheet: FormSheet, spline: GatherSpline) {
       spins,
       contacts,
       flex,
+      entry: { gap, extended, budget },
       first: heldAt,
       last: withdrawAt,
     },

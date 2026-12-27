@@ -24,6 +24,14 @@ import {
   raisedAt,
   landedAt,
   withdrawAt,
+  wingsOut,
+  backSeal,
+  clearedAt,
+  backLift,
+  backExchange,
+  backReturn,
+  reseatAt,
+  frontStroke,
   station,
   turn,
   peak,
@@ -38,6 +46,18 @@ function assertApart(a: Part, b: Part, c: Part, e: Part, index: number) {
   if (crossing(a, b, c, e)) throw Error(['B07', index, a.id, b.id].join(' '))
 }
 export function interlocks(q: Form) {
+  if (q.drop < 0 || q.drop > frontStroke || (q.front && (q.tip || q.drop || !q.landed)))
+    throw Error('conflicting vacuum')
+  if (
+    q.reverseK &&
+    (!q.landed ||
+      !q.grip ||
+      q.drop !== frontStroke ||
+      q.rearOut !== 1 ||
+      q.rearOpen !== 1 ||
+      (!q.tip && !q.rod))
+  )
+    throw Error('unsupported back pick')
   if (q.k < 0 || q.k > lastKnot + 126) throw Error('paper span')
   if (q.k > lastKnot && q.k < lastKnot + 126 && !q.grip) throw Error('unclamped fold')
   if (q.paper && !q.lower && !q.grip && !q.landed) throw Error('unsupported sheet')
@@ -181,7 +201,8 @@ export function checkTransfer(prev: Form, q: Form, t: number) {
     throw Error('early rod')
   if (t > liftAt && t <= exchangeAt && !q.tip) throw Error('released before support')
   if (t > exchangeAt && t <= heldAt && (!prev.rod || !q.rod)) throw Error('rod lost')
-  if (t >= releaseAt && (q.tip || q.z !== d.park + d.deck)) throw Error('upper not clear')
+  const back = t > wingsOut && t < withdrawAt
+  if (t >= releaseAt && !back && (q.tip || q.z !== d.park + d.deck)) throw Error('upper not clear')
   if (t > liftAt && t <= releaseAt && q.k !== trialKnot) throw Error('handoff motion')
   if (t > heldAt && t <= clampAt && !q.rod) throw Error('unconfirmed handoff')
   if (t > clampAt && t <= landedAt && (!prev.grip || !q.grip)) throw Error('lost side grip')
@@ -191,7 +212,37 @@ export function checkTransfer(prev: Form, q: Form, t: number) {
   if (t > gatherAtB && t <= foldedAt && q.jawK !== q.k - lastKnot) throw Error('jaw tracking')
   if (t <= detachAt && t > 0 && !prev.lower) throw Error('early base release')
   if (t > landedAt && t <= withdrawAt && (!prev.landed || !q.landed)) throw Error('receiver lost')
-  if (t > detachAt && (q.rod || q.ballY !== rodHome.ballY || q.lower)) throw Error('obstruction')
+  if (t > landedAt && t <= withdrawAt) {
+    if (t <= reseatAt && (!q.grip || !prev.grip)) throw Error('lost side grip')
+    if (t >= wingsOut && (q.rearOpen !== 1 || q.rearOut !== 1)) throw Error('blocked rear jaw')
+    if ((t < backSeal - 1 || t >= reseatAt) && !q.front) throw Error('front vacuum lost')
+    if (t >= backSeal - 1 && t < reseatAt && q.front) throw Error('residual vacuum')
+    if (q.drop !== prev.drop && (!q.tip || !prev.tip || q.reverseK || q.front || prev.front))
+      throw Error('unsafe piston stroke')
+    if (
+      q.reverseK !== prev.reverseK &&
+      (!q.tip || !prev.tip || q.rod || prev.rod || Math.abs(q.reverseK - prev.reverseK) !== 1)
+    )
+      throw Error('unsupported return')
+    if (
+      (t >= backSeal && t <= backExchange && !q.tip) ||
+      (t >= backReturn && t <= reseatAt - 2 && !q.tip)
+    )
+      throw Error('back vacuum lost')
+    if (t >= backExchange && t <= backReturn && !q.rod) throw Error('back probe lost')
+    if (
+      q.ballY !== rodHome.ballY &&
+      (q.drop !== frontStroke || q.reverseK !== sequence[backLift].reverseK)
+    )
+      throw Error('blocked reverse probe')
+    if (t > reseatAt && (!prev.front || q.tip || q.rod || q.reverseK || q.drop))
+      throw Error('unsafe release')
+  }
+  if (
+    t > detachAt &&
+    (q.lower || (!back && (q.rod || q.ballY !== rodHome.ballY || q.ballZ !== rodHome.ballZ)))
+  )
+    throw Error('obstruction')
   if (
     q.angle !== prev.angle &&
     (prev.axis !== station.turn ||

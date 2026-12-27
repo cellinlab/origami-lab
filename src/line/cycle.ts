@@ -294,6 +294,7 @@ export function previewDelta(t: number, ms: number) {
       a = formSteps[Math.max(0, i - 1)],
       b = formSteps[i]
     if (i > heldAt) {
+      if (a.reverseK !== b.reverseK) return ms / 110
       if (a.angle !== b.angle) return ms / 4100
       if (i > gatherAtB && i <= foldedAt) return ms / 45
       if (a.axis !== b.axis || a.receiver !== b.receiver) return ms / 1550

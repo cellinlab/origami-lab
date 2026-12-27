@@ -1,4 +1,5 @@
 import { rodHome, fixture as f } from './probe.ts'
+import back from './back.json' with { type: 'json' }
 import input from './preform.json' with { type: 'json' }
 import d from './dimensions.json' with { type: 'json' }
 import type { Part, XYZ } from './machine.ts'
@@ -15,6 +16,11 @@ export const rest = {
   receiver: station.dock,
   sheetZ: station.close,
   jawK: 0,
+  rearOpen: 0,
+  rearOut: 0,
+  drop: 0,
+  reverseK: 0,
+  tipRise: 0,
 
   ...rodHome,
   sx: 40,
@@ -45,6 +51,7 @@ type Pose = typeof rest & {
   rod: boolean
   grip: boolean
   lower: boolean
+  front: boolean
   landed: boolean
   paper: boolean
 }
@@ -62,6 +69,7 @@ let q: Pose = {
   grip: false,
   lower: true,
   landed: false,
+  front: false,
   paper: true,
 }
 let step = 7
@@ -180,18 +188,78 @@ mark('翻面到位')
 emit('从后方送入双吸座', { receiver: 0 }, '双座未到位')
 emit(
   '转架下降，前后座分别吸附',
-  { axis: station.land, sheetZ: station.land, landed: true },
+  { axis: station.land, sheetZ: station.land, landed: true, front: true },
   '接纸失压',
 )
 export const landedAt = sequence.length - 1
 mark('双座接纸')
-emit('双座保持，松开夹指', { grip: false, spread: 1 })
-emit('四对夹指向外撤出', { outside: 1 }, '夹指未退清')
+emit('后座托住翼尖，后两对夹指张开', { rearOpen: 1 })
+emit('后夹指撤出，两侧继续夹持', { rearOut: 1 }, '后夹指未退清')
+export const wingsOut = sequence.length - 1
+mark('只留侧夹')
+export const frontStroke = 10
+function liftBack(reverseK: number) {
+  const [y, dz, tipRise] = back.knots[reverseK]
+  return { y, z: station.land + dz, reverseK, tipRise }
+}
+const lastBack = back.knots.length - 1
+const contact = liftBack(0),
+  up = liftBack(lastBack)
+const ballZ = station.land + back.ball[1]
+emit('上吸头对准背面纸角', { y: contact.y })
+emit('上吸头贴合，保持常压', { z: contact.z })
+emit('前座泄压，两侧和后座保持', { front: false }, '前座残留负压')
+emit('上吸头建立吸附', { tip: true }, '背面未吸住')
+export const backSeal = sequence.length - 1
+emit('前座沿导套下降 10 mm', { drop: frontStroke }, '前座未退清')
+export const clearedAt = sequence.length - 1
+mark('前座退让')
+for (let i = 1; i <= lastBack; i++)
+  emit('试提背面单页', liftBack(i), i === lastBack ? '背页跟起' : '')
+export const backLift = sequence.length - 1
+mark('背面试提')
+emit('托杆移到纸外', { ballY: f.parkY })
+emit('球头升到入纸高度', { ballZ: ballZ - 7 })
+emit('送入背面纸角下方', { ballY: back.ball[0] }, '进杆受阻')
+export const backInsert = sequence.length - 1
+mark('背面进杆')
+emit('球头抬升 7 mm，复核承载', { ballZ, rod: true }, '背面托杆未承载')
+export const backExchange = sequence.length - 1
+mark('背面接力')
+emit('上吸头泄压，保留托杆', { tip: false }, '背面上吸头未释放')
+emit('上吸头退出纸面', { z: rest.z })
+emit('上吸头退出转架', { y: -95 }, '上吸头未退清')
+export const backHold = sequence.length - 1
+mark('托杆保持')
+// Until the back precrease is available the tool returns the trial lift.
+// Reacquire the *same* material and confirm each handoff before moving.
+emit('上吸头返回试提位', { y: up.y })
+emit('重新贴合背面纸角', { z: up.z })
+emit('确认上吸头接手', { tip: true }, '回程未吸住')
+export const backReturn = sequence.length - 1
+emit('托杆降低 7 mm', { rod: false, ballZ: ballZ - 7 })
+emit('球头移到纸外', { ballY: f.parkY })
+emit('托杆降到停放高度', { ballZ: rodHome.ballZ })
+emit('托杆退至原点', { ballY: rodHome.ballY }, '托杆未退清')
+for (let i = lastBack - 1; i >= 0; i--) emit('沿试提路径放回原页', liftBack(i))
+emit('前座复位，保持常压', { drop: 0 }, '前座未复位')
+emit('上吸头泄压，等待确认', { tip: false }, '回程上吸头未释放')
+emit('前座重新吸附', { front: true }, '前座未接住')
+export const reseatAt = sequence.length - 1
+mark('前座接回')
+emit('上吸头垂直退出', { z: rest.z })
+emit('上吸头移到转架外', { y: -95 })
+emit('双座保持，松开两侧夹指', { grip: false, spread: 1 })
+emit('两侧夹指向外撤出', { outside: 1 }, '夹指未退清')
 export const withdrawAt = sequence.length - 1
 mark('夹指退清')
 // Actual delivery to the next folding operation is still open. Only
 // reset the empty machine after a distinct, acknowledged unload.
-emit('假定试件已取走，释放双座', { landed: false, paper: false }, '取件未确认')
+emit(
+  '假定试件已取走，释放双座',
+  { landed: false, front: false, rearOpen: 0, rearOut: 0, paper: false },
+  '取件未确认',
+)
 emit('空架升起', { axis: station.turn })
 emit('接纸座退出', { receiver: station.dock })
 emit('空夹指收回转动范围', { outside: 0 })
@@ -204,12 +272,24 @@ emit('夹指回到纸外', { outside: 1 })
 emit('上吸头复位，结束带纸试验', { y: rest.y }, '复位未确认')
 mark('空架复位')
 export const formLast = sequence.length - 1
-export function formAt(t: number): Form {
+export function formAt(t: number, failure?: string): Form {
   if (!(t >= 0 && t <= formLast)) throw RangeError('preform time')
   const a = sequence[Math.floor(t)],
     b = sequence[Math.ceil(t)]
-  const out = { ...b, grip: a.grip && b.grip, landed: a.landed && b.landed }
+  const out = {
+    ...b,
+    front: a.front && b.front,
+    tip: a.tip && b.tip,
+    rod: a.rod && b.rod,
+    grip: a.grip && b.grip,
+    landed: a.landed && b.landed,
+  }
   for (const key of [
+    'rearOut',
+    'rearOpen',
+    'drop',
+    'reverseK',
+    'tipRise',
     'axis',
     'angle',
     'spread',
@@ -229,6 +309,13 @@ export function formAt(t: number): Form {
     'k',
   ] as const)
     out[key] = a[key] + (b[key] - a[key]) * (t % 1)
+  // At a failed transition, use the last acknowledged holding signals
+  // for both the dashboard and the equipment colours. Geometry remains
+  // at the attempted position, with no claim about passive springback.
+  if (failure && Number.isInteger(t) && t >= landedAt && t <= withdrawAt && b.gate === failure) {
+    const prev = sequence[t - 1]
+    for (const key of ['tip', 'rod', 'front', 'landed', 'grip'] as const) out[key] = prev[key]
+  }
   return out
 }
 export function formRig(q: Form) {

@@ -38,8 +38,11 @@ export function bridge(sheet: FormSheet) {
       ...h,
       ends: h.ends.map((p, i) => {
         const v = p.clone()
-        v.z += (i ? 1 : -1) * h.open * q.spread
-        v.x += h.side * (rig.withdraw - Math.abs(h.point.x)) * q.outside
+        v.z += (i ? 1 : -1) * h.open * (h.wing ? Math.max(q.rearOpen, q.spread) : q.spread)
+        v.x +=
+          h.side *
+          (rig.withdraw - Math.abs(h.point.x)) *
+          (h.wing ? Math.max(q.rearOut, q.outside) : q.outside)
         return v
       }),
     }))
@@ -84,10 +87,22 @@ export function bridge(sheet: FormSheet) {
     add('fork', 'beam', [30, y + 92, 55], [6, 264, 12], 'steel')
     for (const j of [0, 1]) {
       const cy = y + (j ? rig.rearY : rig.frontY)
-      const top = station.land - rig.landZ + (j ? 38.5 : 60.7)
+      const drop = a.drop + (b.drop - a.drop) * f
+      const top = station.land - rig.landZ + (j ? 38.5 : 60.7 - drop)
+      const fixedTop = j ? top : 106.7
       add('fork', 'upright' + j, [30, cy, 74], [6, 8, 26], 'teal')
       add('fork', 'cross' + j, [14, cy, 89], [38, 8, 4], 'steel')
-      add('fork', 'stem' + j, [0, cy, (top + 91) / 2], [8, 8, top - 91], 'teal', 'round')
+      add('fork', 'stem' + j, [0, cy, (fixedTop + 91) / 2], [8, 8, fixedTop - 91], 'teal', 'round')
+      // The hidden part of the 15.7 mm piston rides inside the sleeve.
+      if (!j)
+        add(
+          'fork',
+          'piston',
+          [0, cy, (fixedTop + top) / 2],
+          [6, 6, top - fixedTop],
+          'steel',
+          'round',
+        )
       const h = j ? 6.5 : 8,
         w = j ? 4 : 8
       add(j ? 'catch' : 'socket', 'cup', [0, cy, top + h / 2], [w, w, h], 'dark', 'round')

@@ -1,3 +1,10 @@
+import { backDrive } from './backDrive.ts'
+import { reverseSheet } from './reverseSheet.ts'
+import { checkContact } from './reverseContact.ts'
+import { dump } from '../physics/petal/grid.ts'
+import { rig } from '../src/line/turnover.ts'
+import back from '../src/line/back.json' with { type: 'json' }
+import rev from '../src/line/reverse.json' with { type: 'json' }
 import { writeFileSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -13,6 +20,14 @@ import {
   turnedAt,
   landedAt,
   withdrawAt,
+  wingsOut,
+  backSeal,
+  clearedAt,
+  backLift,
+  backInsert,
+  backExchange,
+  backHold,
+  reseatAt,
   open,
   station,
 } from '../src/line/preform.ts'
@@ -40,13 +55,27 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     }
   }
   if (!(deviation < 1e-9)) throw Error('B10 material indexing')
-  const motion = poses.slice(heldAt, withdrawAt + 1)
-  const text =
+  const path = reverseSheet(lineSheet())
+  if (JSON.stringify(backDrive(path)) !== JSON.stringify(back)) throw Error('back drive stale')
+  if (path.poles(0).some((x, i) => x !== sheet.poles(sheet.last)[i])) throw Error('back seam')
+  const { track, ...coverage } = checkContact(path)
+  const dy = station.land - rig.landZ
+  const stop = sequence[backExchange]
+  const contact = track.at(-1)!.ball
+  if (stop.ballY !== contact.y || Math.abs(stop.ballZ - contact.z - dy) > 1e-9)
+    throw Error('wrong back contact')
+  const backGrid = dir + 'pick.grid'
+  dump(path, backGrid, 224)
+  const plan = (motion: typeof poses, reverse: boolean) =>
     [
       [motion.length, motion[0].world.length, 0].join(' '),
       ...motion.map(({ q, local, rest }) =>
         [
-          [q.k - open + 148, q.sheetZ, Number(q.angle === Math.PI)].join(' '),
+          [
+            reverse ? 510 + q.reverseK : q.k - open + 148,
+            q.sheetZ,
+            Number(q.angle === Math.PI),
+          ].join(' '),
           ...local.concat(rest).map((p) => {
             const c = [...p.center]
             if (rotating(p)) c[2] += q.axis - q.sheetZ
@@ -68,11 +97,15 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     '-o',
     exe,
   ])
-  const sweeps = ['installed', 'installed-f32'].map((mode) => {
-    const run = spawnSync(exe, [grid, mode], { input: text, encoding: 'utf8' })
-    if (run.status !== 0) throw Error(mode + ' ' + run.stderr)
-    return run.stdout.trim()
-  })
+  if (hash(readFileSync(backGrid)) !== rev.grid) throw Error('back grid')
+  const check = (grid: string, modeName: string, text: string) =>
+    [modeName, modeName + '-f32'].map((mode) => {
+      const run = spawnSync(exe, [grid, mode], { input: text, encoding: 'utf8' })
+      if (run.status !== 0) throw Error(mode + ' ' + run.stderr)
+      return run.stdout.trim()
+    })
+  const sweeps = check(grid, 'installed', plan(poses.slice(heldAt, wingsOut + 1), false))
+  const backSweeps = check(backGrid, 'back', plan(poses.slice(landedAt, withdrawAt + 1), true))
   const stations = [
     exchangeAt,
     heldAt,
@@ -82,9 +115,28 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     raisedAt,
     turnedAt,
     landedAt,
+    wingsOut,
+    backSeal,
+    clearedAt,
+    backLift,
+    backInsert,
+    backExchange,
+    backHold,
+    reseatAt,
     withdrawAt,
   ]
-  const layouts = stations.map((i) => ({ i, parts: poses[i].world.slice(0, summary.parts) }))
+  const layouts = stations.map((i) => ({
+    i,
+    parts: poses[i].world.slice(0, summary.parts),
+    // Include the real probe carriage and head in both inspection poses.
+    tools:
+      i === backInsert || i === backExchange
+        ? {
+            pose: sequence[i],
+            probe: poses[i].rest.filter((p) => p.group === 'handoff'),
+          }
+        : undefined,
+  }))
   const trace = poses.map(({ q, world }, i) => [
     i,
     q.axis,
@@ -92,6 +144,19 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     q.receiver,
     q.grip,
     q.landed,
+    q.rearOpen,
+    q.rearOut,
+    q.front,
+    q.drop,
+    q.tip,
+    q.y,
+    q.z,
+    q.rod,
+    q.ballY,
+    q.ballZ,
+    q.reverseK,
+    q.tipRise,
+    q.gate,
     ...world.filter((p) => /^turn-\d-pad/.test(p.id)).flatMap((p) => p.center),
   ])
   const csv =
@@ -103,6 +168,19 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         'offsetY',
         'grip',
         'landed',
+        'rearOpen',
+        'rearOut',
+        'frontVacuum',
+        'drop',
+        'upperVacuum',
+        'upperY',
+        'upperZ',
+        'probeHeld',
+        'probeY',
+        'probeZ',
+        'reverseK',
+        'tipRise',
+        'fault',
         ...layouts[0].parts
           .filter((p) => /^turn-\d-pad/.test(p.id))
           .flatMap((p) => ['X', 'Y', 'Z'].map((k) => p.id + '-' + k)),
@@ -119,6 +197,9 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     transport,
     deviation,
     sweeps,
+    backSweeps,
+    coverage,
+    reverse: rev,
     hash: ref.hash,
     travel: hash(Buffer.from(csv)),
   }

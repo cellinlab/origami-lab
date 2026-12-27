@@ -6,9 +6,16 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import cadquery as cq
 import trimesh
-from pickup import out, root, verify
+from pickup import out, root, verify, components, tube
+import rod
 
-files = ["B10-layout.json", "B10-travel.csv", "B10-report.json", "B10-bushing.stl"]
+files = [
+    "B10-layout.json",
+    "B10-travel.csv",
+    "B10-report.json",
+    "B10-sleeve-fit.stl",
+    "B10-bushing.stl",
+]
 
 
 def layouts():
@@ -29,6 +36,23 @@ def mounted(parts):
         w, l, h = p["size"]
         if name.startswith("turn-") and "bearing" in name:
             shape = bushing()
+        elif name == "fork-stem0":
+            # Nominal metal guide. The printed coupon has a looser bore.
+            shape = tube(0, 0, -h / 2, h, 4, 3.01)
+        elif name == "fork-piston":
+            # In CAD the tube extends inside the guide. The checker
+            # only needs its exposed envelope above the guide.
+            shape = tube(0, 0, h / 2 - 15.7, 15.7, 3, 1.5)
+        elif name == "fork-cross0":
+            shape = (
+                cq.Workplane("XY")
+                .box(w, l, h)
+                .cut(
+                    cq.Workplane("XY").center(-14, 0).circle(1.5).extrude(3, both=True)
+                )
+            )
+        elif name == "socket-cup":
+            shape = tube(0, 0, -h / 2, h, 4, 1.5)
         elif p["shape"] == "bolt":
             shape = cq.Workplane("YZ").circle(h / 2).extrude(w / 2, both=True)
         elif p["shape"] == "round":
@@ -41,9 +65,12 @@ def mounted(parts):
             shape = cq.Workplane("XY").box(w, l, h)
             if name.startswith("arch-foot"):
                 shape = (
-                    shape.edges("|Z").fillet(1)
-                    .faces(">Z").workplane()
-                    .pushPoints([(0, -10.5), (0, 10.5)]).hole(3.4)
+                    shape.edges("|Z")
+                    .fillet(1)
+                    .faces(">Z")
+                    .workplane()
+                    .pushPoints([(0, -10.5), (0, 10.5)])
+                    .hole(3.4)
                 )
         group[name] = shape.translate(tuple(p["center"]))
         colors[name] = p["paint"]
@@ -56,12 +83,27 @@ def mounted(parts):
 
 
 def package(palette):
+    sample = tube(0, 0, 0, 15.7, 4, 3.2).val()
+    sample.exportStl(
+        str(out / "B10-sleeve-fit.stl"), tolerance=0.01, angularTolerance=0.07
+    )
+    fit = trimesh.load_mesh(out / "B10-sleeve-fit.stl")
+    assert (
+        fit.is_volume
+        and fit.body_count == 1
+        and abs(fit.volume / sample.Volume() - 1) < 0.001
+    )
+    assert not sample.isInside((3.1, 0, 8)) and sample.isInside((3.5, 0, 8))
     guide = bushing().val()
     assert not guide.isInside((0, 0.5, 0)) and guide.isInside((0, -4, 0))
     guide = guide.rotate((0, 0, 0), (0, 1, 0), 90).translate((0, 0, 4))
     guide.exportStl(str(out / files[-1]), tolerance=0.01, angularTolerance=0.07)
     stl = trimesh.load_mesh(out / files[-1])
-    assert stl.is_volume and stl.body_count == 1 and abs(stl.volume / guide.Volume() - 1) < 0.001
+    assert (
+        stl.is_volume
+        and stl.body_count == 1
+        and abs(stl.volume / guide.Volume() - 1) < 0.001
+    )
     with (out / "B10-travel.csv").open() as f:
         trace = list(csv.DictReader(f))
     bundle = [out / name for name in files]
@@ -75,6 +117,26 @@ def package(palette):
                 if key in row:
                     assert float(row[key]) == center
         group = list(mounted(q["parts"]))
+        assert len(group) == 41
+        shapes = {k: b for k, b, _ in group}
+        stem = shapes["fork-stem0"].val().BoundingBox()
+        shaft = shapes["fork-piston"].val().BoundingBox()
+        assert abs(stem.zmax - shaft.zmin - 3.7 - float(row["drop"])) < 1e-6
+        assert shaft.zmin > stem.zmin and shaft.zmax > stem.zmax
+        if "tools" in q:
+            # Free lip envelopes at insertion and handoff. The A04 boot
+            # remains parked and has its own drawing in the main line.
+            tools = q["tools"]
+            v = tools["pose"]
+            group.extend(rod.installed(tools, rod.carriage(rod.data()["fixture"])))
+            for name, body in components(0).items():
+                group.append(
+                    (
+                        "upper-" + name,
+                        body.translate((0, v["y"], v["z"])),
+                        "teal" if name == "cup" else "steel",
+                    )
+                )
         verify({k: b for k, b, _ in group})
         stage = cq.Assembly(name="B10-installed")
         for name, body, shade in group:
@@ -82,10 +144,12 @@ def package(palette):
         path = out / ("B10-%03d.step" % i)
         stage.export(str(path))
         solids = cq.importers.importStep(str(path)).solids().vals()
-        assert len(solids) == len(group) == 40 and all(s.isValid() for s in solids)
+        assert len(solids) == len(group) and all(s.isValid() for s in solids)
         bundle.append(path)
         print(path.name, len(solids))
-    bundle.extend([root / "fixtures/parts.csv", root / "specs/BRIDGE.md", root / "LICENSE"])
+    bundle.extend(
+        [root / "fixtures/parts.csv", root / "specs/BRIDGE.md", root / "LICENSE"]
+    )
     with ZipFile(root / "public/line/B10-installed.zip", "w", ZIP_DEFLATED) as target:
         for p in bundle:
             target.write(p, p.name)

@@ -1,4 +1,4 @@
-import { liftAt, heldAt, formAt } from './preform.ts'
+import { liftAt, heldAt, formAt, landedAt, withdrawAt } from './preform.ts'
 import { formScene } from './preformScene.ts'
 import type { FormSheet } from './preformSheet.ts'
 import { gatherScene } from './gatherScene.ts'
@@ -229,7 +229,9 @@ export function drawLine(
     // In the side cut the A station would obscure the tip near its apex.
     // Restore visibility immediately so orbiting the complete cell is unchanged.
     const hidden =
-      mode === 'profile' && q.form !== undefined && q.form >= liftAt && q.form <= heldAt
+      mode === 'profile' &&
+      q.form !== undefined &&
+      ((q.form >= liftAt && q.form <= heldAt) || (q.form >= landedAt && q.form <= withdrawAt))
         ? hardware.children.filter((p) => p.visible && p.position.x < -96)
         : []
     for (const part of hidden) part.visible = false
@@ -256,33 +258,43 @@ export function drawLine(
               : mode === 'shoe'
                 ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
                 : new T.Vector3(0, -6, 98)
-          : mode === 'form' || mode === 'profile'
-            ? new T.Vector3(
-                0,
-                0,
-                (mode === 'profile' ? 98 : 92) +
-                  (q.form === undefined ? 0 : formAt(q.form).sheetZ - 80),
-              )
-            : mode === 'gather'
-              ? new T.Vector3(b, 0, 102)
-              : mode === 'leaf'
-                ? new T.Vector3(leaf?.x ?? foldStation.x, 0, leaf ? leaf.z - 13 : 118)
-                : mode === 'nib'
-                  ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
-                  : mode === 'press'
-                    ? new T.Vector3(-d.pitch, 0, d.deck - 12)
-                    : mode === 'shoe'
-                      ? new T.Vector3(tip.x, tip.y, tip.z + 25)
-                      : mode === 'work'
-                        ? new T.Vector3(b, 0, 110)
-                        : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
+          : mode === 'profile' && q.form !== undefined && q.form >= landedAt && q.form <= withdrawAt
+            ? new T.Vector3(0, -31, 125)
+            : mode === 'form' || mode === 'profile'
+              ? new T.Vector3(
+                  0,
+                  0,
+                  (mode === 'profile' ? 98 : 92) +
+                    (q.form === undefined ? 0 : formAt(q.form).sheetZ - 80),
+                )
+              : mode === 'gather'
+                ? new T.Vector3(b, 0, 102)
+                : mode === 'leaf'
+                  ? new T.Vector3(leaf?.x ?? foldStation.x, 0, leaf ? leaf.z - 13 : 118)
+                  : mode === 'nib'
+                    ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
+                    : mode === 'press'
+                      ? new T.Vector3(-d.pitch, 0, d.deck - 12)
+                      : mode === 'shoe'
+                        ? new T.Vector3(tip.x, tip.y, tip.z + 25)
+                        : mode === 'work'
+                          ? new T.Vector3(b, 0, 110)
+                          : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
     const v = target.clone().sub(prev)
     cam.position.add(v)
     orbit.target.add(v)
   }
   let holdFault = false,
     sideFault = false
-  function update(next: Stop, reference: boolean, fault = false, lostSide = false) {
+  let failure: string | undefined
+  function update(
+    next: Stop,
+    reference: boolean,
+    fault = false,
+    lostSide = false,
+    failedGate?: string,
+  ) {
+    failure = failedGate
     sideFault = lostSide
     holdFault = fault
     q = next
@@ -299,7 +311,10 @@ export function drawLine(
       if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
       if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
     })
-    const cut = mode === 'profile' && q.form !== undefined && q.form >= liftAt && q.form <= heldAt
+    const cut =
+      mode === 'profile' &&
+      q.form !== undefined &&
+      ((q.form >= liftAt && q.form <= heldAt) || (q.form >= landedAt && q.form <= withdrawAt))
     const flat = !live && q.op <= 1
     if (!live)
       for (const o of objects) {
@@ -318,7 +333,7 @@ export function drawLine(
     if (q.form !== undefined) gripper?.update(parked!, false, holdFault, true)
     else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
-    pre?.update(q.form, show, holdFault, sideFault, cut)
+    pre?.update(q.form, show, holdFault, sideFault, cut, failure)
     holes.visible = !!trial
     paper.mesh.visible =
       !live &&
@@ -359,7 +374,9 @@ export function drawLine(
             : mode === 'form'
               ? [276, 242]
               : mode === 'profile'
-                ? [206, 180]
+                ? q.form !== undefined && q.form >= landedAt
+                  ? [112, 104]
+                  : [206, 180]
                 : mode === 'gather'
                   ? [310, 268]
                   : mode === 'nib'
@@ -380,7 +397,7 @@ export function drawLine(
   }
   function view(v: View) {
     mode = v
-    if (!trial) update(q, show, holdFault, sideFault)
+    if (!trial) update(q, show, holdFault, sideFault, failure)
     else sheetUpdate()
     focus()
     orbit.target.copy(target)
