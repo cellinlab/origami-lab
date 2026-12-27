@@ -24,6 +24,11 @@ import {
   backExchange,
   backHold,
   crestAt,
+  edgeStop,
+  edgeSeal,
+  edgeHome,
+  edgeClear,
+  sequence,
   followAt,
   reseatAt,
   backReturn,
@@ -82,85 +87,100 @@ export function FormPanel({
   const picking = time >= landedAt && time < withdrawAt
   const flipping = time >= heldAt
   const relay = time >= liftAt
-  const stops = carrying
-    ? phases.filter((p) => p.at >= withdrawAt)
-    : picking
-      ? phases.filter((p) => p.at >= landedAt && p.at <= withdrawAt)
-      : flipping
-        ? phases.filter(
-            (p) => p.at >= heldAt && (p.at <= landedAt || p.at === backHold || p.at >= withdrawAt),
-          )
-        : relay
-          ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
-          : phases.filter((p) => p.at <= liftAt)
+  const tucking = time > crestAt && time < edgeClear
+  const contact = time < edgeSeal || time > edgeHome ? sequence[edgeSeal] : q
+  const stops = tucking
+    ? phases.filter((p) => p.at >= crestAt && p.at <= edgeClear)
+    : carrying
+      ? phases.filter((p) => p.at >= withdrawAt)
+      : picking
+        ? phases.filter((p) => p.at >= landedAt && p.at <= withdrawAt)
+        : flipping
+          ? phases.filter(
+              (p) =>
+                p.at >= heldAt && (p.at <= landedAt || p.at === backHold || p.at >= withdrawAt),
+            )
+          : relay
+            ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
+            : phases.filter((p) => p.at <= liftAt)
   const load = sideLoad(sidePressure)
-  const numbers = carrying
+  const numbers = tucking
     ? [
-        ['托盘 X', q.cart],
-        ['后梁退出', q.split],
-        ['C 站杆端 Z', q.cz],
+        ['单侧内收', sequence[edgeSeal].edgeX - contact.edgeX],
+        ['纸边间距', contact.edgeX * 2],
+        ['吸口倾角', contact.cupAngle],
       ]
-    : picking
+    : carrying
       ? [
-          ['纸角升高', q.tipRise],
-          pushing ? ['纸面倾角', q.tilt] : ['前座下降', q.drop],
-          ['球心 Z', q.ballZ],
+          ['托盘 X', q.cart],
+          ['后梁退出', q.split],
+          ['C 站杆端 Z', q.cz],
         ]
-      : flipping
+      : picking
         ? [
-            ['转轴高度', q.axis],
-            ['翻转角', (q.angle * 180) / Math.PI],
-            ['双座距接纸位', q.receiver],
+            ['纸角升高', q.tipRise],
+            pushing ? ['纸面倾角', q.tilt] : ['前座下降', q.drop],
+            ['球心 Z', q.ballZ],
           ]
-        : relay
+        : flipping
           ? [
-              ['球心 Y', q.ballY],
-              ['球心 Z', q.ballZ],
-              ['纸角升高', dr('tip').z],
+              ['转轴高度', q.axis],
+              ['翻转角', (q.angle * 180) / Math.PI],
+              ['双座距接纸位', q.receiver],
             ]
-          : q.step === 9
+          : relay
             ? [
-                ['上层升高', dr('tip').z],
-                ['底层移动', dr('lower').length()],
-                ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+                ['球心 Y', q.ballY],
+                ['球心 Z', q.ballZ],
+                ['纸角升高', dr('tip').z],
               ]
-            : [
-                ['纸边距中线', Math.abs(offset)],
-                ['背面移动', dr('back').length()],
-                ['托臂高度', q.pz],
-              ]
+            : q.step === 9
+              ? [
+                  ['上层升高', dr('tip').z],
+                  ['底层移动', dr('lower').length()],
+                  ['下吸座 Z', datum - travel.datum + travel.lowerSeat],
+                ]
+              : [
+                  ['纸边距中线', Math.abs(offset)],
+                  ['背面移动', dr('back').length()],
+                  ['托臂高度', q.pz],
+                ]
   return (
     <>
       <div className="leaf-run">
         <button
           onClick={() =>
             jump(
-              carrying
-                ? withdrawAt
-                : pushing
-                  ? backHold
-                  : picking
-                    ? landedAt
-                    : flipping
-                      ? heldAt
-                      : relay
-                        ? liftAt
-                        : 0,
+              tucking
+                ? crestAt
+                : carrying
+                  ? withdrawAt
+                  : pushing
+                    ? backHold
+                    : picking
+                      ? landedAt
+                      : flipping
+                        ? heldAt
+                        : relay
+                          ? liftAt
+                          : 0,
               true,
             )
           }
         >
-          {carrying
-            ? '从接叉播放'
-            : pushing
-              ? '重放托杆推起'
-              : picking
-                ? '从双座接纸播放'
-                : flipping
-                  ? '从夹持播放'
-                  : relay
-                    ? '从试提播放'
-                    : '从接纸播放'}
+          {tucking
+            ? '重放双侧收边'
+            : carrying
+              ? '从接叉播放'
+              : pushing
+                ? '重放托杆推起'
+                : picking
+                  ? '从双座接纸播放'
+                  : flipping
+                    ? '从夹持播放'
+                    : relay
+                      ? '从试提播放'
+                      : '从接纸播放'}
         </button>
         {carrying ? (
           <button onClick={() => jump(surveyAt)}>看 C 站探位</button>
@@ -186,7 +206,11 @@ export function FormPanel({
           <>
             <span data-on={q.grip}>侧夹</span>
             <span data-on={q.landed}>后座</span>
-            <span data-on={q.front}>前座</span>
+            {tucking ? (
+              <span data-on={q.sides && load.pass}>左右侧吸</span>
+            ) : (
+              <span data-on={q.front}>前座</span>
+            )}
             <span data-on={q.tip}>上吸头</span>
             <span data-on={q.rod}>托杆</span>
           </>
@@ -222,7 +246,9 @@ export function FormPanel({
           </button>
         ))}
         {!relay && <button onClick={() => jump(exchangeAt)}>托杆交接</button>}
-        {picking ? (
+        {tucking ? (
+          <button onClick={() => jump(backHold)}>回到托杆</button>
+        ) : picking ? (
           <button onClick={() => jump(raisedAt + 0.5)}>看翻面中途</button>
         ) : flipping ? (
           <button onClick={() => jump(exchangeAt)}>回到试提</button>
@@ -236,7 +262,9 @@ export function FormPanel({
             <dt>{label}</dt>
             <dd>
               {Number(value).toFixed(2)}{' '}
-              <small>{label === '翻转角' || label === '纸面倾角' ? '°' : 'mm'}</small>
+              <small>
+                {label === '翻转角' || label === '纸面倾角' || label === '吸口倾角' ? '°' : 'mm'}
+              </small>
             </dd>
           </div>
         ))}
@@ -267,7 +295,13 @@ export function FormPanel({
             '外部取件是假设。前叉空载返回，插合后梁后才松开磁靴。'
           )
         ) : picking ? (
-          fault === '背面托杆未承载' ? (
+          fault === '背面侧吸不足' || (tucking && !load.pass) ? (
+            '两侧压差未达试算值。保持托杆、侧夹和后座，禁止继续收边。'
+          ) : fault === '收边不同步' ? (
+            '纸边未到预期位置。暂停进给，保留两侧吸附。'
+          ) : fault === '背面侧吸未释放' ? (
+            '等待两侧泄压，吸头暂不抬升。'
+          ) : fault === '背面托杆未承载' ? (
             '上吸头继续吸住原页。托杆承载未确认，禁止泄压。'
           ) : fault === '前座残留负压' ? (
             '前座仍有吸力，禁止上吸头抽气。两侧和后座继续保持。'
@@ -291,6 +325,14 @@ export function FormPanel({
             '等上吸头退出，托杆才可推起纸角。'
           ) : time <= crestAt ? (
             '球头沿纸背推起末端。接触面接近 60° 时停止，此时法向托力约一半朝上。白点处仍未形成花瓣折。'
+          ) : time < edgeClear ? (
+            time < edgeSeal ? (
+              '托杆保持。吸头从纸外靠近，先贴合再分路确认吸附。'
+            ) : time <= edgeStop ? (
+              '两个红点间距从 83.43 缩至 81.33 mm。吸口倾角接近 45°，先停在这里。尚未折成花瓣。'
+            ) : (
+              '沿原路退回。确认纸边复位后，两侧才可泄压并抬离。'
+            )
           ) : time <= followAt ? (
             '回落依赖纸页跟随托杆。此处按预设路径回放，真实回弹量待测。'
           ) : time < reseatAt ? (
@@ -353,7 +395,9 @@ export function FormPanel({
               ? '继续到背面托杆保持'
               : time < crestAt
                 ? '推起到倾角限位'
-                : '沿原路放回试件'}
+                : time < edgeStop
+                  ? '继续到双侧收边'
+                  : '沿原路放回试件'}
           </button>
         )
       ) : relay ? (
@@ -416,7 +460,7 @@ export function FormPanel({
           </p>
         </div>
       )}
-      {!relay && q.step !== 9 && (
+      {((!relay && q.step !== 9) || tucking) && (
         <div className="cell-load">
           <label>
             侧吸头假设压差　<b>{sidePressure.toFixed(1)} kPa</b>

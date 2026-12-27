@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
   array<unsigned, 3> dims;
   read(dims);
   auto [n, m, last] = dims;
-  if (n != 101250 || m != 202496 || last != (curl ? 81 : reverse ? 20 : installed ? 362 : 510))
+  if (n != 101250 || m != 202496 || last != (curl ? 123 : reverse ? 20 : installed ? 362 : 510))
     throw runtime_error("wrong skin");
   vector<Face> tri(m);
   read(tri);
@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (curl ? (frames != 2*int(last)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -89,7 +89,10 @@ int main(int argc, char **argv) {
       throw runtime_error("wrong installed pickup");
     if (carry && (!b.flipped || b.z != 124 || b.k != 510))
       throw runtime_error("wrong B11 carrier");
-    if (curl && (!b.flipped || b.z != 124 || b.k != 530 + min(t,frames-1-t)))
+    const int distance = min(t,frames-1-t);
+    // Six stationary paper intervals span the approach and side seal.
+    if (curl && (!b.flipped || b.z != 124 ||
+                 b.k != 530 + distance - clamp(distance - 81,0,6)))
       throw runtime_error("wrong probe stroke");
     if (reverse && !curl && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
       throw runtime_error("wrong reverse motion");

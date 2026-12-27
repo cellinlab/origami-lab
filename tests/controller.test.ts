@@ -31,7 +31,7 @@ test('one virtual cycle returns empty to A, with all receipts independent of pre
   assert.equal(nominal.pos, last)
   assert.equal(path[last].tray, -d.pitch)
   assert.equal(path[last].paper, 0)
-  assert.equal(requests.length, 110)
+  assert.equal(requests.length, 116)
   assert.equal(new Set(requests.map((r) => r.id)).size, requests.length)
   assert.equal(logCSV(nominal).trim().split('\r\n').length, requests.length + 1)
   assert.equal(nominal.log.length, requests.length)

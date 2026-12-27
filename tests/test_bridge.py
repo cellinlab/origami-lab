@@ -27,7 +27,7 @@ class InstalledTurnover(unittest.TestCase):
             self.assertEqual(report["travel"], hashlib.sha256(trace).hexdigest())
             rows = list(csv.DictReader(trace.decode().splitlines()))
             cmd = json.loads(line.read("B07-cycle.json"))["sequence"]
-            self.assertEqual(len(rows), 950)
+            self.assertEqual(len(rows), 1046)
             self.assertEqual(len(cmd), len(rows))
             for i, (row, q) in enumerate(zip(rows, cmd, strict=True)):
                 self.assertEqual(int(row["node"]), i)
@@ -50,6 +50,11 @@ class InstalledTurnover(unittest.TestCase):
                     ("upperZ", "z"),
                     ("reverseK", "reverseK"),
                     ("curlK", "curlK"),
+                    ("sideX", "sx"),
+                    ("sideY", "sy"),
+                    ("sideZ", "sz"),
+                    ("edgeX", "edgeX"),
+                    ("cupTilt_deg", "cupAngle"),
                     ("inclination_deg", "tilt"),
                     ("tipRise", "tipRise"),
                 ]:
@@ -58,6 +63,7 @@ class InstalledTurnover(unittest.TestCase):
                     ("upperVacuum", "tip"),
                     ("frontVacuum", "front"),
                     ("probeHeld", "rod"),
+                    ("sideVacuum", "sides"),
                 ]:
                     self.assertEqual(row[label] == "true", q[attr])
                 self.assertEqual(row["fault"], q["gate"])
@@ -81,14 +87,16 @@ class InstalledTurnover(unittest.TestCase):
                     724,
                     727,
                     808,
-                    919,
-                    923,
-                    927,
-                    929,
-                    930,
-                    932,
-                    934,
-                    937,
+                    814,
+                    856,
+                    1015,
+                    1019,
+                    1023,
+                    1025,
+                    1026,
+                    1028,
+                    1030,
+                    1033,
                 ],
             )
             for frame in layouts:
@@ -113,15 +121,28 @@ class InstalledTurnover(unittest.TestCase):
             for sweep in report["backSweeps"]:
                 self.assertIn("faces 13769728", sweep)
             for frame in layouts:
-                if frame["i"] in [723, 724, 808]:
+                if frame["i"] in [814, 856]:
+                    self.assertEqual(len(frame["sideTools"]), 20)
+                if frame["i"] in [723, 724, 808, 814, 856]:
                     self.assertEqual(frame["tools"]["pose"], cmd[frame["i"]])
                     self.assertEqual(len(frame["tools"]["probe"]), 14)
+            self.assertEqual(len(report["edgeCoverage"]), 2)
+            for edge in report["edgeCoverage"]:
+                self.assertGreater(edge["approach"], 14.68)
+                self.assertGreater(edge["low"], 0.32)
+                self.assertLess(edge["high"], 2.25)
+                self.assertGreater(edge["gaps"], 1.22)
+                self.assertGreater(edge["degree"], 0.26)
+                self.assertLess(edge["drift"], 1.36)
+                self.assertEqual(edge["checked"], 23542)
             self.assertEqual(len(report["curlSweeps"]), 2)
             for sweep in report["curlSweeps"]:
-                self.assertIn("faces 32804352", sweep)
+                self.assertIn("faces 52243968", sweep)
             self.assertEqual(
                 report["curl"],
-                hashlib.sha256((root / "public/physics/curl.bin").read_bytes()).hexdigest(),
+                hashlib.sha256(
+                    (root / "public/physics/curl.bin").read_bytes()
+                ).hexdigest(),
             )
             self.assertEqual(len(report["carrySweeps"]), 2)
             for sweep in report["carrySweeps"]:
@@ -129,7 +150,7 @@ class InstalledTurnover(unittest.TestCase):
             self.assertGreater(report["survey"]["gap"], 2.37)
             self.assertTrue(report["carrierLoad"]["pass"])
             self.assertGreater(kit.getinfo("B11-bore-fit.stl").file_size, 500)
-            step = next(q for q in layouts if q["i"] == 932)
+            step = next(q for q in layouts if q["i"] == 1028)
             centers = {p["id"]: p["center"] for p in step["parts"] + step["carrier"]}
             self.assertEqual(centers["fork-sole0"], [310, -22, 46.5])
             self.assertEqual(centers["tool2-end"], [280, -32, 130])

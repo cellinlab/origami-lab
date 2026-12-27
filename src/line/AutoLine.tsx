@@ -10,6 +10,8 @@ import {
   liftAt,
   turnedAt,
   backHold,
+  crestAt,
+  edgeClear,
   reseatAt,
   withdrawAt,
   arriveAt,
@@ -27,6 +29,7 @@ import {
 import './auto.css'
 
 function follow(q: Stop): View {
+  if (q.form !== undefined && q.form > crestAt && q.form < edgeClear) return 'edge'
   if (q.form !== undefined)
     return (q.form >= landedAt && q.form <= reseatAt) || (q.form >= liftAt && q.form < heldAt)
       ? 'profile'
@@ -43,6 +46,7 @@ const stages = [
   [formStart + liftAt, 'B', '提层与托杆接力'],
   [formStart + turnedAt - 1, 'B', '翻面与背面试提'],
   [formStart + backHold, 'B', '托杆推起与回落检查'],
+  [formStart + crestAt + 1, 'B', '背面双侧收边与复位'],
   [formStart + withdrawAt, 'B', '托盘接叉与带纸移载'],
   [formStart + arriveAt, 'C', '前座上方探位'],
   [unload, 'C', '取件与空叉返回'],
@@ -262,6 +266,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
             >
               <ArrowDownToLine size={17} />
               导出本轮确认记录
+            </a>
+            <a className="bench-link" href="?mode=line&edge=1">
+              看托杆配合双侧收边 ↗
             </a>
             <a className="bench-link" href="?mode=line&curl=1">
               看背面推起的限位 ↗

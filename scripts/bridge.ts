@@ -1,4 +1,5 @@
 import { support, survey } from '../src/line/transit.ts'
+import { verifyEdge } from './edgeContact.ts'
 import { curlDrive } from './curlDrive.ts'
 import curl from '../src/line/curl.json' with { type: 'json' }
 import { backDrive } from './backDrive.ts'
@@ -37,6 +38,8 @@ import {
   backExchange,
   backHold,
   crestAt,
+  edgeSeal,
+  edgeStop,
   followAt,
   reseatAt,
   open,
@@ -146,6 +149,8 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     backExchange,
     backHold,
     crestAt,
+    edgeSeal,
+    edgeStop,
     reseatAt,
     withdrawAt,
     lockAt,
@@ -158,6 +163,10 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
   const layouts = stations.map((i) => ({
     i,
     parts: poses[i].world.slice(0, summary.parts),
+    sideTools:
+      i === edgeSeal || i === edgeStop
+        ? poses[i].rest.filter((p) => p.id.startsWith('B07-'))
+        : undefined,
     carrier:
       i > withdrawAt
         ? poses[i].rest.filter(
@@ -170,7 +179,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         : undefined,
     // Include the real probe carriage and head in both inspection poses.
     tools:
-      i === backInsert || i === backExchange || i === crestAt
+      i === backInsert || i === backExchange || i === crestAt || i === edgeSeal || i === edgeStop
         ? {
             pose: sequence[i],
             probe: poses[i].rest.filter((p) => p.group === 'handoff'),
@@ -203,6 +212,12 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     q.reverseK,
     q.curlK,
     q.tilt,
+    q.sx,
+    q.sy,
+    q.sz,
+    q.sides,
+    q.cupAngle,
+    q.edgeX,
     q.tipRise,
     q.gate,
     ...world.filter((p) => /^turn-\d-pad/.test(p.id)).flatMap((p) => p.center),
@@ -235,6 +250,12 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         'reverseK',
         'curlK',
         'inclination_deg',
+        'sideX',
+        'sideY',
+        'sideZ',
+        'sideVacuum',
+        'cupTilt_deg',
+        'edgeX',
         'tipRise',
         'fault',
         ...layouts[0].parts
@@ -256,6 +277,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     deviation,
     sweeps,
     backSweeps,
+    edgeCoverage: [verifyEdge(probe.path, false), verifyEdge(probe.path, true)],
     curlSweeps,
     curlHash,
     curl: curl.hash,

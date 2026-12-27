@@ -1,4 +1,5 @@
 import { Vector3 as V } from 'three'
+import { tipOnly, edgeSteps } from './edgeCup.ts'
 import type { Kami } from '../physics/kami.ts'
 import { chartPose } from '../physics/square.ts'
 import { kamiGauge } from '../physics/kami.ts'
@@ -53,10 +54,10 @@ function offsets(
   }
   return { poles, count, at }
 }
-export const curlSteps = 81
+export const curlSteps = tipOnly + edgeSteps
 export function decodeCurl(back: Pick<ReversePath, 'poles' | 'count'>, bytes: ArrayBuffer) {
   if (back.count !== stroke) throw Error('missing probe handoff')
-  return offsets(back.poles(stroke), bytes, { tag: 0x314c5243, steps: curlSteps, sum: 170 })
+  return offsets(back.poles(stroke), bytes, { tag: 0x314c5243, steps: curlSteps, sum: 144 })
 }
 // Each increment is in the original material chart. The untouched part
 // includes both side grips and the entire wing on the rear receiver.

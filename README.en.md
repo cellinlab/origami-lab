@@ -7,7 +7,9 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
-Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before virtual removal. The neck and beak motions still run empty. Suppress any of 110 virtual inputs to test where the sequence stops. Export the event log as CSV.
+Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before virtual removal. The neck and beak motions still run empty. Suppress any of 116 virtual inputs to test where the sequence stops. Export the event log as CSV.
+
+Open `?mode=line&edge=1` to [replay the paired suction stroke](specs/BRIDGE.md). With the ball supporting the tip, the gap between edge midpoints drops from 83.43 to 81.33 mm. The trial stops near a 45° contact slope. Sealing and folding force remain unverified.
 
 Open `?mode=line&curl=1` for the [reverse-side ball stroke](specs/BRIDGE.md). The tip rises 29.73 mm. The transverse crease is held fixed during this trial. Return assumes the sheet follows the retreating tool.
 

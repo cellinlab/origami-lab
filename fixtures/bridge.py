@@ -8,6 +8,7 @@ import cadquery as cq
 import trimesh
 from pickup import out, root, verify, components, tube
 import rod
+import preform
 
 files = [
     "B10-layout.json",
@@ -147,6 +148,8 @@ def package(palette):
         shaft = shapes["fork-piston"].val().BoundingBox()
         assert abs(stem.zmax - shaft.zmin - 3.7 - float(row["drop"])) < 1e-6
         assert shaft.zmin > stem.zmin and shaft.zmax > stem.zmax
+        if "sideTools" in q:
+            group.extend(preform.mounted(q["sideTools"]))
         if "tools" in q:
             # Free lip envelopes at insertion and handoff. The A04 boot
             # remains parked and has its own drawing in the main line.

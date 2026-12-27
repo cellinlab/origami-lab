@@ -1,3 +1,5 @@
+import { edgePoint, seatDepth, tipOnly, sideSite } from '../src/line/edgeCup.ts'
+import { vertices } from '../src/line/skins.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -26,10 +28,35 @@ export function curlDrive(back: ReversePath) {
     const ball = center.addScaledVector(normal, -radius)
     return [ball.y, -ball.z, origin.z - tip.z, (Math.atan2(normal.y, -normal.z) * 180) / Math.PI]
   })
-  return { path, drive: { hash, knots } }
+  const edges = knots.slice(tipOnly).map((_, k) => {
+    const v = vertices(path.poles(k + tipOnly))
+    const p = edgePoint(v, 1)
+    const [i, j] = sideSite
+    const at = 3 * (i + 225 * j)
+    const cos = (v[at + 225 ** 2 * 3 + 2] - v[at + 2]) / kamiGauge
+    if (!(cos >= Math.SQRT1_2)) throw Error('side cup tilt')
+    const m = 3 * (112 + 225 * 224)
+    const edge = -(v[m] + v[m + 225 ** 2 * 3]) / 2
+    return [p.x, p.y, p.z - seatDepth, edge, (Math.acos(cos) * 180) / Math.PI]
+  })
+  return { path, drive: { hash, knots, edges } }
 }
 if (import.meta.main) {
   const { drive } = curlDrive(reverseSheet(lineSheet()))
-  writeFileSync('src/line/curl.json', JSON.stringify(drive, null, 2) + '\n')
-  console.log(drive.knots[0], drive.knots.at(-1))
+  // Keep each axis tuple on one line so a change to one knot stays local.
+  const rows = (values: number[][]) => values.map((row) => '    ' + JSON.stringify(row)).join(',\n')
+  writeFileSync(
+    'src/line/curl.json',
+    `{
+  "hash": "${drive.hash}",
+  "knots": [
+${rows(drive.knots)}
+  ],
+  "edges": [
+${rows(drive.edges)}
+  ]
+}
+`,
+  )
+  console.log(drive.edges[0], drive.edges.at(-1))
 }

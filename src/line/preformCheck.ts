@@ -1,3 +1,5 @@
+import curl from './curl.json' with { type: 'json' }
+import { tipOnly } from './edgeCup.ts'
 import { probeRig, rodHome } from './probe.ts'
 import { cupMargin } from './handoff.ts'
 import { Vector3 } from 'three'
@@ -39,6 +41,10 @@ import {
   backReturn,
   backHold,
   followAt,
+  edgeSeal,
+  edgeHome,
+  crestAt,
+  edgeClear,
   reseatAt,
   frontStroke,
   station,
@@ -120,7 +126,10 @@ export function interlocks(q: Form) {
     throw Error('precrease grip')
   if (q.k > open && q.k < trialKnot && !q.tip) throw Error('trial grip')
   if (q.k > trialKnot && q.k < lastKnot && !q.rod) throw Error('unsupported flap')
-  if (q.k > open && (q.top || q.prop || q.sides || q.py < 180 || q.sy < 90))
+  const edge = q.curlK >= tipOnly && q.rod && !q.tip && q.grip && q.landed && !q.front
+  if (q.curlK > tipOnly && (!q.sides || q.cupAngle > 45 || q.cupAngle < 0))
+    throw Error('unsupported edge')
+  if (q.k > open && (q.top || q.prop || q.py < 180 || (!edge && (q.sides || q.sy < 90))))
     throw Error('wrong layer')
   if (
     q.sx - 5 < railMin ||
@@ -288,7 +297,35 @@ export function checkTransfer(prev: Form, q: Form, t: number) {
   if (t <= detachAt && t > 0 && !prev.lower) throw Error('early base release')
   if (t > landedAt && t <= withdrawAt && (!prev.landed || !q.landed)) throw Error('receiver lost')
   if (t > landedAt && t <= withdrawAt) {
-    const k = Math.max(0, Math.min(t - backHold, followAt - t))
+    const width = Math.min(t - edgeSeal, edgeHome - t)
+    const k =
+      t >= crestAt && t <= edgeClear
+        ? tipOnly + Math.max(0, width)
+        : Math.max(0, Math.min(t - backHold, followAt - t))
+    if (q.sides !== width >= 0 || (t > edgeSeal && t <= edgeHome && !prev.sides))
+      throw Error('edge vacuum')
+    if (t >= edgeSeal - 1 && t <= edgeHome + 1) {
+      const [sx, sy, z, x, angle] = curl.edges[k - tipOnly]
+      const [y, dz] = curl.knots[k]
+      if (
+        q.sx !== sx ||
+        q.sy !== sy ||
+        q.sz !== station.land + z ||
+        q.ballY !== y ||
+        q.ballZ !== station.land + dz ||
+        q.edgeX !== x ||
+        q.cupAngle !== angle
+      )
+        throw Error('edge registration')
+    }
+    if (
+      t >= crestAt &&
+      t <= edgeClear &&
+      !q.sides &&
+      q.sy !== prev.sy &&
+      (q.sx !== 51 || q.sz !== 153)
+    )
+      throw Error('unsafe edge traverse')
     if (
       q.curlK !== k ||
       (k > 0 && (q.tip || !q.rod || !prev.rod || q.y !== -95 || q.z !== d.deck + d.park))

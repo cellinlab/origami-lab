@@ -39,6 +39,10 @@ import {
   backExchange,
   backHold,
   crestAt,
+  edgeSeal,
+  edgeStop,
+  edgeHome,
+  edgeClear,
   followAt,
   backReturn,
   reseatAt,
@@ -174,7 +178,7 @@ test('A single 72 micron sheet survives the reverse pickup, dwell and return wit
     assert.ok(Math.abs(mid(seed, count - 1) - mid(v, count - 1) - q.tipRise) < 1e-9)
   }
   assert.throws(() => full.skin(full.last, 19, 1))
-  assert.throws(() => full.skin(full.last, 20, 82))
+  assert.throws(() => full.skin(full.last, 20, 124))
   assert.ok(s[backHold].tipRise > 8.91 && s[backHold].tipRise < 8.92)
   assert.ok(!s[backHold].tip && s[backHold].rod)
   assert.equal(s[reseatAt].reverseK, 0)
@@ -199,7 +203,8 @@ test('B10 limits the tool inclination and traces the same material back before a
   for (let i = backHold; i <= followAt; i++) {
     const q = s[i],
       mirror = s[backHold + followAt - i]
-    assert.equal(q.curlK, Math.min(i - backHold, followAt - i))
+    const d = Math.min(i - backHold, followAt - i)
+    assert.equal(q.curlK, d - Math.max(0, Math.min(6, d - 81)))
     assert.ok(q.rod && !q.tip && q.grip && q.landed && q.y === -95)
     assert.equal(q.ballY, mirror.ballY)
     assert.ok(Math.abs(q.ballZ - mirror.ballZ) < 1e-10)
@@ -211,7 +216,8 @@ test('B10 limits the tool inclination and traces the same material back before a
     assert.ok(last.add(r).length() / 2 > 3.18)
     last = r
     const v = full.skin(q.k, q.reverseK, q.curlK)
-    for (const j of [144, 145]) assert.equal(v[3 * j * 226 + 2], start[3 * j * 226 + 2])
+    if (q.curlK <= 81)
+      for (const j of [144, 145]) assert.equal(v[3 * j * 226 + 2], start[3 * j * 226 + 2])
   }
   assert.ok(s[crestAt].tipRise > 29.72 && s[crestAt].tilt > 59)
   assert.ok(Math.abs(s[followAt].tipRise - s[backHold].tipRise) < 1e-10)
@@ -220,6 +226,41 @@ test('B10 limits the tool inclination and traces the same material back before a
     /probe stroke/,
   )
   assert.throws(() => interlocks({ ...s[crestAt], tilt: 60.1 }), /unsupported/)
+})
+test('The two cups close on the same material while the leg clamps and rod stay engaged', () => {
+  const [a, b, c] = ['preform', 'reverse', 'curl'].map(
+    (name) => Uint8Array.from(gunzipSync(readFileSync('public/physics/' + name + '.bin'))).buffer,
+  )
+  const full = unpackForm(a, b, c)
+  for (let i = edgeSeal; i <= edgeHome; i++) {
+    const q = s[i]
+    assert.ok(q.sides && q.rod && q.grip && !q.front && q.landed && !q.tip)
+    assert.equal(q.sx, s[edgeHome + edgeSeal - i].sx)
+    assert.ok(q.cupAngle <= 45)
+    const v = full.skin(q.k, q.reverseK, q.curlK)
+    for (const side of [-1, 1]) {
+      const index = (m: number, n: number) => 3 * (side > 0 ? m + n * 225 : n + m * 225)
+      const j = index(154, 216)
+      assert.ok(Math.abs(-v[j] - side * q.sx) < 1e-7)
+      assert.ok(Math.abs(v[j + 1] - q.sy) < 1e-7)
+      assert.ok(Math.abs(q.sheetZ - v[j + 2] - q.sz - 1.35) < 1e-7)
+      const at = index(112, 224)
+      const midX = -(v[at] + v[at + 3 * 225 ** 2]) / 2
+      assert.ok(Math.abs(midX - side * q.edgeX) < 1e-7)
+    }
+  }
+  const closed = s[edgeStop]
+  assert.ok(closed.cupAngle > 44.8)
+  assert.ok(Math.abs(s[edgeSeal].edgeX - closed.edgeX - 1.05) < 0.001)
+  assert.throws(
+    () => checkTransfer(s[edgeStop - 1], { ...closed, sx: closed.sx + 0.01 }, edgeStop),
+    /edge registration/,
+  )
+  assert.throws(
+    () => checkTransfer(s[edgeSeal - 1], { ...s[edgeSeal], sides: false }, edgeSeal),
+    /edge vacuum/,
+  )
+  assert.throws(() => interlocks({ ...closed, cupAngle: 45.01 }), /unsupported edge/)
 })
 test('Reverse handoffs fail closed on residual vacuum, early withdrawal, lost probe contact and an extended front seat', () => {
   const fail = (i: number, bad: Partial<(typeof s)[number]>) => () =>
@@ -250,6 +291,10 @@ test('Reverse handoffs fail closed on residual vacuum, early withdrawal, lost pr
     backInsert,
     backExchange,
     crestAt,
+    edgeSeal,
+    edgeStop,
+    edgeHome,
+    edgeClear,
     followAt,
     backReturn,
     reseatAt,
@@ -268,6 +313,9 @@ test('Failure injection keeps only acknowledged vacuum and probe states in the c
   assert.ok(stopped(backExchange + 1).tip && stopped(backExchange + 1).rod)
   assert.ok(!stopped(backReturn).tip && stopped(backReturn).rod)
   assert.ok(!stopped(reseatAt).front)
+  assert.ok(!stopped(edgeSeal).sides && stopped(edgeSeal).rod)
+  assert.ok(stopped(edgeHome + 1).sides && stopped(edgeHome + 1).grip)
+  assert.ok(!formAt(edgeSeal - 0.1).sides && formAt(edgeSeal).sides)
   assert.ok(s[backExchange].rod && s[backReturn].tip)
 })
 

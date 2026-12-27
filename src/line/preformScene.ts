@@ -2,8 +2,20 @@ import { rimBinding } from './reversePath.ts'
 import { bridge, installedWorld } from './bridge.ts'
 import { rotating, rig as rotor } from './turnover.ts'
 import { receivingRims } from './receiver.ts'
+import { edgePoint } from './edgeCup.ts'
 import { H } from '../models/crane/pattern.ts'
-import { backHold, followAt, landedAt, station, detachAt, backSeal } from './preform.ts'
+import {
+  backHold,
+  followAt,
+  crestAt,
+  edgeClear,
+  edgeSeal,
+  edgeHome,
+  landedAt,
+  station,
+  detachAt,
+  backSeal,
+} from './preform.ts'
 import { probeRig } from './probe.ts'
 import * as T from 'three'
 import type { Part } from './machine.ts'
@@ -184,7 +196,27 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       bar.attributes.position.needsUpdate = true
       measure.computeLineDistances()
     }
-    if (mesh.visible && t !== undefined && t >= backHold && t <= followAt) {
+    if (mesh.visible && t !== undefined && t > crestAt && t < edgeClear) {
+      // Dimension the actual free-edge material midpoints. Both marks
+      // are on the same upper wing and move independently of the lips.
+      const j = 3 * (112 + 225 * 224)
+      const mid = (axis: number) => {
+        const at = (v: Float64Array) => (v[j + axis] + v[j + axis + 3 * 225 ** 2]) / 2
+        return T.MathUtils.lerp(at(a), at(b), f)
+      }
+      const x = Math.abs(mid(0)),
+        y = mid(1),
+        z = q.sheetZ - mid(2)
+      dots.forEach((p, i) => {
+        p.position.set((i - 1) * x, y, z)
+        p.visible = true
+      })
+      measure.visible = true
+      bar.attributes.position.setXYZ(0, -x, y, z)
+      bar.attributes.position.setXYZ(1, x, y, z)
+      bar.attributes.position.needsUpdate = true
+      measure.computeLineDistances()
+    } else if (mesh.visible && t !== undefined && t >= backHold && t <= followAt) {
       // Material centreline of the reverse wing. In the flattened square
       // the segment from the crown to the open corner spans 112 samples.
       const mark = (dot: T.Mesh, sample: number) => {
@@ -232,6 +264,29 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
         cup.material.color.set(
           (rear ? q.landed : q.front) && (t ?? 0) >= landedAt ? 0x00836b : 0x25383a,
         )
+        p.needsUpdate = true
+        cup.geometry.computeVertexNormals()
+        continue
+      }
+      if (
+        (name === 'left' || name === 'right') &&
+        t !== undefined &&
+        t >= edgeSeal - 2 &&
+        t <= edgeHome + 2
+      ) {
+        const side = name === 'right' ? 1 : -1
+        // Follow material points on the outer skin. During vertical
+        // approach and withdrawal the flexible lip only compresses.
+        for (let i = 0; i < sectors; i++) {
+          const c = edgePoint(a, side, i).lerp(edgePoint(b, side, i), f)
+          c.z += q.sheetZ
+          const dx = c.x - side * q.sx,
+            dy = c.y - q.sy
+          const h = Math.hypot(dx, dy)
+          p.setXYZ(2 * i, side * q.sx + (1.5 * dx) / h, q.sy + (1.5 * dy) / h, q.sz + 6)
+          p.setXYZ(2 * i + 1, c.x, c.y, Math.max(c.z, q.sz))
+        }
+        cup.material.color.set(sideFault ? 0xbe4921 : q.sides ? 0x00836b : 0x25383a)
         p.needsUpdate = true
         cup.geometry.computeVertexNormals()
         continue

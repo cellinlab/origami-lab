@@ -12,6 +12,9 @@ import {
   backInsert,
   backHold,
   crestAt,
+  edgeSeal,
+  edgeStop,
+  edgeClear,
   followAt,
   backReturn,
   withdrawAt,
@@ -98,6 +101,7 @@ export async function loadForm() {
   return unpackForm(main, back, curl)
 }
 export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+  const edge = new URLSearchParams(location.search).has('edge')
   const curl = new URLSearchParams(location.search).has('curl')
   const transfer = new URLSearchParams(location.search).has('transfer')
   const back = new URLSearchParams(location.search).has('back')
@@ -111,6 +115,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
+      if (edge) return formStart + edgeStop
       if (curl) return formStart + crestAt
       if (transfer) return formStart + splitAt + 0.5
       if (back) return formStart + backExchange
@@ -124,17 +129,19 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     }),
     [playing, run] = useState(false),
     [view, select] = useState<View>(
-      relay || back || curl
-        ? 'profile'
-        : forming || flip || transfer
-          ? 'form'
-          : gathering
-            ? 'gather'
-            : folding
-              ? 'leaf'
-              : station === 'A'
-                ? 'press'
-                : 'all',
+      edge
+        ? 'edge'
+        : relay || back || curl
+          ? 'profile'
+          : forming || flip || transfer
+            ? 'form'
+            : gathering
+              ? 'gather'
+              : folding
+                ? 'leaf'
+                : station === 'A'
+                  ? 'press'
+                  : 'all',
     )
   const [fault, inject] = useState(-1),
     [alarm, trip] = useState(false),
@@ -148,6 +155,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const leaf = q.leaf === undefined ? null : leafAt(q.leaf)
   const g = q.gather === undefined ? null : gatherAt(q.gather, spline)
   const carrying = q.form !== undefined && q.form >= withdrawAt && q.form <= rejoinAt + 1
+  const tucking = q.form !== undefined && q.form > crestAt && q.form < edgeClear
   const pushing = q.form !== undefined && q.form >= backHold && q.form <= followAt
   const picking = q.form !== undefined && q.form >= landedAt && q.form < withdrawAt
   const form = q.form === undefined ? null : formAt(q.form)
@@ -204,7 +212,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   )
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
-    if (form && q.form! >= heldAt && !picking && view === 'profile') select('form')
+    if (view === 'edge' && (!picking || q.form! < crestAt || q.form! > edgeClear))
+      select(form ? 'form' : 'work')
+    else if (form && q.form! >= heldAt && !picking && view === 'profile') select('form')
     else if (form && (view === 'gather' || view === 'work')) select('form')
     else if (!form && (view === 'form' || view === 'profile')) select('work')
     else if (g && (view === 'leaf' || (view === 'work' && g.t === 0))) select('gather')
@@ -214,7 +224,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     else if ((view === 'shoe' && q.op !== 3) || ((view === 'press' || view === 'nib') && q.op > 1))
       select('work')
     else if (view === 'nib' && (!q.score || q.score.phase === 'done')) select('press')
-  }, [q.op, view, q.score, !!form && q.form! >= heldAt, picking])
+  }, [q.op, view, q.score, !!form && q.form! >= heldAt, picking, tucking])
   function jump(s: number) {
     run(false)
     set(s)
@@ -245,7 +255,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             : landed
               ? dock + 5
               : res.time
-      const seal = formStart + 6
+      const seal = formStart + (t < formStart + 6 ? 6 : edgeSeal)
       const stopSide = insufficient && t < seal && pos >= seal
       const near = view === 'form' || view === 'profile'
       const stopForm = near && t < formStart + liftAt ? formStart + liftAt : formEnd
@@ -258,9 +268,11 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
           ? backHold
           : t < formStart + crestAt
             ? crestAt
-            : t < formStart + withdrawAt
-              ? withdrawAt
-              : unloadAt)
+            : t < formStart + edgeStop
+              ? edgeStop
+              : t < formStart + withdrawAt
+                ? withdrawAt
+                : unloadAt)
       const pauseUnload = t < retain && pos >= retain
       if (pauseUnload) pos = retain
       const pauseForm = near && t < stopForm && pos >= stopForm
@@ -302,7 +314,8 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   }
   function goForm(k: number, play = false) {
     jump(formStart + k)
-    if (view !== 'profile' || (k >= heldAt && (k < landedAt || k > withdrawAt))) select('form')
+    if (k >= crestAt && k <= edgeClear && (k !== crestAt || play || view === 'edge')) select('edge')
+    else if (view !== 'profile' || (k >= heldAt && (k < landedAt || k > withdrawAt))) select('form')
     if (play) {
       restart((n) => n + 1)
       run(true)
@@ -473,7 +486,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                             ? '试件已移走 · 空架复位，随后切换至教程目标对照'
                             : picking
                               ? pushing
-                                ? '红点为纸尖，白点为目标横折痕中点 · 仅弯起末端，横折痕尚未翻起'
+                                ? tucking
+                                  ? '红点标出两条纸边的中点 · 白点是两点之间的中线位置'
+                                  : '红点为纸尖，白点为目标横折痕中点 · 仅弯起末端，横折痕尚未翻起'
                                 : view === 'profile'
                                   ? '整纸半剖 · 隐去近侧纸面和夹指，碰撞检查仍覆盖整纸'
                                   : '背面试提 · 保持两侧与后座，前座独立升降'
@@ -515,7 +530,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                 ? 'B → C · 带纸移载'
                 : picking
                   ? pushing
-                    ? '第 10 步 · 托杆推起'
+                    ? tucking
+                      ? '第 10 步 · 双侧收边'
+                      : '第 10 步 · 托杆推起'
                     : '第 10 步 · 背面试提'
                   : form && q.form! >= heldAt
                     ? '第 9–10 步 · 四点翻面'
@@ -529,7 +546,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                 ? '托盘接住前叉，后梁脱开，两只吸座与试件同车移载。C 站推杆降到前吸座上方，检查可用空间。'
                 : picking
                   ? pushing
-                    ? '侧夹和后座固定，托杆推起背面纸角。红点追踪纸尖，白点标出尚未翻起的横折痕。'
+                    ? tucking
+                      ? '下层侧夹保持不动。两只小吸头提起上层纸边，沿中线方向收拢。球头跟随纸角。'
+                      : '侧夹和后座固定，托杆推起背面纸角。红点追踪纸尖，白点标出尚未翻起的横折痕。'
                     : '保留左右两对夹指和后吸座。前座泄压、下降，上吸头只提一页，再让球头从下方接手。'
                   : form && q.form! >= heldAt
                     ? '托杆送到背面后，四对夹指接住纸边。抬离下吸座、收折、翻转，等前后吸座都接住再开夹。'
@@ -548,7 +567,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                 sheet={sheet}
                 jump={goForm}
                 profile={view === 'profile'}
-                toggle={() => move(view === 'profile' ? 'form' : 'profile')}
+                toggle={() => move(view === 'profile' ? (tucking ? 'edge' : 'form') : 'profile')}
                 sidePressure={sidePressure}
                 adjustSide={setSidePressure}
                 vacuum={support}
@@ -816,6 +835,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             <h3>工序导航</h3>
             <a className="bench-link" href="?mode=line&transfer=1">
               B → C · 托盘带纸移载 ↗
+            </a>
+            <a className="bench-link" href="?mode=line&edge=1">
+              背面双侧收边 · 看纸边间距 ↗
             </a>
             <a className="bench-link" href="?mode=line&curl=1">
               背面托杆 · 看纸尖和横折痕 ↗

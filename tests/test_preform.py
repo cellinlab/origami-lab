@@ -31,7 +31,7 @@ class PreformKit(unittest.TestCase):
             rows = list(
                 csv.DictReader(kit.read("B07-travel.csv").decode().splitlines())
             )
-            self.assertEqual(len(rows), 950)
+            self.assertEqual(len(rows), 1046)
             self.assertEqual(len(stops), len(rows))
             self.assertEqual(data["sequence"][data["liftAt"]]["k"], 312)
             for r, q, pose in zip(rows, stops, data["sequence"], strict=True):

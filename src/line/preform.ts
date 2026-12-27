@@ -1,4 +1,5 @@
 import { rodHome, fixture as f } from './probe.ts'
+import { tipOnly, edgeSteps } from './edgeCup.ts'
 import curl from './curl.json' with { type: 'json' }
 import back from './back.json' with { type: 'json' }
 import input from './preform.json' with { type: 'json' }
@@ -37,6 +38,8 @@ export const rest = {
   reverseK: 0,
   curlK: 0,
   tilt: 0,
+  edgeX: 0,
+  cupAngle: 0,
   tipRise: 0,
 
   ...rodHome,
@@ -250,7 +253,7 @@ export const backHold = sequence.length - 1
 mark('托杆保持')
 // Contact is unilateral. Return requires the leaf to follow the retreating
 // ball. Verify the return before bringing the vacuum head back in.
-const limit = curl.knots.length - 1
+const limit = tipOnly
 function roll(curlK: number, returning: boolean) {
   const [ballY, dz, tipRise, tilt] = curl.knots[curlK]
   emit(
@@ -262,6 +265,41 @@ function roll(curlK: number, returning: boolean) {
 for (let i = 1; i <= limit; i++) roll(i, false)
 export const crestAt = sequence.length - 1
 mark('背面推起')
+// Reuse the existing two B07 slides. Approach with the vacuum off and
+// the slides above the flap, then move the two lips and ball together.
+function edgePosition(k: number) {
+  const [sx, sy, dz, edgeX, cupAngle] = curl.edges[k]
+  return { sx, sy, sz: station.land + dz, edgeX, cupAngle }
+}
+const startEdge = edgePosition(0)
+emit('两侧吸头抬升到跨越位', { sz: 153, edgeX: startEdge.edgeX, cupAngle: startEdge.cupAngle })
+emit('侧吸头外移至纸外', { sx: 51 })
+emit('沿纸外前移', { sy: startEdge.sy })
+emit('双头对准背面两侧', { sx: startEdge.sx }, '侧吸头偏位')
+emit('贴合背面两侧，保持常压', startEdge)
+emit('分路确认背面两侧吸附', { sides: true }, '背面侧吸不足')
+export const edgeSeal = sequence.length - 1
+mark('背面侧吸')
+function tuck(k: number) {
+  const curlK = tipOnly + k
+  const [ballY, dz, tipRise, tilt] = curl.knots[curlK]
+  return { ...edgePosition(k), ballY, ballZ: station.land + dz, tipRise, tilt, curlK }
+}
+for (let i = 1; i <= edgeSteps; i++)
+  emit('两侧向内提，球头随动', tuck(i), i === edgeSteps ? '收边不同步' : '')
+export const edgeStop = sequence.length - 1
+mark('双侧收边')
+for (let i = edgeSteps - 1; i >= 0; i--)
+  emit('保持双侧吸附，退回接触位', tuck(i), i === 0 ? '纸边未复位' : '')
+export const edgeHome = sequence.length - 1
+emit('双侧泄压，保留托杆和侧夹', { sides: false }, '背面侧吸未释放')
+emit('双头垂直升起', { sz: 153 })
+emit('双头退到纸外', { sx: 51 })
+emit('沿纸外返回后侧', { sy: rest.sy })
+emit('收回双侧滑台', { sx: rest.sx })
+emit('双侧吸头停放', { sz: rest.sz, edgeX: 0, cupAngle: 0 }, '侧吸头未退清')
+export const edgeClear = sequence.length - 1
+mark('侧吸退清')
 for (let i = limit - 1; i >= 0; i--) roll(i, true)
 export const followAt = sequence.length - 1
 mark('回落复核')
@@ -339,6 +377,7 @@ export function formAt(t: number, failure?: string): Form {
     b = sequence[Math.ceil(t)]
   const out = {
     ...b,
+    sides: a.sides && b.sides,
     front: a.front && b.front,
     tip: a.tip && b.tip,
     rod: a.rod && b.rod,
@@ -358,6 +397,8 @@ export function formAt(t: number, failure?: string): Form {
     'reverseK',
     'curlK',
     'tilt',
+    'edgeX',
+    'cupAngle',
     'tipRise',
     'axis',
     'angle',
@@ -383,7 +424,8 @@ export function formAt(t: number, failure?: string): Form {
   // at the attempted position, with no claim about passive springback.
   if (failure && Number.isInteger(t) && t >= landedAt && t <= withdrawAt && b.gate === failure) {
     const prev = sequence[t - 1]
-    for (const key of ['tip', 'rod', 'front', 'landed', 'grip'] as const) out[key] = prev[key]
+    for (const key of ['tip', 'rod', 'front', 'landed', 'grip', 'sides'] as const)
+      out[key] = prev[key]
   }
   return out
 }
