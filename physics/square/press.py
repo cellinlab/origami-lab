@@ -16,6 +16,7 @@ from closing import blur
 from collapse import solver
 from cvxopt import cholmod, matrix, spmatrix
 from fit import chart, shape, sqrt2
+from platen import Platen, couple
 from projection import projector
 from scipy import sparse as sp
 from scipy.spatial import cKDTree
@@ -307,9 +308,43 @@ def align(poses):
     return np.concatenate([poses, tail[1:]])
 
 
+def lower(poses):
+    if n != 112:
+        raise ValueError("the platen targets use the 112-cell chart")
+    q = prev = np.rint((poses[-1] - rest) * 2**22) / 2**22 + rest
+    stage = Stage(8, 3, 0.9, 0.09, 0.32, 0.245, 0.019, 15, 2.3, 480, tip=6)
+    contact = Squeeze()
+    contact.width = 0.00029
+    contact.gap_weight = 0.97
+    plate = Platen()
+    _, advance = solver(n, carry=True, band=stage, press=contact, platen=plate)
+    a, b, (S, *_) = sample(2)
+    line = np.flatnonzero((a > 30) & (a < 70) & (abs(b) < 0.01))
+    controls = [q]
+    for _ in range(stage.end):
+        fold = (S @ q)[line]
+        first, second = fold[np.argsort(abs(fold[:, 2]))[:2]]
+        inset = first[0] + (second[0] - first[0]) * first[2] / (first[2] - second[2])
+        pred = plate.predict(q, prev, target, x, y, inset, stage)
+        prev, q = (
+            q,
+            advance(
+                q,
+                stage.guide,
+                0.0181,
+                stage.strength,
+                stage.iterations,
+                desired=pred,
+                previous=q,
+            ),
+        )
+        controls.append(q)
+    return np.concatenate([poses, couple(controls)[1:]])
+
+
 def export(controls, guide=False):
     poses = (
-        align(refine(controls, 0, guide=True))
+        lower(align(refine(controls, 0, guide=True)))
         if guide
         else refine(controls, 24, refine(controls[:25], 0))
     )

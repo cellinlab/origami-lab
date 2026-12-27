@@ -11,10 +11,13 @@ import {
   OrthographicCamera,
   Scene,
   SphereGeometry,
+  LineBasicMaterial,
+  LineSegments,
   Vector3,
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { heightLines, type Arch } from './arch.ts'
 import { cornerSpread } from './corners.ts'
 import { microscope, scaleMax } from './spacing.ts'
 import type { SquareState } from './square.ts'
@@ -61,6 +64,19 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
     return pin
   })
   let cluster: ReturnType<typeof cornerSpread> | undefined
+  const dimension = new LineSegments(
+    new BufferGeometry(),
+    new LineBasicMaterial({
+      color: 0x00675f,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+    }),
+  )
+  dimension.visible = false
+  dimension.frustumCulled = false
+  dimension.renderOrder = 1
+  scene.add(dimension)
   const light = new DirectionalLight(0xfffcf2, 2.1)
   light.position.set(-100, 160, 230)
   const back = new DirectionalLight(0xfffbf2, 1.7)
@@ -163,7 +179,11 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
     display?: Sheet,
     gap?: Parameters<typeof microscope>[1],
     corners = false,
+    arch?: Arch,
   ) {
+    const startMeasure = !!arch && !dimension.visible
+    dimension.visible = !!arch
+    if (arch) dimension.geometry.setFromPoints(heightLines(arch))
     const lastCluster = cluster
     cluster = undefined
     for (const pin of pins) pin.visible = false
@@ -203,6 +223,7 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
       square = t > 5
       reset()
     }
+    if (startMeasure) focus()
     const s =
       zoom?.sheet ?? display ?? (field ? field.grid(96) : square ? startSheet(t, 96) : sheetAt(p))
     const ref = field && heat && !zoom ? squareStart(t, 0) : null
@@ -254,6 +275,8 @@ export function prefoldScene(host: HTMLElement, paperZoom = 1) {
     controls.removeEventListener('change', draw)
     controls.dispose()
     geometry.dispose()
+    dimension.geometry.dispose()
+    dimension.material.dispose()
     dot.dispose()
     for (const pin of pins) pin.material.dispose()
     ruler.material.dispose()

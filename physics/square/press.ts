@@ -55,6 +55,8 @@ for (const [i, r] of spans.entries()) {
   assert.ok(r.cells >= cells * cells && r.pairs >= cells * cells && r.radius > 0)
   assert.ok(r.lower > 1 - screen && r.upper < 1 + screen)
   assert.ok(r.envelope >= r.extent)
+  assert.ok(Number.isFinite(r.heightRate))
+  if (guided && i >= 64) assert.ok(r.heightRate < -0.018)
 }
 // Only use the stack order if all the preceding solid checks passed.
 const windows: Probe[] = JSON.parse(

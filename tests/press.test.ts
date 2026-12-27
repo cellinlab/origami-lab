@@ -1,3 +1,4 @@
+import { archWitness, heightLines, symmetricHeightBound } from '../src/physics/arch.ts'
 import guided from '../src/physics/guide.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -185,13 +186,13 @@ test('guidance brings both inner sheets into the central window and preserves th
   assert.equal(hash(bytes), guided.hash)
   assert.equal(hash(expandSquare(bytes, true)), guided.expandedHash)
   const field = decodePress(base, bytes)
-  assert.equal(field.count, 64)
+  assert.equal(field.count, 82)
   assert.equal(field.count, guided.spans.length)
   assert.equal(field.count, guided.count)
   assert.deepEqual(guided.samples[0], report.samples[0])
   const end = guided.samples.at(-1)!
-  assert.ok(end.height > 40.24 && guided.spans.at(-1)!.extent < 40.28)
-  assert.ok(end.reach > 2.32 && end.reach < 2.33 && end.vertical > 1.42 && end.vertical < 1.43)
+  assert.ok(end.height > 38.3 && guided.spans.at(-1)!.extent < 38.4)
+  assert.ok(end.reach > 1.74 && end.reach < 1.75 && end.vertical > 1.3 && end.vertical < 1.31)
   for (const [i, r] of guided.spans.entries()) {
     assert.equal(i, r.i)
     assert.ok(r.clear === 1 && r.room === 1 && r.unresolved === 0 && r.cells >= field.cells ** 2)
@@ -214,8 +215,8 @@ test('guidance brings both inner sheets into the central window and preserves th
     guided.windows.map((w) => [w.x, w.begin, w.end, w.layers.length]),
     [
       [5, 0, 2, 2],
-      [15, 0, 64, 4],
-      [5, 10, 64, 4],
+      [15, 0, 82, 4],
+      [5, 10, 82, 4],
     ],
   )
   for (const w of guided.windows) {
@@ -250,7 +251,7 @@ test('axial offset keeps adjacent corners apart even after opposite corners clos
     after = at(64)
   assert.ok(before.diameter > 5.45 && before.diameter < 5.46)
   assert.ok(before.offset > 4.38 && before.offset < 4.39)
-  assert.ok(after.offset > 2.79 && after.offset < 2.8)
+  assert.ok(after.offset > 2.8 && after.offset < 2.81)
   assert.ok(after.diameter > 3.11 && after.diameter < 3.12)
   assert.ok(after.diameter > Math.max(after.reach, after.vertical))
   near(after.diameter, Math.hypot(after.reach / 2, after.vertical / 2, after.offset))
@@ -261,7 +262,11 @@ test('axial offset keeps adjacent corners apart even after opposite corners clos
     for (const t of [0, 0.1, 0.5, 0.87, 1]) assert.ok(at(i + t).diameter < bound)
   }
   assert.ok(Math.max(...bounds.slice(48)) < 5.46)
-  assert.ok(Math.max(...bounds.slice(-2)) < 3.21)
+  assert.ok(Math.max(...bounds.slice(62, 64)) < 3.21)
+  assert.ok(Math.max(...bounds.slice(64)) < 3.12)
+  assert.ok(Math.max(...bounds.slice(-2)) < 2.88)
+  assert.ok(at(82).diameter > 2.8 && at(82).diameter < 2.81)
+  assert.ok(at(82).offset < 2.59)
   assert.throws(() => cornerSpread([]))
   assert.throws(() => cornerBounds(decodeSquare(base)))
 })
@@ -269,7 +274,7 @@ test('axial offset keeps adjacent corners apart even after opposite corners clos
 test('displayed tip markers use all four corners of the separate render mesh', () => {
   const field = decodePress(base, load('guide'))
   const n = guided.mesh.n
-  for (const k of [0, 48, 64]) {
+  for (const k of [0, 48, 64, 82]) {
     const state = field.at(k / field.count)
     const { x, count } = state.grid(n)
     const spread = cornerSpread([x[n], x[count - 1 - n], x[0], x[count - 1]])
@@ -308,4 +313,61 @@ test('the failed pinch had overlapping thickness fibres, the corrected pair sepa
   near(zoom.view.length(), 1)
   near(zoom.view.dot(zoom.up), 0)
   near(zoom.view.dot(zoom.sheet.d[((24 + 1) ** 2) >> 1]), 0)
+})
+
+test('symmetric constant thickness limits how low a smooth arch can go', () => {
+  const h = symmetricHeightBound()
+  near(h, 3.620450848582539)
+  const run = ((1 - screen) * 150) / Math.SQRT2,
+    outer = gauge / (2 * screen) + gauge / 2
+  const cross = run / Math.hypot(run, outer)
+  near(h / 2, outer * cross)
+  near(h / 2, run * Math.sqrt(1 - cross ** 2))
+  for (let j = 0; j <= 1000; j++) {
+    const q = j / 1000
+    assert.ok(2 * Math.max(outer * q, run * Math.sqrt(1 - q * q)) >= h)
+  }
+  assert.ok(h > 12 * 4 * gauge && h < 2 * outer)
+  assert.ok(symmetricHeightBound(150, gauge, 0.01) > h)
+  near(symmetricHeightBound(300, 2 * gauge), h * 2)
+  for (const bad of [0, 1, NaN, Infinity])
+    assert.throws(() => symmetricHeightBound(150, gauge, bad))
+})
+
+test('height witness tracks two physical skin sites, including between press knots', () => {
+  const field = decodePress(base, load('guide'))
+  const display = displayTrack(field, guided.mesh.n)
+  for (const t of [0, 10, 48, 63.8, 64, 64.1, 65.5, 67, 72, 77.5, 81.4, 82]) {
+    const q = t / field.count,
+      state = field.at(q)
+    const w = archWitness(display(q), state)
+    near(w.a.distanceTo(w.b), w.lower)
+    near(w.axis.length(), 1)
+    near(w.u.y, -w.v.y)
+    near(Math.abs(w.u.z), gauge / 2)
+    near(w.u.z, w.v.z)
+    const lines = heightLines(w)
+    near(lines[0].distanceTo(state.map(w.u)), 0)
+    near(lines[2].distanceTo(state.map(w.v)), 0)
+    near(lines[4].distanceTo(lines[5]), w.lower)
+    assert.ok(w.lower > symmetricHeightBound() && w.lower <= guided.spans[state.index].envelope)
+    if (Number.isInteger(t)) near(w.lower, guided.samples[t].height)
+  }
+  assert.ok(guided.samples[64].height - guided.spans.at(-1)!.extent > 1.9)
+  for (let k = 64; k < guided.count; k++) {
+    assert.ok(guided.samples[k].height > guided.spans[k].extent)
+  }
+})
+
+test('height rates bound both supports, and distinguish an upward excursion from closing', () => {
+  for (const path of [report, guided]) {
+    for (const [i, r] of path.spans.entries()) {
+      const upper = i ? path.spans[i - 1].extent : before.spans.at(-1)!.extent
+      assert.ok(Number.isFinite(r.heightRate))
+      assert.ok(path.samples[i + 1].height - upper <= r.heightRate)
+      if (path === guided && i >= 64) assert.ok(r.heightRate < -0.018)
+    }
+  }
+  assert.ok(guided.samples[63].height > guided.spans[58].extent + 0.027)
+  assert.ok(guided.spans.slice(59, 63).some((s) => s.heightRate > 0))
 })

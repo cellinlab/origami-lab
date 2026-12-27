@@ -15,7 +15,9 @@ from scipy import sparse as sp
 from scipy.sparse.linalg import spsolve
 
 
-def solver(n, size=None, *, carry=False, band=None, press=None):
+def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
+    if platen and not press:
+        raise ValueError("platen requires a full squeeze")
     if press and (not carry or not band or size is not None):
         raise ValueError("squeeze requires a full continuation")
     solve = press.solve if press else spsolve
@@ -56,7 +58,11 @@ def solver(n, size=None, *, carry=False, band=None, press=None):
                 if press
                 else separation(previous, maps, S, U, V, x, y, band.sep)
             )
-        weights = np.tile(weights, 3)
+        weights = (
+            platen.fit(weights, target, S @ previous, x, y)
+            if platen
+            else np.tile(weights, 3)
+        )
         fit = linear(S).multiply(weights[:, None]).tocsr()
         curv = reg * linear(sp.vstack([E, G * sqrt2, H]))
         K = fit.T @ fit
@@ -240,6 +246,9 @@ def solver(n, size=None, *, carry=False, band=None, press=None):
                 B += k0 * (A.T @ A)
             return F, grad, B
 
+        if platen:
+            return platen.descend(w, energy, solve, damp, it)
+
         for i in range(it):
             F, g, B = energy(w, True)
             for j in range(15):
@@ -275,7 +284,15 @@ def solver(n, size=None, *, carry=False, band=None, press=None):
             project(anchor),
             S @ (anchor if desired is None else desired),
             guide,
-            0.17 if press else 0.22 if band else 0.016 if carry else 0.0355,
+            platen.regularization
+            if platen
+            else 0.17
+            if press
+            else 0.22
+            if band
+            else 0.016
+            if carry
+            else 0.0355,
             limit,
             k0,
             it,

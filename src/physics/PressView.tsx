@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Focus, Pause, Play, RotateCcw } from 'lucide-react'
+import { archWitness, symmetricHeightBound } from './arch.ts'
 import { cornerSpread, paperCorners } from './corners.ts'
 import { HistoryView } from './HistoryView.tsx'
 import { bend, gauge, screen } from './prefold.ts'
@@ -16,6 +17,9 @@ const report = guide ? guided : pressing
 
 const { count, spacing: gap, spans, samples } = report
 const alignStart = 48
+const lowerStart = 64
+const floorHeight = (v: number) => (Math.floor(v * 100) / 100).toFixed(2)
+const minimumHeight = symmetricHeightBound()
 const up = (v: number) => (Math.ceil(v * 100) / 100).toFixed(2)
 export async function loadPress() {
   async function read(name: string, digest: string) {
@@ -140,6 +144,21 @@ function HeightChart({ q }: { q: number }) {
           <line x1="39" x2="279" y1={y(v)} y2={y(v)} />
         </g>
       ))}
+      {guide && (
+        <>
+          <rect
+            x={x(lowerStart / count)}
+            y="13"
+            width={x(1) - x(lowerStart / count)}
+            height="87"
+            fill="#008d7d"
+            opacity=".09"
+          />
+          <text textAnchor="middle" x={x((1 + lowerStart / count) / 2)} y="30">
+            再压低
+          </text>
+        </>
+      )}
       <polyline
         points={samples
           .map((_, i) =>
@@ -174,6 +193,9 @@ export function PressView({ field }: { field: Square }) {
   const [corners, setCorners] = useState(
     () => new URLSearchParams(location.search).get('corners') === '1',
   )
+  const [measure, setMeasure] = useState(
+    () => guide && new URLSearchParams(location.search).get('arch') === '1',
+  )
   const [heat, setHeat] = useState(false)
   const [step, setStep] = useState<9 | 17>(() =>
     new URLSearchParams(location.search).get('trace') === '17' ? 17 : 9,
@@ -183,6 +205,10 @@ export function PressView({ field }: { field: Square }) {
   const display = useMemo(() => displayTrack(field, report.mesh.n), [field])
   const surface = useMemo(() => field.at(q), [q, field])
   const sheet = useMemo(() => display(q), [q, display])
+  const arch = useMemo(
+    () => (measure && !corners && !detail ? archWitness(sheet, surface) : undefined),
+    [measure, corners, detail, sheet, surface],
+  )
   const section = useMemo(() => sectionPath(sheet), [sheet])
   const r = spans[surface.index]
   const spread = cornerSpread(paperCorners(surface))
@@ -203,12 +229,12 @@ export function PressView({ field }: { field: Square }) {
   }, [])
   useEffect(() => {
     const scene = view.current!
-    scene.paint(bend(5, 2), before.end, surface, heat, !!detail, sheet, probe, corners)
+    scene.paint(bend(5, 2), before.end, surface, heat, !!detail, sheet, probe, corners, arch)
     if (firstPaint.current) {
       if (!corners) scene.focus()
       firstPaint.current = false
     }
-  }, [sheet, surface, detail, heat, corners, probe])
+  }, [sheet, surface, detail, heat, corners, probe, arch])
   useEffect(() => {
     if (!play) return
     let frame = 0,
@@ -230,9 +256,16 @@ export function PressView({ field }: { field: Square }) {
     setDetail(false)
     setQ(t)
   }
+  function inspectHeight(t: number) {
+    seek(t)
+    setHeat(false)
+    setCorners(false)
+    setMeasure(true)
+  }
   function focusCorners(t: number) {
     seek(t)
     setHeat(false)
+    setMeasure(false)
     setCorners(true)
   }
   function magnify(which: 'minimum' | 'pinch') {
@@ -241,6 +274,7 @@ export function PressView({ field }: { field: Square }) {
       return
     }
     setCorners(false)
+    setMeasure(false)
     seek(which === 'pinch' ? pinchProbe.knot / count : gap.at)
     setDetail(which)
   }
@@ -271,10 +305,11 @@ export function PressView({ field }: { field: Square }) {
           <div ref={host} className="body-canvas" />
           <div className="body-tool modes">
             <button
-              aria-pressed={!corners && !detail && !heat}
+              aria-pressed={!corners && !detail && !heat && !arch}
               onClick={() => {
                 setDetail(false)
                 setCorners(false)
+                setMeasure(false)
                 setHeat(false)
               }}
             >
@@ -285,6 +320,7 @@ export function PressView({ field }: { field: Square }) {
               onClick={() => {
                 setDetail(false)
                 setCorners(false)
+                setMeasure(false)
                 setHeat(true)
               }}
             >
@@ -331,15 +367,17 @@ export function PressView({ field }: { field: Square }) {
               <button onClick={() => seek(1)}>止点</button>
             </div>
             <small>
-              {pinch
-                ? '修正后 · 原干涉点相距 ' + pair.separation.toFixed(4) + ' mm'
-                : detail
-                  ? '蓝线连接纸层 · 已放大局部'
-                  : corners
-                    ? '蓝点标左右角 · 绿点标上下角 · 可旋转'
-                    : heat
-                      ? '绿色到红色表示偏离教程目标的距离增大'
-                      : '拖动旋转 · 滚轮缩放 · 侧看纸层'}
+              {arch
+                ? '绿线量两处纸面的高度差 · 拖动旋转'
+                : pinch
+                  ? '修正后 · 原干涉点相距 ' + pair.separation.toFixed(4) + ' mm'
+                  : detail
+                    ? '蓝线连接纸层 · 已放大局部'
+                    : corners
+                      ? '蓝点标左右角 · 绿点标上下角 · 可旋转'
+                      : heat
+                        ? '绿色到红色表示偏离教程目标的距离增大'
+                        : '拖动旋转 · 滚轮缩放 · 侧看纸层'}
             </small>
             <div>
               <button
@@ -374,6 +412,47 @@ export function PressView({ field }: { field: Square }) {
             整纸高度上界<b>{up(extent)} mm</b>
           </div>
           <HeightChart q={q} />
+          {guide && (
+            <>
+              <div className="square-compare">
+                <button onClick={() => inspectHeight(lowerStart / count)}>压低前</button>
+                <button onClick={() => inspectHeight(1)}>压低后</button>
+              </div>
+              <button
+                className="chart-toggle"
+                aria-pressed={!!arch}
+                onClick={() => (arch ? setMeasure(false) : inspectHeight(q))}
+              >
+                {arch ? '隐藏高度尺' : '侧看整纸高度'}
+              </button>
+              {arch && (
+                <>
+                  <div className="body-line">
+                    此刻高度范围
+                    <b>
+                      {floorHeight(arch.lower)} – {up(extent)} mm
+                    </b>
+                  </div>
+                  <small>绿线按两处连续曲面上的点的投影差给出下界，上界覆盖整张纸。</small>
+                  <div className="body-line">
+                    第 {r.i} 至 {r.i + 1} 帧<b>{r.heightRate < 0 ? '全段下降' : '未确认单调'}</b>
+                  </div>
+                  <small>
+                    收角时纸拱曾升高。第 {lowerStart} 帧起，连续曲面在每两帧之间都在降低。
+                  </small>
+                </>
+              )}
+              <details className="arch-limit">
+                <summary>四层叠好能有多薄？</summary>
+                <p>
+                  四层平纸厚 {(4 * gauge).toFixed(3)}{' '}
+                  mm。折弯处还要留空间。在这条对称路径中，若厚度不变、两侧伸缩都不超过
+                  2%，整纸高度至少 {floorHeight(minimumHeight)}{' '}
+                  mm。这个下界不能预测纸会在哪里停下，也不适用于已压密的折痕。
+                </p>
+              </details>
+            </>
+          )}
           <a
             className="press-link"
             href={
@@ -397,7 +476,7 @@ export function PressView({ field }: { field: Square }) {
           {guide && (
             <div className="square-compare">
               <button onClick={() => focusCorners(alignStart / count)}>收角前</button>
-              <button onClick={() => focusCorners(1)}>收角后</button>
+              <button onClick={() => focusCorners(lowerStart / count)}>收角后</button>
             </div>
           )}
           <div className="body-line">

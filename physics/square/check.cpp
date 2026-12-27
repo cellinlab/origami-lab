@@ -80,6 +80,7 @@ struct Block {
 
 #include "clear.h"
 #include "layers.h"
+#include "support.h"
 struct Result {
   double lo = 1, hi = 1, mid = 1, proj = 1, K = 0, corner = 0, center = 0,
          drift = 0;
@@ -210,6 +211,7 @@ int main(int argc, char **argv) {
   if (argc != 2 && argc != 4 && !layers)
     return 2;
   regression();
+  supportRegression();
   const double residual = argc == 4 ? std::atof(argv[2]) : 0;
   const double cutoff = argc == 4 ? std::atof(argv[3]) : 0;
   std::ifstream in(argv[1], std::ios::binary);
@@ -269,8 +271,8 @@ int main(int argc, char **argv) {
   StackWindow filled{5,
                      .1,
                      {{26, 32, 20, 26, 1},
-                      {78, 82, 26, 29, -1},
-                      {82, 87, 30, 34, 1},
+                      {78, 83, 26, 29, -1},
+                      {82, 87, 29, 34, 1},
                       {85, 91, 79, 85, -1}}};
   constexpr int firstEnd = 2, lastStart = 10;
   if (guide) {
@@ -340,9 +342,18 @@ int main(int argc, char **argv) {
     double sep = r.proj > 0 && r.mid > 0
                      ? r.mid - half * r.K * (1 / r.proj + 1 / r.mid)
                      : -1.;
-    if (press)
+    if (press) {
+      double end = 0;
+      for (const auto &a : patches)
+        endSupport(a.b, 5, end);
+      extent = 2 * (end + half + pad);
       printf("{\"envelope\":%.12g,", envelope);
-    else
+      if (!r.bad && r.lo >= .98) {
+        const double rate = Support{1}.bound(patches, width) +
+                            Support{-1}.bound(patches, width);
+        printf("\"heightRate\":%.12g,", rate);
+      }
+    } else
       printf("{");
     printf(
         "\"i\":%d,\"cells\":%d,\"depth\":%d,\"unresolved\":%d,\"lower\":%."

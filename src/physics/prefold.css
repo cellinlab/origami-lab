@@ -188,3 +188,12 @@
 .press-chart circle {
   fill: #cf3120;
 }
+.prefold .arch-limit {
+  margin-top: 10px;
+  color: #315c59;
+  font-size: 13px;
+}
+.prefold .arch-limit summary {
+  cursor: pointer;
+  font-weight: 600;
+}
