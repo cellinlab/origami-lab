@@ -41,7 +41,13 @@ if (mode === 'feed' || mode === 'sequence') {
 } else if (mode === 'warp') {
   root.render(<p role="status">正在生成 72 μm 纸角和测线…</p>)
   import('./physics/WarpView.tsx')
-    .then(async ({ WarpView, loadReform }) => {
+    .then(async ({ WarpView, loadReform, read }) => {
+      if (new URLSearchParams(location.search).get('slip') === '1') {
+        const { PlyView, loadInterply } = await import('./physics/PlyView.tsx')
+        const [flow, slip] = await Promise.all([loadReform(), loadInterply(read)])
+        root.render(<PlyView flow={flow} slip={slip} />)
+        return
+      }
       const flow =
         new URLSearchParams(location.search).get('flow') === '1' ? await loadReform() : undefined
       root.render(<WarpView flow={flow} />)

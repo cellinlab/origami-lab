@@ -87,6 +87,11 @@ export function Inspector({
             </a>
           )}
           {step === 17 && (
+            <a className="body-link" href="?mode=warp&slip=1">
+              在原纸上选点，比较内翻前后的纸长 →
+            </a>
+          )}
+          {step === 17 && (
             <a className="body-link" href="?mode=warp&flow=1&seat=1">
               合颈后，八层纸对齐了吗？ →
             </a>

@@ -1,0 +1,131 @@
+.ply table {
+  font-size: 13px;
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  margin: 8px 0;
+}
+.ply th,
+.ply td {
+  padding: 6px;
+}
+.ply th:first-child {
+  text-align: left;
+}
+.ply thead {
+  font-size: 12px;
+  color: #69665f;
+  border-bottom: 1px solid var(--line);
+}
+.ply td {
+  font-size: 18px;
+  font-weight: 600;
+}
+.ply-current {
+  background: #edf6f2;
+  color: #14504d;
+}
+.ply-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40%;
+  gap: 14px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ply-pick {
+  position: relative;
+  cursor: crosshair;
+}
+.ply-pick canvas,
+.ply-pick svg {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  border-radius: 6px;
+}
+.ply-pick svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ply-map span,
+.ply-map small {
+  display: block;
+}
+.ply-map small {
+  font-size: 11px;
+  margin-top: 7px;
+}
+.ply-map i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+  background: #dc5936;
+}
+.ply-map span + span i {
+  background: #9acbbd;
+}
+.ply .ply-map p {
+  line-height: 1.5;
+  margin: 4px 0;
+}
+.ply .ply-jump {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.ply .warp-scan {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.ply .body-note {
+  font-size: 12px;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+.ply .body-workspace h2 {
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 19px;
+}
+.ply .body-readings {
+  line-height: 1.55;
+}
+.ply .body-workspace h2 span {
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  .ply .ply-map {
+    max-width: 365px;
+    margin-inline: auto;
+  }
+}
+@media (max-width: 370px) {
+  .ply .body-workspace h2 {
+    font-size: 17px;
+  }
+  .ply .body-workspace h2 span {
+    font-size: 11px;
+  }
+  .ply .body-controls small {
+    font-size: 11px;
+  }
+}
+.ply-pick canvas {
+  position: relative;
+  height: auto;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.ply-pick svg {
+  height: 100%;
+}
+
+.ply .ply-jump button {
+  padding-inline: 6px;
+}
+.ply .ply-jump {
+  flex-wrap: wrap;
+}

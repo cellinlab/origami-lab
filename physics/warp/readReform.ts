@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { interply, interplyHash } from '../../src/physics/interply.ts'
 import { reform, digest } from '../../src/physics/reform.ts'
 import feed from '../../src/physics/feed.json' with { type: 'json' }
 function read(name: string, hash: string) {
@@ -7,6 +8,9 @@ function read(name: string, hash: string) {
   if (createHash('sha256').update(b).digest('hex') !== hash)
     throw Error('changed ' + name + ' data')
   return Uint8Array.from(b).buffer
+}
+export function loadSlip() {
+  return interply(read('interply', interplyHash))
 }
 export function loadFlow() {
   return reform(read('feed', feed.hash), read('reform', digest))

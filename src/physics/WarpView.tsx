@@ -73,14 +73,14 @@ function initialFrame() {
   const k = Number(value)
   return value && Number.isInteger(k) && k >= 0 && k <= finish ? k : finish
 }
+export async function read(name: string, hash: string) {
+  const res = await fetch('./physics/' + name + '.bin')
+  if (!res.ok) throw Error('missing ' + name + ' field')
+  const buf = await res.arrayBuffer()
+  await verifyHash(buf, hash)
+  return buf
+}
 export async function loadReform() {
-  async function read(name: string, hash: string) {
-    const res = await fetch('./physics/' + name + '.bin')
-    if (!res.ok) throw Error('missing ' + name + ' field')
-    const buf = await res.arrayBuffer()
-    await verifyHash(buf, hash)
-    return buf
-  }
   return reform(...(await Promise.all([read('feed', report.hash), read('reform', digest)])))
 }
 export function WarpView({ flow }: { flow?: Reform }) {
@@ -310,6 +310,11 @@ export function WarpView({ flow }: { flow?: Reform }) {
             {compare ? '合颈与预折' : flow ? '内翻时的纸长' : '纸内剪切'}{' '}
             <span>72 μm · 颈部裁片</span>
           </h2>
+          {flow && (
+            <a className="seat-link" href="?mode=warp&slip=1">
+              比较内翻时各层的滑动 →
+            </a>
+          )}
           {compare ? (
             <>
               <div className="cut-times seat-type">

@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Can the plies slide during the reverse fold?
+
+Open `?mode=warp&slip=1` and choose “分层滑动 · 423”. Two marks initially 1 mm apart end up 1.0093 mm apart in space, yet the paper between them measures at least 1.0241 mm. Click the map to compare paths. At the end of the revised turn, 12,359 of 209,418 lines still exceed 1.02 mm when measured through their midpoints. Both continuous collision checks cleared the neck coupon. Material strains still exceed the trial limit. [Measurements and reproduction](specs/INTERPLY.md)
+
 ### Do the eight layers line up at the neck?
 
 Open `?mode=warp&flow=1&seat=1`. Switch from the original hinge to the strain-limited trial. All 101 fixed probes now cross eight plies, up from 94. The source sectors match at 90 positions on closure and 89 at maximum precrease. Forcing all sectors into alignment stretches part of a 1 mm line by 7.54%. [See the continuous collision checks and material limits](specs/SEAT.md).

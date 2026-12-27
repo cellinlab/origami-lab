@@ -1,3 +1,4 @@
+import type { Slip } from './interply.ts'
 import { motion, type Seat } from './seat.ts'
 import type { Reform } from './reform.ts'
 import { assembly } from './sequence.ts'
@@ -22,7 +23,7 @@ function bands(step: number) {
     ...plus.slice(1).map(({ nx, ny, lo, w, t }) => ({ nx, ny, lo, width: w, angle: t })),
   ]
 }
-export function history(stock: Stock, flow?: Reform, seat?: Seat) {
+export function history(stock: Stock, flow?: Reform, seat?: Seat, slip?: Slip) {
   let states: Result[] = []
   return Array.from({ length: finish + 1 }, (_, frame) => {
     const { part, step } = tuckPose(frame)
@@ -37,6 +38,7 @@ export function history(stock: Stock, flow?: Reform, seat?: Seat) {
     return {
       flow,
       seat: motion(frame, seat),
+      interply: part === 'tuck' && step ? slip?.frame(step) : undefined,
       frame,
       index,
       part,
@@ -90,7 +92,7 @@ export function sourceAt(stage: Stage, p: Point, active: boolean) {
     stage.flow && stage.part === 'second'
       ? { ...stage.flow.slip.materialAt(q, stage.step / knots), z: p.z }
       : q
-  return stage.seat?.shift?.label(mark) ?? mark
+  return stage.interply?.label(mark) ?? stage.seat?.shift?.label(mark) ?? mark
 }
 export function fieldAt(stage: Stage) {
   const at = assembly(stage.index).at
@@ -102,7 +104,7 @@ export function fieldAt(stage: Stage) {
   return (p: Point, active = true) => {
     // Move the material column first, then shear through its thickness.
     // Suppressing shear leaves the common in-plane motion enabled.
-    const mark = stage.seat?.shift?.trace(p) ?? p
+    const mark = stage.interply?.trace(p) ?? stage.seat?.shift?.trace(p) ?? p
     const moved =
       pre && stage.flow ? { ...stage.flow.slip.trace(mark, stage.step / knots), z: p.z } : mark
     const q = active ? relabel(stage, moved) : moved

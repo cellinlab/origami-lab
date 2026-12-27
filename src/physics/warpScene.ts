@@ -103,6 +103,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     line?: { a: number; b: number; pre: number },
     peak?: Vector3,
     path?: Vector3[],
+    ruler = false,
   ) {
     if (view !== mode) aim(mode)
     if (frame !== k) {
@@ -121,9 +122,10 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     const cut = mode === 3 && !!line
     const plane = sectionFrame(line?.pre ?? 0)
     const global = cut ? sectionFrame(0).global : plane.global
-    ray.visible = !!line || mode === 5
-    curve.visible = mode === 5 && !!path
-    if (mode === 5) {
+    const measuring = mode === 5 || ruler
+    ray.visible = !!line || measuring
+    curve.visible = measuring && !!path
+    if (measuring) {
       if (path) curve.geometry.setFromPoints(path)
       marks.forEach((p, i) => p.toArray(trace.array, i * 3))
       trace.needsUpdate = true
@@ -167,7 +169,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     recenter()
     fit(
       mode === 5
-        ? Math.max(1.9, marks[0].distanceTo(marks[1]) * 0.86)
+        ? Math.max(ruler ? 1.06 : 1.9, marks[0].distanceTo(marks[1]) * 0.86)
         : mode === 4 && peak
           ? 1.8
           : cut
