@@ -1,3 +1,5 @@
+import { formScene } from './preformScene.ts'
+import type { FormSheet } from './preformSheet.ts'
 import { gatherScene } from './gatherScene.ts'
 import { gatherAt, type GatherSpline } from './gather.ts'
 import { turnParts, rotating, world } from './turnover.ts'
@@ -39,12 +41,15 @@ export type View =
   | 'nib'
   | 'leaf'
   | 'gather'
+  | 'form'
+  | 'profile'
 
 export function drawLine(
   el: HTMLCanvasElement,
   initial: Stop,
   trial?: { sheet: Kami; plan: Program; turn?: ReturnType<typeof reversePlan> },
   gather?: GatherSpline,
+  formSheet?: FormSheet,
 ) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
@@ -157,6 +162,8 @@ export function drawLine(
     for (let j = -8; j <= 8; j++)
       holes.setMatrixAt(n++, new T.Matrix4().makeTranslation(13 * i, 13 * j, 0.03))
   scene.add(holes)
+  const pre = formSheet && formScene(scene, node, formSheet)
+  const parked = gather && gatherAt(27, gather)
   const gripper = gather && gatherScene(scene, node, gather)
   const bay = trial ? null : foldingBay(scene, node)
   const score = trial ? null : scoreScene(scene)
@@ -224,19 +231,21 @@ export function drawLine(
               : mode === 'shoe'
                 ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
                 : new T.Vector3(0, -6, 98)
-          : mode === 'gather'
-            ? new T.Vector3(b, 0, 102)
-            : mode === 'leaf'
-              ? new T.Vector3(leaf?.x ?? foldStation.x, 0, leaf ? leaf.z - 13 : 118)
-              : mode === 'nib'
-                ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
-                : mode === 'press'
-                  ? new T.Vector3(-d.pitch, 0, d.deck - 12)
-                  : mode === 'shoe'
-                    ? new T.Vector3(tip.x, tip.y, tip.z + 25)
-                    : mode === 'work'
-                      ? new T.Vector3(b, 0, 110)
-                      : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
+          : mode === 'form' || mode === 'profile'
+            ? new T.Vector3(0, 0, 92)
+            : mode === 'gather'
+              ? new T.Vector3(b, 0, 102)
+              : mode === 'leaf'
+                ? new T.Vector3(leaf?.x ?? foldStation.x, 0, leaf ? leaf.z - 13 : 118)
+                : mode === 'nib'
+                  ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
+                  : mode === 'press'
+                    ? new T.Vector3(-d.pitch, 0, d.deck - 12)
+                    : mode === 'shoe'
+                      ? new T.Vector3(tip.x, tip.y, tip.z + 25)
+                      : mode === 'work'
+                        ? new T.Vector3(b, 0, 110)
+                        : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
     const v = target.clone().sub(prev)
     cam.position.add(v)
     orbit.target.add(v)
@@ -266,14 +275,25 @@ export function drawLine(
             (mode === 'press' || mode === 'nib') &&
             /^(tool0-|y0-|x0-)/.test(o.name) &&
             o.name !== 'tool0-stylus'
-          ) && !(flat && show && o.name === 'tray-backing')
+          ) &&
+          !(q.form !== undefined && o.name === 'tool1-cup') &&
+          !(flat && show && o.name === 'tray-backing')
       }
     score?.update(q, flat && show, mode === 'nib')
     bay?.update(q.leaf, show)
-    gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
+    if (q.form !== undefined) gripper?.update(parked!, false, holdFault, true)
+    else
+      gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
+    pre?.update(q.form, show, holdFault)
     holes.visible = !!trial
     paper.mesh.visible =
-      !live && !flat && q.leaf === undefined && q.gather === undefined && show && q.paper > 0
+      !live &&
+      !flat &&
+      q.form === undefined &&
+      q.leaf === undefined &&
+      q.gather === undefined &&
+      show &&
+      q.paper > 0
     sheetUpdate()
     paper.mesh.position.set(q.tray, 0, d.deck + paperHeight(q))
     holes.position.set(q.tray, 0, d.deck)
@@ -302,19 +322,23 @@ export function drawLine(
                 : [280, 250]
           : mode === 'leaf'
             ? [422, 395]
-            : mode === 'gather'
-              ? [310, 268]
-              : mode === 'nib'
-                ? [30, 29]
-                : mode === 'press'
-                  ? [293, 316]
-                  : mode === 'shoe'
-                    ? [115, 125]
-                    : mode === 'work'
-                      ? [410, 405]
-                      : mode === 'top'
-                        ? [1370, 580]
-                        : [1450, 840]
+            : mode === 'form'
+              ? [222, 194]
+              : mode === 'profile'
+                ? [184, 154]
+                : mode === 'gather'
+                  ? [310, 268]
+                  : mode === 'nib'
+                    ? [30, 29]
+                    : mode === 'press'
+                      ? [293, 316]
+                      : mode === 'shoe'
+                        ? [115, 125]
+                        : mode === 'work'
+                          ? [410, 405]
+                          : mode === 'top'
+                            ? [1370, 580]
+                            : [1450, 840]
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -341,19 +365,23 @@ export function drawLine(
                   ? new T.Vector3(950, -570, 175)
                   : live && v === 'work'
                     ? new T.Vector3(975, -780, 477)
-                    : v === 'gather'
-                      ? new T.Vector3(-980, -570, 510)
-                      : v === 'leaf'
-                        ? new T.Vector3(-675, -1050, 555)
-                        : v === 'nib'
-                          ? new T.Vector3(250, -580, 620)
-                          : v === 'press'
-                            ? new T.Vector3(350, -510, 1180)
-                            : v === 'top'
-                              ? new T.Vector3(0, -0.01, 1450)
-                              : v === 'shoe'
-                                ? new T.Vector3(395, -820, 245)
-                                : new T.Vector3(493, -1290, 750),
+                    : v === 'form'
+                      ? new T.Vector3(544, -963, 503)
+                      : v === 'profile'
+                        ? new T.Vector3(-950, -106, 152)
+                        : v === 'gather'
+                          ? new T.Vector3(-980, -570, 510)
+                          : v === 'leaf'
+                            ? new T.Vector3(-675, -1050, 555)
+                            : v === 'nib'
+                              ? new T.Vector3(250, -580, 620)
+                              : v === 'press'
+                                ? new T.Vector3(350, -510, 1180)
+                                : v === 'top'
+                                  ? new T.Vector3(0, -0.01, 1450)
+                                  : v === 'shoe'
+                                    ? new T.Vector3(395, -820, 245)
+                                    : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()
@@ -377,6 +405,7 @@ export function drawLine(
     dispose() {
       resizeObserver.disconnect()
       orbit.dispose()
+      pre?.dispose()
       gripper?.dispose()
       bay?.dispose()
       score?.dispose()

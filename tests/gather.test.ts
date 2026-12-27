@@ -49,9 +49,11 @@ test('A04 72 µm path starts on A03 tray, terminates at all B09 poles after tilt
   assert.throws(() => read(29))
 })
 test('A04 travels with its tray, stops before releasing supports and returns empty', () => {
-  assert.equal(gatherEnd - gatherStart, 28)
+  const stops = path.map((_, i) => i).filter((i) => path[i].gather !== undefined)
+  assert.equal(stops.length, 29)
+  assert.equal(stops.at(-1), gatherEnd)
   for (const [k, [, gate]] of gatherTimeline.entries()) {
-    const j = gatherStart + k
+    const j = stops[k]
     assert.equal(path[j].gate, !!gate)
     if (gate) assert.deepEqual(advance(j - 0.1, 2, 2), { time: j, halt: true })
   }

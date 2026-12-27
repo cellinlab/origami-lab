@@ -1,3 +1,4 @@
+import { formRig, formAt } from './preform.ts'
 import { crossing } from './check.ts'
 import { machine, type Part } from './machine.ts'
 import { path, gatherStart, gatherEnd, d } from './cycle.ts'
@@ -131,9 +132,11 @@ export function checkGather(spline: GatherSpline) {
     }
     cells += 112 ** 2
   }
-  const route = (i: number) => machine(path[gatherStart + i]).concat(leaf)
+  const stops = path.filter((q) => q.gather !== undefined)
+  const idleForm = formRig(formAt(0))
+  const route = (i: number) => machine(stops[i]).concat(leaf, idleForm)
   const knotSpeed = Array.from({ length: f.spans }, (_, i) => speed(spline, i))
-  for (let step = 0; step < gatherEnd - gatherStart; step++) {
+  for (let step = 0; step < stops.length - 1; step++) {
     const fold = step >= 6 && step < 11,
       flip = step === 16 || step === 17
     const swing = [1, 14, 24].includes(step)

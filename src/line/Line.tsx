@@ -1,3 +1,7 @@
+import preData from './preform.json' with { type: 'json' }
+import { unpackForm, type FormSheet } from './preformSheet.ts'
+import { FormPanel } from './FormPanel.tsx'
+import { sequence, formAt, liftAt } from './preform.ts'
 import {
   handover,
   receiverLoad,
@@ -24,6 +28,8 @@ import { LeafPanel } from './LeafPanel.tsx'
 import { crests, leafAt, program } from './leaf.ts'
 import { guides, stages, stylus, totalLength } from './score.ts'
 import {
+  formStart,
+  formEnd,
   gatherStart,
   leafStart,
   order,
@@ -52,7 +58,19 @@ export async function loadGather() {
   await verifyHash(bytes, square.hash)
   return decodeGather(bytes)
 }
-export function Line({ spline }: { spline: GatherSpline }) {
+export async function loadForm() {
+  const response = await fetch('./physics/preform.bin')
+  if (!response.ok) throw Error('B07 file')
+  const bytes = await response.arrayBuffer()
+  await verifyHash(bytes, preData.hash)
+  return unpackForm(
+    await new Response(
+      new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),
+    ).arrayBuffer(),
+  )
+}
+export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+  const forming = new URLSearchParams(location.search).has('preform')
   const gathering = new URLSearchParams(location.search).has('collapse')
   const station = new URLSearchParams(location.search).get('station')
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -60,6 +78,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
+      if (forming) return formStart + 40
       if (gathering) return gatherStart + 9.5
       if (folding) return startFold
       if (station === 'A') return locateStroke(rear)
@@ -67,7 +86,15 @@ export function Line({ spline }: { spline: GatherSpline }) {
     }),
     [playing, run] = useState(false),
     [view, select] = useState<View>(
-      gathering ? 'gather' : folding ? 'leaf' : station === 'A' ? 'press' : 'all',
+      forming
+        ? 'form'
+        : gathering
+          ? 'gather'
+          : folding
+            ? 'leaf'
+            : station === 'A'
+              ? 'press'
+              : 'all',
     )
   const [fault, inject] = useState(-1),
     [alarm, trip] = useState(false),
@@ -80,30 +107,35 @@ export function Line({ spline }: { spline: GatherSpline }) {
   const detail = q.op === 1
   const leaf = q.leaf === undefined ? null : leafAt(q.leaf)
   const g = q.gather === undefined ? null : gatherAt(q.gather, spline)
+  const form = q.form === undefined ? null : formAt(q.form)
   const [pressure, change] = useState(1)
   const [vacuum, adjust] = useState(10)
   const limit = useMemo(() => handover(gatherAt(12, spline)).threshold, [spline])
   const seat = useMemo(() => receiverLoad(gatherAt(22, spline)), [spline])
   const [support, setSupport] = useState(8)
-  const seatLow = !!g && g.t >= 22 && g.t <= 27 && support < seat.need
+  const seatLow = (!!form || (!!g && g.t >= 22 && g.t <= 27)) && support < seat.need
   const low =
     seatLow ||
     (!!leaf?.leaves && pressure < holdingThreshold()) ||
     (!!g && g.t >= 12 && g.t <= 22 && vacuum < limit)
-  const failure = leaf
-    ? program.slice(Math.ceil(q.leaf!)).find((n) => n.gate)?.gate
-    : g
-      ? gatherTimeline.slice(Math.ceil(g.t)).find(([, gate]) => gate)?.[1]
-      : op.risk
+  const failure = form
+    ? sequence.slice(Math.ceil(q.form!)).find((n) => n.gate)?.gate
+    : leaf
+      ? program.slice(Math.ceil(q.leaf!)).find((n) => n.gate)?.gate
+      : g
+        ? gatherTimeline.slice(Math.ceil(g.t)).find(([, gate]) => gate)?.[1]
+        : op.risk
   useEffect(() => {
-    const scene = drawLine(canvas.current!, path[pickup], undefined, spline)
+    const scene = drawLine(canvas.current!, path[pickup], undefined, spline, sheet)
     renderer.current = scene
     return () => scene.dispose()
   }, [])
   useEffect(() => renderer.current?.update(q, paper, seatLow || alarm), [t, paper, seatLow, alarm])
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
-    if (g && (view === 'leaf' || (view === 'work' && g.t === 0))) select('gather')
+    if (form && (view === 'gather' || view === 'work')) select('form')
+    else if (!form && (view === 'form' || view === 'profile')) select('work')
+    else if (g && (view === 'leaf' || (view === 'work' && g.t === 0))) select('gather')
     else if (view === 'gather' && !g) select('work')
     else if (view === 'leaf' && !leaf) select('work')
     else if (view === 'work' && leaf && q.leaf === 0) select('leaf')
@@ -141,9 +173,13 @@ export function Line({ spline }: { spline: GatherSpline }) {
             : landed
               ? dock + 5
               : res.time
+      const near = view === 'form' || view === 'profile'
+      const stopForm = near && t < formStart + liftAt ? formStart + liftAt : formEnd
+      const pauseForm = near && t < stopForm && pos >= stopForm
+      if (pauseForm) pos = stopForm
       set(pos)
 
-      if (landed || waitForB || res.halt || pos >= last) {
+      if (pauseForm || landed || waitForB || res.halt || pos >= last) {
         trip(res.halt)
         run(false)
       } else id = requestAnimationFrame(tick)
@@ -163,7 +199,16 @@ export function Line({ spline }: { spline: GatherSpline }) {
     jump(gatherStart + i)
     select('gather')
   }
+  function goForm(k: number, play = false) {
+    jump(formStart + k)
+    if (view !== 'profile') select('form')
+    if (play) {
+      restart((n) => n + 1)
+      run(true)
+    }
+  }
   function move(v: View) {
+    if (v === 'form' && !form) jump(formStart + 40)
     if (v === 'gather' && !g) jump(gatherStart + 9.5)
     if (v === 'leaf' && !leaf) jump(startFold)
     if (v === 'press' && !detail) jump(locateStroke(rear))
@@ -207,6 +252,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
                   ['press', '压痕'],
                   ['leaf', '折边'],
                   ['gather', '收角'],
+                  ['form', '试折'],
                   ['shoe', '吸头'],
                 ] as const
               ).map(([v, title]) => (
@@ -230,7 +276,14 @@ export function Line({ spline }: { spline: GatherSpline }) {
                     ? '折边 ' + Math.ceil(q.leaf!) + ' / ' + (program.length - 1)
                     : g
                       ? '收角 ' + Math.ceil(g.t) + ' / ' + (gatherTimeline.length - 1)
-                      : t.toFixed(1) + ' / ' + last}
+                      : form
+                        ? '第 ' +
+                          form.step +
+                          ' 步 · ' +
+                          Math.ceil(q.form!) +
+                          ' / ' +
+                          (sequence.length - 1)
+                        : t.toFixed(1) + ' / ' + last}
               </span>
             </div>
             <div className="line-controls">
@@ -294,7 +347,9 @@ export function Line({ spline }: { spline: GatherSpline }) {
                       : g.t > 22
                         ? 'B 站接纸 · 下吸座承载为假设，未验证剥离'
                         : '72 μm 整纸 · 绿吸头表示保持，未求解纸张受力'
-                    : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
+                    : form
+                      ? '72 μm 整纸 · 绿点表示接触保持，尚未完成压实'
+                      : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
             </p>
           </div>
         </section>
@@ -304,6 +359,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
               <button
                 key={name}
                 onClick={() => {
+                  if (i === 1) return goForm(0)
                   jump(path.findIndex((v) => operations[v.op].bay === i))
                   select('work')
                 }}
@@ -321,7 +377,33 @@ export function Line({ spline }: { spline: GatherSpline }) {
             <h2>{op.name}</h2>
             <strong>{op.tool}</strong>
             <p>{op.detail}</p>
+            {form && (
+              <FormPanel
+                time={q.form!}
+                sheet={sheet}
+                jump={goForm}
+                profile={view === 'profile'}
+                toggle={() => move(view === 'profile' ? 'form' : 'profile')}
+                vacuum={support}
+                change={setSupport}
+                limit={seat.need}
+              />
+            )}
             {leaf && <LeafPanel q={leaf} select={toLeaf} pressure={pressure} change={change} />}
+            {g && g.t >= 22 && g.t <= 27 && (
+              <button
+                className="bench-link"
+                disabled={low || alarm}
+                onClick={() => {
+                  // Complete the front gripper's retreat before handing off to B07.
+                  select('work')
+                  restart((n) => n + 1)
+                  run(true)
+                }}
+              >
+                接着播放侧折、顶折与试提
+              </button>
+            )}
             {g && (
               <>
                 <div className="leaf-run">
@@ -495,7 +577,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
                 A 站 · 双向折边与转运 ↗
               </button>
             )}
-            {!leaf && !g && (
+            {!leaf && !g && !form && (
               <dl>
                 {(detail
                   ? ['笔尖 X', '笔尖 Y', '压入深度']
@@ -542,7 +624,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
                     return
                   }
                   inject(q.op)
-                  if (!leaf && !g)
+                  if (!leaf && !g && !form)
                     set(detail ? draws.at(-1)! - 1 : path.findIndex((a) => a.op === q.op))
                   run(true)
                 }}
@@ -569,6 +651,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
                     key={item.name}
                     aria-pressed={q.op === i}
                     onClick={() => {
+                      if (i === 9) return goForm(0)
                       if (i === 8) return toLeaf(0)
                       if (i === 2) return goGather(0)
                       jump(
@@ -581,7 +664,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
                   >
                     <span>
                       {'ABC'[item.bay]}
-                      {i === 8 ? 3 : i === 2 ? 4 : i + 1}
+                      {i === 9 ? '07' : i === 8 ? 3 : i === 2 ? 4 : i + 1}
                     </span>
                     {item.name}
                   </button>

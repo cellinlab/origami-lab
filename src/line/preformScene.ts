@@ -1,0 +1,127 @@
+import * as T from 'three'
+import type { Part } from './machine.ts'
+import { datum, sites, type Site } from './preformMap.ts'
+import { formAt, formRig, sequence, type Form } from './preform.ts'
+import { type FormSheet, readSite, sectors } from './preformSheet.ts'
+import { indices } from './skins.ts'
+import { travel } from './gather.ts'
+import d from './dimensions.json' with { type: 'json' }
+
+const headNames = ['left', 'right', 'crown', 'lower', 'prop'] as const
+// Match wall vertices to the sheet's material triangles. The upper cup
+// visits two sites in sequence, with the rigid stem parked between them.
+function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float64Array) {
+  const site: Site = arm === 'crown' && q.y < 0 ? 'tip' : arm
+  const isSide = site === 'left' || site === 'right',
+    lower = site === 'lower',
+    prop = site === 'prop'
+  const engaged = lower || (isSide ? q.sides : prop ? q.prop : site === 'tip' ? q.tip : q.top)
+  const x = isSide ? q.sx * (site === 'right' ? 1 : -1) : 0
+  const y = lower ? travel.lowerY : isSide ? q.sy : prop ? q.py : q.y
+  const z = lower ? d.deck + travel.lowerSeat : isSide ? q.sz + 6 : prop ? q.pz - 3 : q.z + 8
+  const up = !lower && !prop
+  const a = (2 * Math.PI * i) / sectors,
+    u = Math.cos(a),
+    w = Math.sin(a) * (up ? 1 : -1)
+  const r = sites[site][2]
+  const root = isSide ? 1.5 : prop ? 2.3 : 3
+  const free = new T.Vector3(x + r * u, y + r * w, isSide ? q.sz : prop ? q.pz : q.z)
+  const marker = readSite(v, site, i + 1)
+  // The seating and venting stops have identical axes to their active neighbours.
+  const on =
+    engaged ||
+    (isSide
+      ? q.sz === sequence[6].sz
+      : prop
+        ? q.pz === sequence[4].pz
+        : q.z === (site === 'tip' ? sequence[161].z : sequence[4].z))
+  return {
+    base: new T.Vector3(x + u * root, y + w * root, z),
+    contact: on ? marker : free,
+    engaged,
+  }
+}
+
+export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: FormSheet) {
+  const nodes = formRig(sequence[0]).map(create)
+  const geo = new T.BufferGeometry()
+  geo.setIndex(indices().all)
+  const pos = new T.BufferAttribute(new Float32Array(225 * 225 * 6), 3)
+  const rgb = new Float32Array(pos.array.length)
+  for (let j = 0; j < 2; j++) {
+    const c = new T.Color(j === 0 ? 0xffdda1 : 0xe49a4f)
+    for (let k = (j * rgb.length) / 2; k < ((j + 1) * rgb.length) / 2; k += 3) c.toArray(rgb, k)
+  }
+  geo.setAttribute('position', pos)
+  geo.setAttribute('color', new T.BufferAttribute(rgb, 3))
+  const mesh = new T.Mesh(
+    geo,
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.85 }),
+  )
+  mesh.frustumCulled = false
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.position.z = datum
+  scene.add(mesh)
+  const cups = headNames.map((name) => {
+    const wall = new T.BufferGeometry()
+    const ix: number[] = []
+    for (let j = 0; j < sectors; j++) {
+      const a = j * 2,
+        b = (a + 2) % (sectors * 2)
+      ix.push(a, a + 1, b, b, a + 1, b + 1)
+    }
+    wall.setIndex(ix)
+    const p = new T.BufferAttribute(new Float32Array(sectors * 6), 3)
+    wall.setAttribute('position', p)
+    const cup = new T.Mesh(wall, new T.MeshStandardMaterial({ side: T.DoubleSide }))
+    cup.frustumCulled = false
+    scene.add(cup)
+    return { cup, name, p }
+  })
+  let last = -1
+  function update(t: number | undefined, show: boolean, fault: boolean) {
+    const q = formAt(t ?? 0)
+    formRig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
+    mesh.visible = t !== undefined && show
+    // Side and prop bellows remain fitted to the parked hardware.
+    const l = sequence[Math.floor(t ?? 0)],
+      r = sequence[Math.ceil(t ?? 0)],
+      f = (t ?? 0) % 1
+    const a = sheet.skin(l.k),
+      b = sheet.skin(r.k)
+    if (mesh.visible && last !== q.k) {
+      last = q.k
+      for (let i = 0; i < a.length; i++) pos.array[i] = a[i] + (b[i] - a[i]) * f
+      pos.needsUpdate = true
+      geo.computeVertexNormals()
+    }
+    for (const { cup, name, p } of cups) {
+      cup.visible = t !== undefined || (name !== 'crown' && name !== 'lower')
+      if (!cup.visible) continue
+      for (let i = 0; i < sectors; i++) {
+        const left = rimPoint(name, i, l, a),
+          right = rimPoint(name, i, r, b)
+        const x = left.base.lerp(right.base, f),
+          y = left.contact.lerp(right.contact, f)
+        p.setXYZ(2 * i, x.x, x.y, x.z)
+        p.setXYZ(2 * i + 1, y.x, y.y, y.z)
+        if (!i)
+          cup.material.color.set(
+            fault && name === 'lower' ? 0xbe4921 : right.engaged ? 0x00836b : 0x25383a,
+          )
+      }
+      p.needsUpdate = true
+      cup.geometry.computeVertexNormals()
+    }
+  }
+  return {
+    update,
+    dispose() {
+      nodes.forEach((o) => o.geometry.dispose())
+      for (const ob of [mesh, ...cups.map((x) => x.cup)]) {
+        ob.geometry.dispose()
+        ob.material.dispose()
+      }
+    },
+  }
+}

@@ -1,3 +1,4 @@
+import { exportForm } from './preform.ts'
 import { exportGather } from './gather.ts'
 import { exportLeaf } from './leaf.ts'
 import { exportScore } from './score.ts'
@@ -12,3 +13,4 @@ writeFileSync('.work/line/cycle.json', JSON.stringify(path))
 exportScore()
 exportLeaf()
 exportGather()
+exportForm()

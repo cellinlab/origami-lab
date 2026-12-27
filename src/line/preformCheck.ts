@@ -1,0 +1,305 @@
+import { machine, type Part } from './machine.ts'
+import { crossing } from './check.ts'
+import { d, formStart, formEnd, path } from './cycle.ts'
+import { gatherAt, gatherRig, type GatherSpline } from './gather.ts'
+import { formAt, formRig, sequence, type Form } from './preform.ts'
+import { indices } from './skins.ts'
+import { readSite, rims, sectors, type FormSheet } from './preformSheet.ts'
+import { sites, datum, type Site } from './preformMap.ts'
+import type { Vector3 } from 'three'
+
+function assertApart(a: Part, b: Part, c: Part, e: Part, index: number) {
+  if (crossing(a, b, c, e)) throw Error(['B07', index, a.id, b.id].join(' '))
+}
+export function interlocks(q: Form) {
+  if (q.k < 0 || q.k > 162) throw Error('paper span')
+  if (q.k > 0 && q.k < 148 && !(q.sides && q.top && q.prop && !q.tip)) throw Error('precrease grip')
+  if (q.k > 148 && (!q.tip || q.top || q.prop || q.sides || q.py < 180 || q.sy < 90))
+    throw Error('wrong layer')
+  if (q.sx - 5 < 24 || q.sx + 5 > 58 || q.sy + 4 > 143 || q.sy + 204 < 165 || q.sz + 26 + 10 > 190)
+    throw Error('side limits')
+  if (q.py - 6 > 207 || q.py + 214 < 229 || q.pz > 84) throw Error('prop limit')
+}
+const active = (q: Form, name: Site) =>
+  name !== 'back' &&
+  (name === 'lower' ||
+    (name === 'prop' ? q.prop : name === 'tip' ? q.tip : name === 'crown' ? q.top : q.sides))
+const up = (s: Site) => s !== 'lower' && s !== 'prop'
+type Marker = { a: Vector3; b: Vector3; ids: number[] }
+function watch(a: Float64Array, b: Float64Array, name: Site) {
+  const centered = (v: Float64Array, j: number) => {
+    const x = readSite(v, name, j)
+    x.z -= datum
+    return x
+  }
+  const points = rims[name].map((weights, j) => ({
+    a: centered(a, j),
+    b: centered(b, j),
+    ids: weights.filter((w) => w.weight > 1e-10).map((w) => w.index),
+  }))
+  const v = points.flatMap((p) => [p.a, p.b])
+  const box = (k: 'x' | 'y' | 'z') => [
+    Math.min(...v.map((p) => p[k])),
+    Math.max(...v.map((p) => p[k])),
+  ]
+  return { points, x: box('x'), y: box('y'), z: box('z'), name, side: up(name) ? 1 : -1 }
+}
+// For a triangle edge relative to the moving marker, the signed XY
+// area is quadratic. Test all three Bernstein coefficients. Opposite
+// signs on two edges certify that the marker stays outside the triangle.
+function edge(
+  x: number,
+  y: number,
+  X: number,
+  Y: number,
+  u: number,
+  v: number,
+  U: number,
+  V: number,
+) {
+  const a = x * v - y * u,
+    b = (x * V - y * U + X * v - Y * u) / 2,
+    c = X * V - Y * U
+  return Math.min(a, b, c) > 1e-10 ? 1 : Math.max(a, b, c) < -1e-10 ? -1 : 0
+}
+export function exposed(
+  p: Marker,
+  side: number,
+  a: Float64Array,
+  b: Float64Array,
+  i: number,
+  j: number,
+  k: number,
+) {
+  const u = 3 * i,
+    v = 3 * j,
+    w = 3 * k
+  const x = a[u] - p.a.x,
+    y = a[u + 1] - p.a.y,
+    X = b[u] - p.b.x,
+    Y = b[u + 1] - p.b.y
+  const r = a[v] - p.a.x,
+    s = a[v + 1] - p.a.y,
+    R = b[v] - p.b.x,
+    S = b[v + 1] - p.b.y
+  const h = a[w] - p.a.x,
+    l = a[w + 1] - p.a.y,
+    H = b[w] - p.b.x,
+    L = b[w + 1] - p.b.y
+  if (
+    Math.min(x, r, h, X, R, H) > 1e-10 ||
+    Math.max(x, r, h, X, R, H) < -1e-10 ||
+    Math.min(y, s, l, Y, S, L) > 1e-10 ||
+    Math.max(y, s, l, Y, S, L) < -1e-10
+  )
+    return true
+  if (p.ids.every((m) => m === i || m === j || m === k))
+    return edge(r - x, s - y, R - X, S - Y, h - x, l - y, H - X, L - Y) === side
+  if (
+    Math.max(...[u, v, w].flatMap((m) => [(a[m + 2] - p.a.z) * side, (b[m + 2] - p.b.z) * side])) <
+    -1e-10
+  )
+    return true
+  const ab = edge(x, y, X, Y, r, s, R, S),
+    bc = edge(r, s, R, S, h, l, H, L),
+    ca = edge(h, l, H, L, x, y, X, Y)
+  if (Math.min(ab, bc, ca) < 0 && Math.max(ab, bc, ca) > 0) return true
+  // The two skins are closer than a typical cell's height variation.
+  // Use the cubic signed volume as well as the projected orientation.
+  const sign = side * edge(r - x, s - y, R - X, S - Y, h - x, l - y, H - X, L - Y)
+  if (!sign) return false
+  const va = [
+    [x, y, a[u + 2] - p.a.z],
+    [X, Y, b[u + 2] - p.b.z],
+  ]
+  const vb = [
+    [r, s, a[v + 2] - p.a.z],
+    [R, S, b[v + 2] - p.b.z],
+  ]
+  const vc = [
+    [h, l, a[w + 2] - p.a.z],
+    [H, L, b[w + 2] - p.b.z],
+  ]
+  function det(i: number, j: number, k: number) {
+    const [x, y, z] = va[i],
+      [r, s, t] = vb[j],
+      [h, l, m] = vc[k]
+    return sign * (x * (s * m - t * l) - y * (r * m - t * h) + z * (r * l - s * h))
+  }
+  return (
+    Math.max(
+      det(0, 0, 0),
+      det(1, 1, 1),
+      (det(1, 0, 0) + det(0, 1, 0) + det(0, 0, 1)) / 3,
+      (det(1, 1, 0) + det(0, 1, 1) + det(1, 0, 1)) / 3,
+    ) < -1e-10
+  )
+}
+
+function bounds(p: Part, q: Part) {
+  const l = (i: number) => Math.min(p.center[i] - p.size[i] / 2, q.center[i] - q.size[i] / 2)
+  const h = (i: number) => Math.max(p.center[i] + p.size[i] / 2, q.center[i] + q.size[i] / 2)
+  return { id: p.id, x: l(0), X: h(0), y: l(1), Y: h(1), z: l(2) - datum, Z: h(2) - datum }
+}
+export function validateForm(sheet: FormSheet, spline: GatherSpline) {
+  const fixed = gatherRig(gatherAt(27, spline)),
+    parked = formRig(formAt(0))
+  const faces = indices().all.array
+  let pairs = 0,
+    cells = 0,
+    rays = 0,
+    checks = 0
+  let minBoot = Infinity,
+    maxBoot = 0,
+    maxBack = 0,
+    seatMove = 0,
+    maxHeight = 0
+  const initial = sheet.skin(0),
+    anchor = readSite(initial, 'lower')
+  const back = readSite(initial, 'back')
+  let drift7 = 0,
+    upper = 0,
+    lower = 0
+  const skins = (q: Form) => sheet.skin(q.k)
+  const at = (j: number) => formRig(sequence[j]).concat(machine(path[formStart + j]), fixed)
+  let left = at(0)
+  for (let step = 1; step < path.length; step++) {
+    if (step > formStart && step <= formEnd) continue
+    const a = machine(path[step - 1]),
+      b = machine(path[step])
+    for (const p of parked)
+      for (let j = 0; j < a.length; j++) {
+        assertApart(p, a[j], p, b[j], step)
+        pairs++
+      }
+  }
+  for (const [t, q] of sequence.entries()) {
+    interlocks(q)
+    if (t === 0) continue
+    const prev = sequence[t - 1],
+      a = skins(prev),
+      b = skins(q),
+      right = at(t)
+    if (Math.abs(q.k - prev.k) > 1) throw Error('skipped knot')
+    const m = parked.length
+    for (let i = 0; i < m; i++)
+      for (let j = i + 1; j < left.length; j++) {
+        assertApart(left[i], left[j], right[i], right[j], t)
+        pairs++
+      }
+    const offset = left.length - fixed.length
+    for (let j = m; j < offset; j++)
+      for (let i = offset; i < left.length; i++) {
+        assertApart(left[i], left[j], right[i], right[j], t)
+        pairs++
+      }
+    // All rigid surfaces except the replaceable flexible bellows. Bound
+    // every triangle by the hull of its six endpoints, including sidewalls.
+    const obstacles = left
+      .map((p, j) => bounds(p, right[j]))
+      .filter(
+        (p) =>
+          p.id !== 'tool1-cup' &&
+          p.x < 110 &&
+          p.X > -110 &&
+          p.y < 110 &&
+          p.Y > -110 &&
+          p.Z > -36 &&
+          p.z < 90,
+      )
+    const sight = (Object.keys(sites) as Site[])
+      .filter((s) => active(q, s) || active(prev, s))
+      .map((s) => watch(a, b, s))
+    rays += sight.length * (sectors + 1)
+    for (const r of sight) {
+      if (r.name === 'lower') seatMove = Math.max(seatMove, anchor.distanceTo(readSite(b, 'lower')))
+      for (const p of r.points) {
+        const base =
+          r.name === 'prop'
+            ? q.pz - 3
+            : r.name === 'lower'
+              ? d.deck + 24.5
+              : r.name === 'crown' || r.name === 'tip'
+                ? q.z + 8
+                : q.sz + 6
+        if (active(q, r.name)) {
+          const g = r.side * (base - datum - p.b.z)
+          minBoot = Math.min(minBoot, g)
+          maxBoot = Math.max(maxBoot, g)
+          if (g < 1) throw Error(['boot', q.k, r.name, g].join(' '))
+        }
+      }
+    }
+    const motion = readSite(b, 'back').distanceTo(back)
+    maxBack = Math.max(maxBack, motion)
+    if (t <= 40) drift7 = Math.max(drift7, motion)
+    if (q.k === 74) {
+      upper = readSite(b, 'crown').z - readSite(sheet.skin(34), 'crown').z
+      lower = readSite(b, 'prop').z - readSite(sheet.skin(34), 'prop').z
+    }
+    maxHeight = Math.max(maxHeight, readSite(b, 'right').z)
+    for (let p = 0; p < faces.length; p += 3) {
+      const u = faces[p] * 3,
+        v = faces[p + 1] * 3,
+        w = faces[p + 2] * 3
+      const x = Math.min(a[u], a[v], a[w], b[u], b[v], b[w]),
+        X = Math.max(a[u], a[v], a[w], b[u], b[v], b[w])
+      const y = Math.min(a[u + 1], a[v + 1], a[w + 1], b[u + 1], b[v + 1], b[w + 1]),
+        Y = Math.max(a[u + 1], a[v + 1], a[w + 1], b[u + 1], b[v + 1], b[w + 1])
+      const z = Math.min(a[u + 2], a[v + 2], a[w + 2], b[u + 2], b[v + 2], b[w + 2]),
+        Z = Math.max(a[u + 2], a[v + 2], a[w + 2], b[u + 2], b[v + 2], b[w + 2])
+      if (!(x > -110 && X < 110 && y > -110 && Y < 110 && z > -36 && Z < 90))
+        throw Error('paper outside broad phase')
+      for (const part of obstacles)
+        if (x <= part.X && X >= part.x && y <= part.Y && Y >= part.y && z <= part.Z && Z >= part.z)
+          throw Error(['swept body', t, part.id, p / 3, x, y, z, Z].join(' '))
+      cells++
+      for (const r of sight) {
+        if (
+          x > r.x[1] + 1e-8 ||
+          X < r.x[0] - 1e-8 ||
+          y > r.y[1] + 1e-8 ||
+          Y < r.y[0] - 1e-8 ||
+          (r.side === 1 ? Z < r.z[0] - 1e-8 : z > r.z[1] + 1e-8)
+        )
+          continue
+        for (const [j, point] of r.points.entries()) {
+          checks++
+          if (!exposed(point, r.side, a, b, u / 3, v / 3, w / 3))
+            throw Error(
+              ['blocked', t, q.k, r.name, j, u / 3, v / 3, w / 3, point.ids.join(',')].join(' '),
+            )
+        }
+      }
+    }
+    left = right
+  }
+  return {
+    parts: parked.length,
+    intervals: sequence.length - 1,
+    pairs,
+    cells,
+    rays,
+    checks,
+    minBoot,
+    maxBoot,
+    maxHeight,
+    maxBack,
+    drift7,
+    upper,
+    lower,
+    seatMove,
+  }
+}
+
+// Conservative cantilever screen. Take the load at the leading edge,
+// with the entire unsupported length carrying its own weight.
+export function propLoad(E = 200000, density = 7.85e-6, load = 0.1) {
+  if (!(E > 0 && density > 0 && load >= 0)) throw Error('prop load')
+  const span = 207 - Math.min(...sequence.map((q) => q.py - 6)),
+    I = (12 * 4 ** 3) / 12
+  const w = 12 * 4 * density * 9.81
+  const sag = (load * span ** 3) / (3 * E * I) + (w * span ** 4) / (8 * E * I)
+  const clearance = Math.min(...sequence.map((q) => q.pz - 7)) - 55
+  return { span, E, density, load, sag, clearance, margin: clearance - sag }
+}

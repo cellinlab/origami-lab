@@ -60,9 +60,11 @@ export function Handoff({
         ? closeUp
           ? stops[25]
           : offset + 20
-        : new URLSearchParams(location.search).has('fromA')
-          ? beats[0]
-          : beats[4],
+        : new URLSearchParams(location.search).has('fromPre')
+          ? beats[2]
+          : new URLSearchParams(location.search).has('fromA')
+            ? beats[0]
+            : beats[4],
     ),
     [playing, run] = useState(false),
     [view, select] = useState<View>(closeUp ? 'corner' : 'work')

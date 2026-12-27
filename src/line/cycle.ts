@@ -1,3 +1,4 @@
+import { sequence as formSteps } from './preform.ts'
 import { gatherTimeline } from './gather.ts'
 // Dry-run engineering coordinates in mm. Z up, X along the shuttle.
 // A gate describes the measurement required in a future machine.
@@ -68,7 +69,7 @@ export const operations = [
     tool: 'A04 四点吸附 · 前后独立翻转',
     gate: '四角与吸附复核',
     detail:
-      '两排吸头抬起纸面并向内收。后排退出，前排带纸转平，随托盘移到 B 站。第 7、8 步仍需预折。',
+      '两排吸头抬起纸面并向内收。后排退出，前排带纸转平，随托盘移到 B 站。下吸座接纸后，继续侧折和顶折试验。',
     risk: '口袋翻错',
   },
   {
@@ -130,8 +131,18 @@ export const operations = [
     detail:
       '吸盘把同一张纸送到左侧折边台。先从下方托起两条对角，再退出纸边、翻转吸板，从上方折两条中线。每次都重新展开。',
   },
+  {
+    bay: 1,
+    name: '侧折、顶折与复展',
+    steps: '07–09',
+    tool: 'B07 双侧吸头 · B08 随动托臂',
+    gate: '逐层检查',
+    risk: '抓取偏移',
+    detail:
+      '下吸座保持开口。左右吸头只收正面，顶部由上吸头与下托臂一起弯起。按原路展开后，再试提最上层。',
+  },
 ]
-export const order = [0, 1, 8, 2, 3, 4, 5, 6, 7]
+export const order = [0, 1, 8, 2, 9, 3, 4, 5, 6, 7]
 export type Pose = { tray: number; x: number; y: number; z: number; jaw: number }
 export type Stop = Pose & {
   op: number
@@ -139,6 +150,7 @@ export type Stop = Pose & {
   gate: boolean
   paper: number
   score?: Score
+  form?: number
   gather?: number
   leaf?: number
 }
@@ -186,7 +198,15 @@ for (const [i, node] of leafNodes.entries()) {
 }
 export const leafEnd = route.length - 1
 export const gatherStart = route.length
+export const formStart = gatherStart + gatherTimeline.length - 1
+export const formEnd = formStart + formSteps.length - 1
 for (const [i, [action, gate]] of gatherTimeline.entries()) {
+  if (i === gatherTimeline.length - 1) {
+    for (const [k, node] of formSteps.entries()) {
+      at(9, 6, node.action, { y: node.y, z: node.z - d.deck }, !!node.gate)
+      route.at(-1)!.form = k
+    }
+  }
   at(
     2,
     i < 6 ? 5 : i <= 27 ? 6 : 0,
@@ -252,7 +272,13 @@ export function frame(time: number) {
   return {
     ...(t ? b : a),
     paper,
-    gather: a.gather !== undefined && b.gather !== undefined ? a.gather + u : (t ? b : a).gather,
+    form: a.form !== undefined && b.form !== undefined ? a.form + u : (t ? b : a).form,
+    gather:
+      a.form !== undefined && b.gather !== undefined && t
+        ? 27 + u
+        : a.gather !== undefined && b.gather !== undefined
+          ? a.gather + u
+          : (t ? b : a).gather,
     leaf: a.leaf !== undefined && b.leaf !== undefined ? a.leaf + u : (t ? b : a).leaf,
     tray: lerp('tray'),
     x: lerp('x'),
@@ -264,6 +290,12 @@ export function frame(time: number) {
 // Compressed preview time. Never used for actuator timing.
 export function previewDelta(t: number, ms: number) {
   const target = path[Math.floor(t) + 1]
+  if (target?.form !== undefined) {
+    const i = target.form,
+      a = formSteps[Math.max(0, i - 1)],
+      b = formSteps[i]
+    return ms / (a.k !== b.k ? (b.step === 9 ? 105 : 61) : b.gate ? 480 : 720)
+  }
   if (target?.gather !== undefined) {
     const k = target.gather
     return (

@@ -9,6 +9,7 @@ from bench import export_bench
 from stylus import export_press
 from leaf import read_inputs, mounted
 import gather
+import preform
 from pickup import assemble, components, d, out, root, verify
 
 palette = {
@@ -86,6 +87,8 @@ def layout():
         insert(name, body, shade)
     for name, body, color in gather.mounted(gather.layouts()[0]["parts"]):
         insert(name, body, color)
+    for name, body, color in preform.mounted(preform.layouts()[0]["parts"]):
+        insert(name, body, color)
     dst = out / "Line-01.step"
     machine.export(str(dst))
     back = cq.importers.importStep(str(dst))
@@ -103,12 +106,14 @@ def package():
         verify(components(dy))
     assemble()
     gather.package()
+    preform.package()
     export_bench()
     layout()
     files = [
         out / name
         for name in [
             "Line-01.step",
+            *preform.files,
             "A04-layout.json",
             "A04-travel.csv",
             "A04-report.json",
@@ -141,6 +146,7 @@ def package():
         for name in [
             "fixtures/parts.csv",
             "specs/LINE.md",
+            "specs/PREFORM.md",
             "specs/SCORE.md",
             "specs/FOLDING.md",
             "specs/COLLAPSE.md",

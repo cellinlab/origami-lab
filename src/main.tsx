@@ -50,14 +50,14 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
     </p>,
   )
   import('./line/Line.tsx')
-    .then(async ({ Line, loadGather }) => {
-      const spline = await loadGather()
-      root.render(<Line spline={spline} />)
+    .then(async ({ Line, loadGather, loadForm }) => {
+      const [spline, sheet] = await Promise.all([loadGather(), loadForm()])
+      root.render(<Line spline={spline} sheet={sheet} />)
     })
     .catch(() =>
       root.render(
         <p role="alert">
-          收角轨迹校验失败，请使用本机地址或 HTTPS。<a href="./">返回教程</a>
+          收角或试折轨迹校验失败，请使用本机地址或 HTTPS。<a href="./">返回教程</a>
         </p>,
       ),
     )

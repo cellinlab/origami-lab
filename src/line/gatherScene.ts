@@ -47,7 +47,7 @@ export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline:
   })
   let last = -1
   const axis = new T.Vector3(1, 0, 0)
-  function update(active: Gather | null, show: boolean, fault: boolean) {
+  function update(active: Gather | null, show: boolean, fault: boolean, forming = false) {
     const q = active ?? idle
     const layout = gatherRig(q)
     parts.forEach((o, i) => {
@@ -56,6 +56,7 @@ export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline:
     })
     cups.forEach(({ p, mesh }, i) => {
       if (i === 4) {
+        mesh.visible = !forming
         const seat = q.receiver
         const reach = q.t <= 27 ? Math.min(1, Math.max(0, q.t - 21)) : 0
         const v = (0.5 - fixture.uv / fixture.samples) * 150 * Math.SQRT2
