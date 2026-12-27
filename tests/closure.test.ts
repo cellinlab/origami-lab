@@ -10,10 +10,19 @@ import { chartPose } from '../src/physics/square.ts'
 import { simulate } from '../src/models/crane/fold.ts'
 import { triangles } from '../src/models/crane/pattern.ts'
 import { layerOffset } from '../src/models/crane/layers.ts'
-import { columns, crossY, stations, residual, extendKami } from '../src/physics/closure.ts'
+import {
+  section,
+  sideError,
+  columns,
+  crossY,
+  stations,
+  residual,
+  extendKami,
+} from '../src/physics/closure.ts'
 import { foldAtMarks } from '../src/physics/relieve.ts'
 import base from '../src/physics/relieve.json' with { type: 'json' }
 import kami from '../src/physics/kami.json' with { type: 'json' }
+import feed from '../src/physics/infeed.json' with { type: 'json' }
 import report from '../src/physics/closure.json' with { type: 'json' }
 
 function read(name: string, hash: string) {
@@ -128,4 +137,79 @@ test('measure improvement and loss of local bend against the same material point
     assert.ok(frames[1][id] < frames[0][id])
   assert.ok(frames[1].side > 23 && frames[1].tip > 31 && frames[1].hub > 31)
   assert.ok(frames[1].angles.every((v, i) => v < frames[0].angles[i] && v > 153))
+})
+
+const extra = read('infeed', feed.hash)
+const fed = extendKami(full, extra)
+test('join the additional intact path at 534 and account for the hub recovery tradeoff', () => {
+  assert.equal(feed.parent, report.hash)
+  assert.equal(feed.count, fed.count)
+  assert.equal(fed.count, end + feed.spans)
+  assert.deepEqual(fed.labels.slice(0, end + 1), full.labels)
+  assert.deepEqual(fed.poles(end), full.poles(end))
+  assert.throws(() => extendKami(path, extra), /dimensions/)
+  const corrupt = extra.slice(0)
+  new Int32Array(corrupt, 16)[72]++
+  assert.throws(() => extendKami(full, corrupt), /seam/)
+  const marks = [end, end + 36, end + 62, fed.count]
+  assert.deepEqual(
+    marks.map((k) => ({
+      ...residual(fed, k),
+      angles: foldAtMarks(fed.at(k / fed.count)).map((x) => x.angle),
+    })),
+    feed.markers,
+  )
+  const [first, mid, recovery, last] = feed.markers
+  for (const id of ['tip', 'side', 'hub', 'neck', 'back'] as const) assert.ok(last[id] < first[id])
+  assert.ok(mid.hub > first.hub && last.tip > mid.tip)
+  assert.ok(last.angles.every((theta, i) => theta < first.angles[i]))
+  const [a, b, c, d] = marks.map((k) => sideError(fed, k))
+  assert.ok(b < a && c > a && c - a < 0.084 && d < a && recovery.side > last.side)
+  assert.ok(last.hub > 30 && last.tip > 30 && last.side > 21)
+})
+
+test('distinguish the two skins at the second rim crossing and retain the missing column', () => {
+  const middle = [21, 20, 30, 31, 41, 40],
+    all = [10, 11, ...middle]
+  for (const t of [
+    ...Array.from({ length: feed.spans * 4 + 1 }, (_, i) => i / 4),
+    33.92327,
+    33.92328,
+    34.62791,
+    34.62792,
+  ]) {
+    const k = end + t
+    assert.equal(fed.tick(fed.labels[end] + t), k)
+    const rows = columns(fed, k, start)
+    const rim = t > 33.92327644 && t < 34.62791559,
+      top = t > 34.62791559
+    assert.deepEqual(
+      rows.map((row) => row.hits.map((hit) => hit.label)),
+      [[41, 40], top ? all : rim ? [12, 11, ...middle] : middle, all, all],
+    )
+    assert.deepEqual(
+      rows.map((row) => row.count),
+      [1, top ? 4 : 3, 4, 4],
+    )
+    assert.equal(rows[1].rim, rim)
+  }
+})
+
+test('cutting the entire moving strip independently recovers the depths of the four material rays', () => {
+  for (let k = start; k <= fed.count; k += 0.5) {
+    const { contours, edge, bend } = section(fed, k)
+    assert.ok(bend > 5.9 && bend < 7.6)
+    assert.ok(edge[0][0] < edge[1][0])
+    for (const row of columns(fed, k, start)) {
+      const x = -row.x
+      const z = contours
+        .flatMap(([a, b, c, d]) => (a > x === c > x ? [] : [b + ((d - b) * (x - a)) / (c - a)]))
+        .sort((a, b) => b - a)
+      assert.equal(z.length, row.hits.length)
+      row.hits.forEach((hit, i) => assert.ok(Math.abs(z[i] - hit.z) < 1e-8))
+    }
+  }
+  const final = section(fed, fed.count)
+  assert.ok(Math.abs(final.edge[0][0] + 11.031428) < 1e-6)
+  assert.ok(Math.abs(final.bend - 6.076831) < 1e-6)
 })

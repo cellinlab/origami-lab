@@ -1,4 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
+import { availableParallelism } from 'node:os'
+import { execFile, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -11,6 +13,7 @@ import { extendKami, residual } from '../../src/physics/closure.ts'
 import { foldAtMarks } from '../../src/physics/relieve.ts'
 import base from '../../src/physics/relieve.json' with { type: 'json' }
 import kami from '../../src/physics/kami.json' with { type: 'json' }
+import prior from '../../src/physics/closure.json' with { type: 'json' }
 import { dump } from './grid.ts'
 const dir = '.work/petal/'
 mkdirSync(dir, { recursive: true })
@@ -22,7 +25,7 @@ function unpack(name: string, digest: string) {
   assert.equal(hash(data), digest)
   return Uint8Array.from(gunzipSync(data)).buffer
 }
-const path = decodeKami(
+const initial = decodeKami(
   decodePetal(
     retained(unpack('petal', base.hash), unpack('retained', base.tail)),
     unpack('gather', base.gather),
@@ -30,12 +33,15 @@ const path = decodeKami(
   ),
   unpack('kami', kami.hash),
 )
-const digest = hash(read('closure'))
-const full = extendKami(path, unpack('closure', digest))
+const more = process.argv.includes('--infeed')
+const name = more ? 'infeed' : 'closure'
+const path = more ? extendKami(initial, unpack('closure', prior.hash)) : initial
+const digest = hash(read(name))
+const full = extendKami(path, unpack(name, digest))
 const n = full.count - path.count,
   knots = Array.from({ length: n + 1 }, (_, i) => path.count + i)
 const count = n + path.count
-const program = dir + 'closure72'
+const program = dir + name + '72'
 execFileSync('c++', [
   '-std=c++20',
   '-O3',
@@ -46,11 +52,27 @@ execFileSync('c++', [
   program,
 ])
 const buf = knots.map((k) => Buffer.from(full.poles(k).buffer))
-const rows = execFileSync(program, ['--whole'], { input: Buffer.concat(buf) })
-  .toString()
-  .trim()
-  .split('\n')
-  .map((s) => s.trim().split(/\s+/).map(Number))
+// Include both boundary knots in each job. The checker emits one row
+// per span, indexed from zero in its input stream.
+const run = promisify(execFile)
+async function batch(begin: number, stop: number) {
+  const work = run(program, ['--whole'])
+  work.child.stdin!.end(Buffer.concat(buf.slice(begin, stop + 1)))
+  const { stdout } = await work
+  const lines = stdout.trim().split('\n')
+  assert.equal(lines.length, stop - begin)
+  return lines.map((line, j) => {
+    const r = line.trim().split(/\s+/).map(Number)
+    assert.equal(r[0], j)
+    r[0] += begin
+    return r
+  })
+}
+const jobs = Math.min(6, n, availableParallelism())
+const boundary = (i: number) => Math.floor((i * n) / jobs)
+const rows = (
+  await Promise.all(Array.from({ length: jobs }, (_, i) => batch(boundary(i), boundary(i + 1))))
+).flat()
 assert.equal(rows.length, n)
 for (const [i, r] of rows.entries()) {
   assert.ok(
@@ -69,7 +91,7 @@ for (const [i, r] of rows.entries()) {
 }
 const gridHash = dump(
   { count: n, at: (q) => full.at((path.count + q * n) / count) },
-  dir + 'closure.grid',
+  dir + name + '.grid',
   reliefResolution,
 )
 const strains = knots.map((k) => {
@@ -81,19 +103,19 @@ const strains = knots.map((k) => {
 })
 console.log('RMS at knots', strains[0], strains.at(-1), Math.max(...strains.map((v) => v.volume)))
 const summary = {
-  parent: kami.hash,
+  parent: more ? prior.hash : kami.hash,
   hash: digest,
   gridHash,
   count,
   spans: n,
   pairs: rows.reduce((s, r) => s + r[8], 0),
   depth: Math.max(...rows.map((r) => r[2])),
-  markers: [path.count, count].map((k) => ({
+  markers: [path.count, ...(more ? [path.count + 36, path.count + 62] : []), count].map((k) => ({
     ...residual(full, k),
     angles: foldAtMarks(full.at(k / count)).map((v) => v.angle),
   })),
 }
 console.log(summary)
-const file = 'src/physics/closure.json'
+const file = 'src/physics/' + name + '.json'
 if (process.argv.includes('--record')) writeFileSync(file, JSON.stringify(summary, null, 2) + '\n')
 else assert.deepEqual(summary, JSON.parse(readFileSync(file, 'utf8')))

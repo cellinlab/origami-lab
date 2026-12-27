@@ -1,5 +1,7 @@
 import { Vector3 } from 'three'
 import rays from './closureRays.json' with { type: 'json' }
+import feed from './infeedRays.json' with { type: 'json' }
+import previous from './closure.json' with { type: 'json' }
 import { fiducials } from './petal.ts'
 import { kamiGauge, type decodeKami } from './kami.ts'
 import { chartPose } from './square.ts'
@@ -98,7 +100,7 @@ export function residual(path: Kami, k: number) {
 
 // Sample the actual linear mesh motion. The offline AABB pass supplies
 // every possible triangle, including the two triangles on each rim cell.
-export function columns(path: Kami, k: number, first: number) {
+function sample(path: Kami, k: number, first: number) {
   if (!(k >= first && k <= path.count)) throw RangeError('outside layer scan')
   const m = 225,
     cache = new Map<number, Vector3>()
@@ -120,7 +122,13 @@ export function columns(path: Kami, k: number, first: number) {
     cache.set(id, p)
     return p
   }
-  return rays.bands.map(({ x, faces }) => {
+  return point
+}
+
+export function columns(path: Kami, k: number, first: number) {
+  const point = sample(path, k, first)
+  const scan = k > previous.count ? feed : rays
+  return scan.bands.map(({ x, faces }) => {
     const hits = new Map<number, number>()
     for (const [i, j, h, label] of faces) {
       const a = point(i),
@@ -142,4 +150,39 @@ export function columns(path: Kami, k: number, first: number) {
     )
     return { x, hits: ordered, rim, layers, count: layers.filter(Boolean).length }
   })
+}
+
+// Left half of the x-z section at crossY. Both skins and the cut rim are
+// intersected at their swept positions, with no artificial layer offsets.
+export function section(path: Kami, k: number) {
+  const point = sample(path, k, previous.count - previous.spans)
+  const contours: number[][] = []
+  const edge: number[][] = []
+  let bend = Infinity
+  for (const face of feed.section) {
+    const segment: number[] = []
+    for (let i = 0; i < 3; i++) {
+      const u = face[i],
+        v = face[(i + 1) % 3]
+      const a = point(u),
+        b = point(v)
+      if (a.y > crossY === b.y > crossY) continue
+      const t = (crossY - a.y) / (b.y - a.y)
+      const x = a.x + t * (b.x - a.x),
+        z = a.z + t * (b.z - a.z)
+      segment.push(x, z)
+      if (u % 225 === 0 && v % 225 === 0 && Math.floor(u / 50625) === Math.floor(v / 50625))
+        edge[Math.floor(u / 50625)] = [x, z]
+      // Material a < 75 mm excludes the rear leaf. The return ends
+      // farther from the axis than the turn between front and inner leaf.
+      if (x <= 0 && (u % 225) * (1 - t) + (v % 225) * t < 112) bend = Math.min(bend, -x)
+    }
+    if (segment.length) contours.push(segment)
+  }
+  if (!edge[0] || !edge[1] || !Number.isFinite(bend)) throw Error('missing section')
+  return { contours, edge, bend }
+}
+
+export function sideError(path: Kami, k: number) {
+  return path.points(k)[4].distanceTo(new Vector3(0, 75 - hubY, 0))
 }

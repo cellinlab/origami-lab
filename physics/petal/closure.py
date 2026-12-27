@@ -135,7 +135,7 @@ class Continue(Midpoints):
             M += 0.1 * T
 
 
-def pack(nets):
+def pack(nets, start=510):
     idx = np.triu_indices(115)
 
     def half(q):
@@ -145,7 +145,7 @@ def pack(nets):
         return values.astype("i8").ravel()
 
     prev = half(nets[0])
-    result = bytearray(struct.pack("<4I", 0x31534C43, 510, len(nets) - 1, len(prev)))
+    result = bytearray(struct.pack("<4I", 0x31534C43, start, len(nets) - 1, len(prev)))
     result += prev.astype("<i4").tobytes()
     for net in nets[1:]:
         cur = half(net)

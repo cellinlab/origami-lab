@@ -83,7 +83,7 @@ def cuts(p, f, z, t):
     return t[use][order].tolist()
 
 
-def audit(faces, xyz):
+def audit(faces, xyz, more=False):
     r = np.arange(2 * N)
     a, b = (r % M) * 150 / 224, (r % N // M) * 150 / 224
     # Left-hand packet, front to back. The rear petal is not lifted yet.
@@ -124,16 +124,18 @@ def audit(faces, xyz):
         roots = events(p, f)
         rest = [21, 20, 30, 31, 41, 40]
         top = [10, 11] + rest
-        expected = [[41, 40], rest, rest, top][j]
-        checks = [(0, expected), (-1, top if j == 2 else expected)]
-        if j == 2:
-            if [(s, i) for _, s, i in roots] != [(1, 155), (0, 155)] or not (
-                5 < roots[0][0] < 6 and 7 < roots[1][0] < 8
+        expected = [[41, 40], rest, top if more else rest, top][j]
+        change = j == (1 if more else 2)
+        checks = [(0, expected), (-1, top if change else expected)]
+        if change:
+            edge, lo, hi = (157, 33, 34) if more else (155, 5, 7)
+            if [(s, i) for _, s, i in roots] != [(1, edge), (0, edge)] or not (
+                lo < roots[0][0] < lo + 1 and hi < roots[1][0] < hi + 1
             ):
                 raise ValueError("missing edge transition")
-            checks.extend(
-                [(5, rest), (6, [12, 11] + rest), (7, [12, 11] + rest), (8, top)]
-            )
+            checks.append((lo, rest))
+            checks.extend((k, [12, 11] + rest) for k in range(lo + 1, hi + 1))
+            checks.append((hi + 1, top))
         elif roots:
             raise ValueError("unexpected edge transition")
         for k, expected in checks:
@@ -145,13 +147,33 @@ def audit(faces, xyz):
 
 
 if __name__ == "__main__":
-    data, faces, xyz = read()
-    chosen = audit(faces, xyz)
-    rounded = audit(faces, xyz.astype("<f4").astype("<f8"))
+    more = "--infeed" in sys.argv
+    name = "infeed" if more else "closure"
+    data, faces, xyz = read(name)
+    chosen = audit(faces, xyz, more)
+    rounded = audit(faces, xyz.astype("<f4").astype("<f8"), more)
     if chosen != rounded:
         raise ValueError("changed candidates")
     result = {"y": station_y, "bands": chosen}
-    out = Path("src/physics/closureRays.json")
+    if more:
+        # A conservative strip for the entire cross-section on both paths.
+        # Includes rim triangles. Store indices only, no precomputed contours.
+        _, original, before = read()
+        if not np.array_equal(original, faces) or not np.array_equal(
+            before[-1], xyz[0]
+        ):
+            raise ValueError("discontinuous mesh")
+        xy = np.concatenate((before[:-1, :, :2], xyz[:, :, :2]))
+        lo, hi = xy.min(0)[faces].min(1), xy.max(0)[faces].max(1)
+        hit = (
+            (lo[:, 0] <= tol)
+            & (hi[:, 0] >= -24 - tol)
+            & (lo[:, 1] <= station_y + tol)
+            & (hi[:, 1] >= station_y - tol)
+        )
+        result["section"] = faces[hit].tolist()
+        print("section", hit.sum(), "triangles")
+    out = Path(f"src/physics/{name}Rays.json")
     if "--record" in sys.argv:
         out.write_text(json.dumps(result, separators=(",", ":")) + "\n")
     elif json.loads(out.read_text()) != result:

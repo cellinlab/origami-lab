@@ -156,3 +156,27 @@
 .closure-table span:first-child {
   text-align: left;
 }
+.paper-profile {
+  margin: 14px 0;
+  padding: 12px 15px;
+  background: #f8f6f1;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.paper-profile > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.paper-profile b {
+  color: #a54124;
+}
+.paper-profile > svg {
+  display: block;
+  margin: 5px auto 9px;
+  width: 100%;
+  max-width: 245px;
+  font-size: 1.2px;
+  fill: #746d66;
+}

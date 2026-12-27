@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -9,9 +10,9 @@ from display import verify
 from window import window
 
 
-def read():
-    report = json.loads(Path("src/physics/closure.json").read_text())
-    data = Path(".work/petal/closure.grid").read_bytes()
+def read(name="closure"):
+    report = json.loads(Path(f"src/physics/{name}.json").read_text())
+    data = Path(f".work/petal/{name}.grid").read_bytes()
     if hashlib.sha256(data).hexdigest() != report["gridHash"]:
         raise ValueError("rerun node physics/petal/closure.ts")
     n, m, count = map(int, np.frombuffer(data, "<u4", 3))
@@ -25,7 +26,7 @@ def read():
 
 
 if __name__ == "__main__":
-    data, faces, xyz = read()
+    data, faces, xyz = read("infeed" if "--infeed" in sys.argv else "closure")
     for gpu in (False, True):
         verify(data, len(xyz) - 1, 224, gpu=gpu)
         window(xyz, faces, gpu, 0)

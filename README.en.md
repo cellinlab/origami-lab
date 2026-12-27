@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Where is the missing paper in step 9?
+
+Open `?mode=kami&layers=1`, select 再次经过 and advance one frame. The probe 11.47 mm from the centreline meets the rim before it crosses four full layers. Select 3.17 mm to see why only the rear leaf reaches the innermost probe. The new 70 intervals clear the 72 μm constant-thickness checks. The inner turn still stops 6.08 mm short of the axis at this section. [Inspect both crossings and reproduce the checks](specs/INFEED.md)
+
 ### Can the plies slide during the reverse fold?
 
 Open `?mode=warp&slip=1` and choose “分层滑动 · 423”. Two marks initially 1 mm apart end up 1.0093 mm apart in space, yet the paper between them measures at least 1.0241 mm. Click the map to compare paths. At the end of the revised turn, 12,359 of 209,418 lines still exceed 1.02 mm when measured through their midpoints. Both continuous collision checks cleared the neck coupon. Material strains still exceed the trial limit. [Measurements and reproduction](specs/INTERPLY.md)
@@ -38,7 +42,7 @@ Open `?mode=warp&ruler=1&flow=1`. The violet chord connects two marks. The orang
 
 ### Has the front edge reached the centre?
 
-Open `?mode=kami&layers=1` and choose 慢放收边. At 15.10 mm from the centreline, the ray crosses three layers, meets the rim, then crosses four layers. Two inner columns still lack material. The 24 new intervals pass the 72 μm full-sheet checks, but the wing tip is still 31.01 mm from its target.
+Open `?mode=kami&layers=1` and choose 首次经过. During the first 24 intervals, the ray at 15.10 mm goes from three to four layers. The wing tip is still 31.01 mm from its target at frame 24. Select 继续收边 to revisit that pose.
 
 Open `?mode=warp&ruler=1` to check a separate neck sample at step 17. Two points initially 5 mm apart end up 5.349 mm apart. Holding these endpoints would violate the trial stretch limit of 2%. [Layer order, witnesses and reproduction](specs/CLOSURE.md)
 
