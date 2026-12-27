@@ -3,8 +3,8 @@ import { writeFileSync, appendFileSync } from 'node:fs'
 import { bodyMotion } from '../../src/physics/body.ts'
 import { resolution, type Petal } from '../../src/physics/petal.ts'
 
-export function dump(path: Petal, file: string) {
-  const grid = (i: number) => path.at(i / path.count).grid(resolution)
+export function dump(path: Petal, file: string, samples = resolution) {
+  const grid = (i: number) => path.at(i / path.count).grid(samples)
   const first = grid(0)
   const { n, skin } = bodyMotion(first, first)
   const digest = createHash('sha256')

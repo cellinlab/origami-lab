@@ -26,7 +26,9 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 ### Lift the front layer of an intact sheet
 
-Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 (side view), 收边前 (before gathering), 折中位置 (smallest worst error) or 只看收边 (replay the last 98 intervals). The tip error drops from 43.86 to 22.00 mm while the center error rises from 19.17 to 43.76 mm. Select 收边压缩点 to see the repair at frame 414. All 465 intervals pass the constant-thickness stretch and collision checks. **The petal is still open and has not been validated with real paper.**
+Open `?mode=petal`. Select 定位纸背 to locate the near-contact and 播放剖面 to play the cross-section. 看补折 replays the neck bend. Corrections address a penetrating proposal, excessive compression between knots and a coarse mesh intersection. The new path clears all 479 constant-thickness intervals. The edge midpoint still misses the centerline by 23.62 mm. **The whole sheet has yet to reach step 17.** See the [contact, layer order and reproduction notes](specs/RELIEVE.md).
+
+Open `?mode=petal&gather=1` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 (side view), 收边前 (before gathering), 折中位置 (smallest worst error) or 只看收边 (replay the last 98 intervals). The tip error drops from 43.86 to 22.00 mm while the center error rises from 19.17 to 43.76 mm. Select 收边压缩点 to see the repair at frame 414. All 465 intervals pass the constant-thickness stretch and collision checks. **The petal is still open and has not been validated with real paper.**
 
 ### Follow the same corner from flat stock to the beak precrease
 

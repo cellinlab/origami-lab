@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { chart } from './feed.ts'
+import { returnMarks as marks } from './returnMarks.ts'
 import { director, transport } from './spineMesh.ts'
 import { type Local, angles, project } from './tuck.ts'
 import { spine, movingBand } from './spine.ts'
@@ -56,9 +56,8 @@ export function patchBounds() {
 
 // Two fixed material marks on the second return, chosen by the final
 // frame scan. Follow the same marks through time, not a moving maximum.
-const backMark = 1791,
-  frontMark = 2119
-const marks = chart().filter((p) => p.y >= 0)
+const backMark = 0,
+  frontMark = 1
 type Sample = (x: number, y: number, z: number) => Local
 export function readMarks(sample: Sample) {
   function at(j: number, z: number) {

@@ -82,6 +82,11 @@ export function Inspector({
             </a>
           )}
           {step === 9 && (
+            <a className="body-link" href="?mode=petal">
+              整纸收边与颈侧折角 →
+            </a>
+          )}
+          {step === 9 && (
             <a className="body-link" href="?mode=spine&wide=1">
               比较宽折、窄折和收紧后的纸边 →
             </a>

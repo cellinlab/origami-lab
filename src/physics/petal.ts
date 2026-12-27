@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
 import { chartPose } from './square.ts'
 
-export const resolution = 160
+export const resolution = 160,
+  reliefResolution = 224
 const cells = 112,
   m = cells + 3,
   width = 3 * m * m,
@@ -18,7 +19,7 @@ export const fiducials = [
   mark(0, 75),
   mark(75, 75),
 ]
-export function decodePetal(data: ArrayBuffer, settle?: ArrayBuffer) {
+export function decodePetal(data: ArrayBuffer, settle?: ArrayBuffer, relief?: ArrayBuffer) {
   if (data.byteLength < 16) throw Error('missing petal header')
   const [tag, flap, top, lift] = new Uint32Array(data, 0, 4)
   const tip = flap + top,
@@ -91,6 +92,38 @@ export function decodePetal(data: ArrayBuffer, settle?: ArrayBuffer) {
     for (let j = 1; j <= n; j++)
       append(knots[driven + j - 1], new Int32Array(settle, 16 + 4 * stride * j, stride), 9)
   }
+  let fork: number | null = null
+  let control: Int32Array | null = null
+  if (relief) {
+    if (!settle || relief.byteLength < 16) throw Error('missing relief header or parent')
+    const [magic, at, n, size] = new Uint32Array(relief, 0, 4)
+    if (
+      magic !== 0x31534c52 ||
+      at !== 400 ||
+      size !== stride ||
+      n < 1 ||
+      n > 1000 ||
+      at - tip >= knots.length ||
+      at <= tip + driven ||
+      relief.byteLength !== 16 + (n + 2) * size * 4
+    )
+      throw Error('relief dimensions')
+    const source = at - tip
+    if (!new Int32Array(relief, 16, stride).every((v, i) => v === knots[source][i]))
+      throw Error('wrong relief seam')
+    fork = at
+    knots.length = times.length = source + 1
+    // Store the failed correction separately. It is never a playback knot.
+    control = new Int32Array(relief, 16 + stride * 4, stride).slice()
+    if (!control.every((v) => Math.abs(v) < 250 * scale)) throw Error('control overflow')
+    let offset = 0
+    for (let i = 0; i < m; i++) {
+      if (control[offset] !== 0) throw Error('control symmetry')
+      offset += 3 * (m - i)
+    }
+    for (let i = 0; i < n; i++)
+      append(knots[source + i], new Int32Array(relief, 16 + (i + 2) * size * 4, stride), 9)
+  }
   const spans = knots.length - 1
   // Replay both trials backwards to the exact initial net. Never connect
   // the last precrease directly to the first moving lift control.
@@ -105,8 +138,10 @@ export function decodePetal(data: ArrayBuffer, settle?: ArrayBuffer) {
     if (!Number.isInteger(k) || k < 0 || k > count) throw RangeError('petal knot')
     const id = order[k]
     if (!id) return start.slice()
-    const net = knots[id],
-      result = new Float64Array(width)
+    return expand(knots[id])
+  }
+  function expand(net: Int32Array) {
+    const result = new Float64Array(width)
     let h = 0
     for (let i = 0; i < m; i++)
       for (let j = i; j < m; j++) {
@@ -136,7 +171,22 @@ export function decodePetal(data: ArrayBuffer, settle?: ArrayBuffer) {
     const state = at(k / count)
     return fiducials.map((u) => state.frame(u).center)
   }
-  return { flap, tip, open, held: tip + driven, count, spans, times, order, poles, at, points }
+  const rejected = control ? chartPose(expand(control), cells, 0, -1) : null
+  return {
+    flap,
+    tip,
+    open,
+    held: tip + driven,
+    count,
+    spans,
+    times,
+    order,
+    poles,
+    at,
+    points,
+    fork,
+    rejected,
+  }
 }
 export type Petal = ReturnType<typeof decodePetal>
 
@@ -149,9 +199,12 @@ export const gatherPoint = mark((40 * 150) / (24 * cells), (1175 * 150) / (24 * 
   -0.0355,
 )
 export function compression(path: Petal, step = 1e-4, k = witnessKnot) {
-  if (k !== witnessKnot && (k !== gatherKnot || path.count === path.held))
+  if (k !== witnessKnot && (k !== gatherKnot || path.count === path.held || path.fork !== null))
     throw RangeError('missing compression witness')
   const point = k === gatherKnot ? gatherPoint : witnessPoint
+  return surfaceWitness(path, k, point, step)
+}
+export function surfaceWitness(path: Petal, k: number, point: Vector3, step = 1e-4) {
   const a = path.poles(k - 1),
     b = path.poles(k + 1)
   function stretch(q: Float64Array) {

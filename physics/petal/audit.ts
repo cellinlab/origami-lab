@@ -7,7 +7,8 @@ import { gunzipSync } from 'node:zlib'
 import {
   decodePetal,
   retained,
-  resolution,
+  resolution as baseResolution,
+  reliefResolution,
   readings,
   residuals,
   compromise,
@@ -17,6 +18,8 @@ import {
 } from '../../src/physics/petal.ts'
 import { expandSquare, decodeSquare } from '../../src/physics/square.ts'
 import { dump } from './grid.ts'
+import { compare } from './strain.ts'
+import { contactReading, correction, correctionKnot } from '../../src/physics/relieve.ts'
 
 const folder = '.work/petal/'
 mkdirSync(folder, { recursive: true })
@@ -26,12 +29,15 @@ const source = bytes('square'),
   binary = bytes('petal')
 const hash = (v: ArrayBuffer) => createHash('sha256').update(new Uint8Array(v)).digest('hex')
 const packed = (v: ArrayBuffer) => Uint8Array.from(gunzipSync(new Uint8Array(v))).buffer
-const gather = process.argv.includes('--gather') ? bytes('gather') : null
+const relief = process.argv.includes('--relieve') ? bytes('relieve') : null
+const resolution = relief ? reliefResolution : baseResolution
+const gather = relief || process.argv.includes('--gather') ? bytes('gather') : null
 const branch = !!gather || process.argv.includes('--retained')
 const tail = branch ? bytes('retained') : null
 const path = decodePetal(
   tail ? retained(packed(binary), packed(tail)) : packed(binary),
   gather ? packed(gather) : undefined,
+  relief ? packed(relief) : undefined,
 )
 assert.equal(endianness(), 'LE')
 const square = decodeSquare(source)
@@ -91,7 +97,21 @@ const failed = (await run([witnessKnot - 1, witnessKnot + 1]))[0]
 const point = compression(path)
 assert.ok(failed[1] > 0 && point.omitted < 0.98 && point.actual > 0.98)
 console.log('Restoring the correction', point)
-if (gather) {
+if (relief) {
+  assert.ok(path.rejected && path.fork === 400)
+  const rejected = contactReading(path.rejected)
+  assert.ok(rejected.rest > 39 && rejected.mid < 0.066 && rejected.residual < 1e-9)
+  const fixed = contactReading(path.at((path.fork + 1) / path.count))
+  assert.ok(fixed.gap > 0.045)
+  const [missing] = await run([correctionKnot - 1, correctionKnot + 1])
+  const result = correction(path)
+  assert.ok(
+    missing[1] > 0 &&
+      result.omitted < 0.98 &&
+      Math.min(result.before, result.after, result.actual) > 0.98,
+  )
+  console.log('Restoring the relief correction', result)
+} else if (gather) {
   const [skipped] = await run([gatherKnot - 1, gatherKnot + 1])
   const values = compression(path, 1e-4, gatherKnot)
   assert.ok(
@@ -127,14 +147,38 @@ const work = async () => {
   return results.flat()
 }
 const pending = work()
+if (relief) {
+  // Regression fixture. The smooth sheet is clear but an inscribed
+  // 160-division mesh cuts across the opposite layer at knot 402.
+  dump({ ...path, count: 1, at: (t) => path.at((401 + t) / path.count) }, folder + 'coarse.grid')
+}
 const gridHash = dump(
   path,
-  folder + (gather ? 'gather.grid' : branch ? 'retained.grid' : 'path.grid'),
+  folder +
+    (relief ? 'relieve.grid' : gather ? 'gather.grid' : branch ? 'retained.grid' : 'path.grid'),
+  resolution,
 )
 console.log('viewer grid', gridHash)
 const stats = await pending
 const trace = Array.from({ length: path.count + 1 }, (_, i) => readings(path, i))
 const top = trace.reduce((j, r, i) => (r.dz > trace[j].dz ? i : j), 0)
+function inspectRelief() {
+  assert.ok(path.fork && gather && tail && relief && path.rejected)
+  const old = decodePetal(retained(packed(binary), packed(tail)), packed(gather))
+  for (let k = 0; k <= path.fork; k++) assert.deepEqual(old.poles(k), path.poles(k))
+  const previous = compromise(old)
+  const strain = compare(path, old, previous.frame)
+  const before = contactReading(path.rejected)
+  const after = contactReading(path.at((path.fork + 1) / path.count))
+  return {
+    relief: hash(relief),
+    fork: path.fork,
+    previous,
+    strain,
+    rejected: before.mid,
+    after: after.mid,
+  }
+}
 const report = {
   hash: hash(binary),
   ...(tail ? { tail: hash(tail) } : {}),
@@ -146,6 +190,7 @@ const report = {
         residual: [path.held, path.count].map((k) => residuals(path, k)),
       }
     : {}),
+  ...(relief ? inspectRelief() : {}),
   parent: hash(source),
   count: path.count,
   resolution,
@@ -162,10 +207,12 @@ const report = {
   depth: Math.max(...stats.map((r) => r[2])),
 }
 console.log(report)
-const file = gather
-  ? 'src/physics/gather.json'
-  : branch
-    ? 'src/physics/retained.json'
-    : 'src/physics/petal.json'
+const file = relief
+  ? 'src/physics/relieve.json'
+  : gather
+    ? 'src/physics/gather.json'
+    : branch
+      ? 'src/physics/retained.json'
+      : 'src/physics/petal.json'
 if (process.argv.includes('--record')) writeFileSync(file, JSON.stringify(report, null, 2) + '\n')
 else assert.deepEqual(report, JSON.parse(readFileSync(file, 'utf8')))

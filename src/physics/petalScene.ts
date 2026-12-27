@@ -17,10 +17,13 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { correctionPoint, correctionKnot, foldAtMarks, contactReading } from './relieve.ts'
+import { outline } from './petalSection.ts'
 import { bodyMotion } from './body.ts'
 import { displayTrack } from './press.ts'
 import {
-  resolution,
+  resolution as baseResolution,
+  reliefResolution,
   type Petal,
   gatherKnot,
   gatherPoint,
@@ -46,6 +49,8 @@ export function petalScene(host: HTMLElement, path: Petal) {
   key.position.set(-3, 5, 7)
   fill.position.set(6, 0, -4)
   scene.add(new AmbientLight(0xffffff, 1.52), key, fill)
+  const relief = path.fork !== null
+  const resolution = relief ? reliefResolution : baseResolution
   const sample = displayTrack(path, resolution)
   const start = sample(0)
   const { skin, n } = bodyMotion(start, start)
@@ -128,7 +133,16 @@ export function petalScene(host: HTMLElement, path: Petal) {
         sizeAttenuation: false,
       }),
     )
-  const tint = [0x70260f, 0x007d80, 0x007d80, 0x007d80, 0x203385, 0x203385, 0x552eb5]
+  const tint = [
+    0x70260f,
+    0x007d80,
+    0x007d80,
+    0x007d80,
+    0x203385,
+    0x203385,
+    ...(relief ? [0xfffcf1, 0xfffcf1, 0x1c253b, 0x1c253b] : []),
+    0x552eb5,
+  ]
   marks.setAttribute(
     'color',
     new Float32BufferAttribute(
@@ -141,7 +155,17 @@ export function petalScene(host: HTMLElement, path: Petal) {
   dots.renderOrder = 3
   trace.renderOrder = 2
   guide.renderOrder = 1
-  scene.add(sheet, trace, guide, dots, ruler)
+  const windowFrame = new Line(
+    new BufferGeometry().setFromPoints(outline),
+    new LineBasicMaterial({
+      color: 0xffe45a,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
+  windowFrame.renderOrder = 2
+  scene.add(sheet, trace, guide, dots, ruler, windowFrame)
   let radius = 80
   function resize() {
     const w = host.clientWidth,
@@ -175,6 +199,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
   let last = -1,
     visible = false
   function update(k: number, guides: boolean) {
+    windowFrame.visible = guides && path.fork !== null && k >= path.fork
     ruler.visible = guides
     guide.visible = guides
     trace.visible = guides
@@ -192,20 +217,29 @@ export function petalScene(host: HTMLElement, path: Petal) {
       const witness =
         k === witnessKnot
           ? witnessPoint
-          : k === gatherKnot && path.count > path.held
-            ? gatherPoint
-            : null
+          : relief
+            ? k === correctionKnot
+              ? correctionPoint
+              : null
+            : k === gatherKnot && path.count > path.held
+              ? gatherPoint
+              : null
       const points = path.points(k).slice(0, 5)
       const side = points[4]
       points.push(new Vector3(-side.x, side.y, side.z))
       ends.setXYZ(0, side.x, side.y, side.z)
       ends.setXYZ(1, -side.x, side.y, side.z)
       ends.needsUpdate = true
-      if (witness) points.push(path.at(k / path.count).map(witness))
+      if (relief && guides) {
+        const state = path.at(k / path.count)
+        const overlap = contactReading(state)
+        points.push(...foldAtMarks(state).map((p) => p.pos), overlap.left, overlap.right)
+      }
+      if (witness && guides) points.push(path.at(k / path.count).map(witness))
       const attr = marks.getAttribute('position')
       points.forEach((v, i) => attr.setXYZ(i, v.x, v.y, v.z))
       attr.needsUpdate = true
-      marks.setDrawRange(0, points.length)
+      marks.setDrawRange(0, guides ? points.length : 4)
       geometry.computeBoundingBox()
       const bounds = geometry.boundingBox!
       if (guides) bounds.union(guide.geometry.boundingBox!)
@@ -224,7 +258,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
       controls.removeEventListener('change', draw)
       observer.disconnect()
       controls.dispose()
-      for (const obj of [sheet, trace, guide, dots, ruler]) {
+      for (const obj of [sheet, trace, guide, dots, ruler, windowFrame]) {
         obj.geometry.dispose()
         obj.material.dispose()
       }

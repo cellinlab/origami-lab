@@ -292,3 +292,42 @@ test('the four flats beside the wide returns keep the tutorial normals, includin
     actual.forEach((v, i) => close(v, goal[i]))
   }
 })
+
+test('the beak markers use the same skin and signed return as the step 9 tutorial', async () => {
+  const { returnMarks } = await import('../src/physics/returnMarks.ts')
+  const { neckProbes } = await import('../src/physics/relieve.ts')
+  const flat = assembly(0)
+  const c = cos(PI / 8),
+    s = sin(PI / 8)
+  for (const [i, { x, y }] of returnMarks.entries()) {
+    const p = neckProbes[i]
+    close(p.x, x - 2 * mm)
+    close(p.y, -y)
+    close(p.z, i ? h : -h)
+    const o = xyz(flat.at(x, y))
+    const u = xyz(flat.at(x + 1, y)).sub(o)
+    const v = xyz(flat.at(x, y - 1)).sub(o)
+    const depth = xyz(flat.at(x, y, p.z)).sub(o)
+    close(u.cross(v).dot(depth), p.z)
+    for (const step of [8.7, 9]) {
+      const f = ideal(step)
+      const normal = (d: number) => {
+        const a = x - s * d,
+          b = y + c * d
+        const at = f(a, b)
+        const axis = f(a + 0.01 * c, b + 0.01 * s)
+          .sub(at)
+          .normalize()
+        const n = axis
+          .clone()
+          .cross(f(a - 0.01 * s, b + 0.01 * c).sub(at))
+          .normalize()
+        return { axis, n }
+      }
+      const l = normal(-3),
+        r = normal(3)
+      if (step === 9) close(l.n.dot(r.n), -1)
+      else assert.ok(l.axis.dot(l.n.cross(r.n)) > 0)
+    }
+  }
+})

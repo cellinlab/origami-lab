@@ -9,7 +9,6 @@ from pathlib import Path
 import ipctk as ipc
 import numpy as np
 
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sequence"))
 from check import orientation
 
@@ -80,15 +79,48 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--retained", action="store_true")
     group.add_argument("--gather", action="store_true")
+    group.add_argument("--relieve", action="store_true")
     parser.add_argument(
         "--gpu",
         action="store_true",
         help="round the knot positions exactly as for Float32BufferAttribute",
     )
     options = parser.parse_args()
-    branch = "gather" if options.gather else "retained" if options.retained else "petal"
+    branch = (
+        "relieve"
+        if options.relieve
+        else "gather"
+        if options.gather
+        else "retained"
+        if options.retained
+        else "petal"
+    )
     report = json.loads(Path(f"src/physics/{branch}.json").read_text())
     stem = "path" if branch == "petal" else branch
+    if options.relieve:
+        # Reproduce a specific display-only failure before accepting the
+        # denser mesh. Require an actual intersection at 402, not a timeout.
+        data = Path(".work/petal/coarse.grid").read_bytes()
+        n, m, spans = map(int, np.frombuffer(data, "<u4", 3))
+        if n != 2 * 161**2 or spans != 1:
+            raise ValueError("wrong regression grid")
+        faces = np.asfortranarray(
+            np.frombuffer(data, "<u4", m * 3, offset=12).reshape(m, 3), dtype=np.int32
+        )
+        edges = np.asfortranarray(
+            np.unique(
+                np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1),
+                axis=0,
+            )
+        )
+        xyz = np.frombuffer(data, "<f8", offset=12 + m * 12).reshape(2, n, 3)
+        if options.gpu:
+            xyz = xyz.astype("<f4").astype("<f8")
+        a, b = map(np.asfortranarray, xyz)
+        mesh = ipc.CollisionMesh(a, edges, faces)
+        if ipc.has_intersections(mesh, a) or not ipc.has_intersections(mesh, b):
+            raise ValueError("lost coarse-mesh regression")
+        print("coarse mesh clear at 401 and intersecting at 402", flush=True)
     data = Path(f".work/petal/{stem}.grid").read_bytes()
     if hashlib.sha256(data).hexdigest() != report["gridHash"]:
         raise ValueError("unexpected grid, run npm run physics:petal first")
