@@ -18,11 +18,14 @@ import { axialSign } from './wrap.ts'
 // The cut is a separate rendering of the mapped material, not a new
 // collision surface. Each column samples a line through the original
 // thickness. After shear that line need no longer be straight.
-export function fibreSection() {
+export function fibreSection(split = false) {
   const group = new Group()
   group.scale.x = axialSign
   const n = 128,
-    m = 16
+    m = split ? 14 : 16
+  // Duplicate the two contact surfaces. Never draw triangles or
+  // material lines between independent sides of a sliding interface.
+  const linked = (j: number) => j > 0 && (!split || (j !== 5 && j !== 10))
   const fill = new BufferGeometry()
   const position = new Float32BufferAttribute(new Float32Array(3 * (n + 1) * (m + 1)), 3)
   const ink = new Float32BufferAttribute(new Float32Array(position.array.length), 3)
@@ -30,11 +33,11 @@ export function fibreSection() {
   const inner = new Color(0x89c9bd),
     outer = new Color(0xf6d5a1)
   for (let j = 0; j <= m; j++) {
-    const col = inner.clone().lerp(outer, j / m)
+    const col = inner.clone().lerp(outer, split ? Math.floor(j / 5) / 2 : j / m)
     for (let i = 0; i <= n; i++) {
       const q = j * (n + 1) + i
       ink.setXYZ(q, col.r, col.g, col.b)
-      if (i && j) indices.push(q - n - 2, q - n - 1, q, q, q - 1, q - n - 2)
+      if (i && linked(j)) indices.push(q - n - 2, q - n - 1, q, q, q - 1, q - n - 2)
     }
   }
   fill.setAttribute('position', position)
@@ -64,7 +67,7 @@ export function fibreSection() {
     rows.forEach((points, j) => {
       points.forEach((p, i) => {
         p.toArray(position.array, 3 * (i + j * (n + 1)))
-        if (i % 8 === 0 && j) links.push(rows[j - 1][i], p)
+        if (i % 8 === 0 && linked(j)) links.push(rows[j - 1][i], p)
       })
     })
     position.needsUpdate = true

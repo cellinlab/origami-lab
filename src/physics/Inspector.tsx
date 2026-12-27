@@ -77,8 +77,8 @@ export function Inspector({
             )
           )}
           {(step === 9 || step === 17) && (
-            <a className="body-link" href={'?mode=warp&space=1&relax=1&step=' + step}>
-              查看 72 μm 裁片与合颈处的碰撞修正 →
+            <a className="body-link" href={'?mode=warp&space=1&laminate=1&step=' + step}>
+              查看 72 μm 裁片的分层试算 →
             </a>
           )}
           {(step === 9 || step === 17) && (

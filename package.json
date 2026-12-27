@@ -40,6 +40,8 @@
     "physics:relax": "node physics/warp/space_report.ts --relax --all && node physics/warp/balance_report.ts && node physics/warp/relax_report.ts",
     "physics:balance": "node physics/warp/space.ts --balance",
     "physics:balance:readings": "node physics/warp/space_report.ts --balance --all && node physics/warp/balance_report.ts",
+    "physics:nest": "node physics/petal/closure.ts --nest",
+    "physics:laminate": "node physics/warp/laminate_report.ts && node physics/warp/laminate_report.ts --refine",
     "physics:settle": "node physics/petal/closure.ts --settle",
     "physics:squeeze": "node physics/petal/closure.ts --squeeze",
     "physics:reach": "node physics/petal/closure.ts --reach",

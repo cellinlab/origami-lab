@@ -221,7 +221,7 @@
   color: #706a66;
   font-size: 12px;
 }
-.ray-gaps b {
+.ray-gaps > div b {
   display: block;
   margin-top: 4px;
   font-size: 14px;

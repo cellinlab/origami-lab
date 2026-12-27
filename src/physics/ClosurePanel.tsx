@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { gapAreas, columns, residual, section, sideError, type Kami } from './closure.ts'
+import settled from './settle.json' with { type: 'json' }
+import { gapProfile, columns, residual, section, sideError, type Kami } from './closure.ts'
 import report from './closure.json' with { type: 'json' }
 import feed from './infeed.json' with { type: 'json' }
 import turn from './turn.json' with { type: 'json' }
@@ -141,11 +142,14 @@ export function ClosurePanel({
   const now = residual(path, k)
   const pressing = k >= approach.count
   const settling = k >= pressed.count
-  const from = settling ? pressed.count : approach.count
+  const nesting = k >= settled.count
+  const from = nesting ? settled.count : settling ? pressed.count : approach.count
   const oldGaps = pressing ? columns(path, from, start)[station].gaps : []
-  const area = (at: number) => gapAreas(section(path, at).contours)
-  const beforeArea = pressing ? area(from) : []
-  const currentArea = pressing ? area(k) : []
+  const area = (at: number) => gapProfile(section(path, at).contours)
+  const old = pressing ? area(from) : null
+  const present = pressing ? area(k) : null
+  const beforeArea = old?.areas ?? []
+  const currentArea = present?.areas ?? []
   const sum = (v: number[]) => v.reduce((a, b) => a + b, 0).toFixed(2)
   const row = rows[station]
   const turnStart = feed.count - start
@@ -208,6 +212,8 @@ export function ClosurePanel({
         <button onClick={() => at(approach.count - start, true)}>慢放收拢</button>
         <button onClick={() => at(pressed.count - start)}>调整前</button>
         <button onClick={() => at(pressed.count - start, true)}>慢放调整</button>
+        <button onClick={() => at(settled.count - start)}>同步收拢前</button>
+        <button onClick={() => at(settled.count - start, true)}>慢放同步收拢</button>
         <button onClick={() => at(path.count - start)}>看止点</button>
       </div>
       {row.gaps.length > 0 && (
@@ -224,7 +230,10 @@ export function ClosurePanel({
           </div>
           {pressing && (
             <>
-              <p>“原”是{settling ? '调整' : '收拢'}前的空隙。用下表对照整段截面。</p>
+              <p>
+                “原”是{nesting ? '同步收拢' : settling ? '调整' : '收拢'}
+                前的空隙。用下表对照整段截面。
+              </p>
               <div className="area-comparison">
                 <b>空隙面积合计</b>
                 <b>
@@ -240,6 +249,7 @@ export function ClosurePanel({
                   </span>
                 ))}
               </div>
+              {present && old && <GapPlot current={present} prior={old} station={row.x} />}
               <p>在截面上，从 3.17 到 16.53 mm，沿四层轮廓累加三道空隙。</p>
             </>
           )}
@@ -309,8 +319,72 @@ export function ClosurePanel({
       </div>
       <div className="corner-links">
         <a href="?mode=kami">回看整纸提角</a>
-        <a href="?mode=warp&space=1&relax=1">第 17 步裁片 →</a>
+        <a href="?mode=warp&space=1&laminate=1">第 17 步裁片 →</a>
       </div>
     </>
+  )
+}
+
+type ProfileData = ReturnType<typeof gapProfile>
+function GapPlot({
+  current,
+  prior,
+  station,
+}: {
+  current: ProfileData
+  prior: ProfileData
+  station: number
+}) {
+  const x = (d: number) => 24 + (248 * (16.53 - d)) / 13.36
+  const max = Math.max(1, ...[current, prior].flatMap((p) => p.peaks.map((q, i) => q.gaps[i])))
+  const y = (gap: number) => 92 - (80 * gap) / max
+  const peak = current.peaks[2]
+  return (
+    <figure style={{ margin: '12px 0 0' }}>
+      <svg
+        viewBox="0 0 288 115"
+        style={{ display: 'block', width: '100%' }}
+        role="img"
+        aria-label="四层截面的三道间隙，虚线为调整前，紫线为当前测线"
+      >
+        {[0, 0.5, 1].map((n) => (
+          <g key={n}>
+            <path d={`M24 ${y(max * n)}H272`} stroke="#ced8d5" />
+            <text x={20} y={y(max * n) + 3} textAnchor="end" fill="#516865" fontSize="10">
+              {(max * n).toFixed(1)}
+            </text>
+          </g>
+        ))}
+        <path d={`M${x(station)} 6V92`} stroke="#8e50bc" />
+        {[16.53, 11.47, 8, 3.17].map((d) => (
+          <text key={d} x={x(d)} y={108} textAnchor="middle" fill="#516865" fontSize="10">
+            {d}
+          </text>
+        ))}
+        {[prior, current].map((p, j) =>
+          ['#0a7063', '#b88319', '#b54024'].map((color, i) => (
+            <polyline
+              key={j + '-' + i}
+              points={p.profile
+                .map((v) => x(v.distance).toFixed(2) + ',' + y(v.gaps[i]).toFixed(2))
+                .join(' ')}
+              fill="none"
+              stroke={color}
+              opacity={j ? 1 : 0.6}
+              strokeDasharray={j ? undefined : '3 3'}
+              strokeWidth={j ? 1.7 : 1.2}
+            />
+          )),
+        )}
+        <circle cx={x(peak.distance)} cy={y(peak.gaps[2])} r="3" fill="#b54024" />
+      </svg>
+      <p>
+        横轴为距中线的距离，纵轴为空隙，单位 mm。虚线为原值。
+        <b style={{ color: '#0a7063' }}>折边与前页</b>、
+        <b style={{ color: '#926611' }}>前页与内页</b>、
+        <b style={{ color: '#b54024' }}>内页与底页</b>三道空隙中，最下方在距中线{' '}
+        {peak.distance.toFixed(2)} mm 处最宽，达 {peak.gaps[2].toFixed(3)} mm。
+      </p>
+    </figure>
   )
 }

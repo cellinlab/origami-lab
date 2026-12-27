@@ -76,8 +76,13 @@ export function seatIndex(frame: number) {
 // The chart at q carries the original label q + d(q). Distances in mm.
 // Cubic cardinal splines in radius. Angular symmetry fixes both cut
 // edges in their normal direction. Both circular rims are stationary.
-export function materialShift(mode: Exclude<Seat, 'bow'>, step: number, wide = false) {
-  const [a, b] = wide && mode === 'full' ? spaceSeat : coefficients[mode]
+export function materialShift(
+  mode: Exclude<Seat, 'bow'>,
+  step: number,
+  wide = false,
+  nets = spaceSeat,
+) {
+  const [a, b] = wide && mode === 'full' ? nets : coefficients[mode]
   const t = Math.min(1, step / 24),
     w = Math.max(0, (step - 24) / 60)
   const X = a.map((v, i) => (t * ((1 - w) * v + w * b[i])) / 1e8)

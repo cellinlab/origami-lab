@@ -154,9 +154,17 @@ def audit(faces, xyz, reach=False, squeeze=False):
     return [probe(faces, xyz, x, reach, squeeze) for x in xs]
 
 
-def full_section(faces, xyz, reach, squeeze=False, settle=False):
+def full_section(faces, xyz, reach, squeeze=False, settle=False, nest=False):
     if reach:
-        _, f, segment = read("squeeze" if settle else "reach" if squeeze else "turn")
+        _, f, segment = read(
+            "settle"
+            if nest
+            else "squeeze"
+            if settle
+            else "reach"
+            if squeeze
+            else "turn"
+        )
         if not np.array_equal(f, faces) or not np.array_equal(segment[-1], xyz[0]):
             raise ValueError("turn mesh or seam differs")
         # Earlier frames keep their existing face list.
@@ -192,11 +200,20 @@ def section_faces(faces, xy):
 
 
 if __name__ == "__main__":
-    settle = "--settle" in sys.argv
+    nest = "--nest" in sys.argv
+    settle = nest or "--settle" in sys.argv
     squeeze = settle or "--squeeze" in sys.argv
     reach = squeeze or "--reach" in sys.argv
     name = (
-        "settle" if settle else "squeeze" if squeeze else "reach" if reach else "turn"
+        "nest"
+        if nest
+        else "settle"
+        if settle
+        else "squeeze"
+        if squeeze
+        else "reach"
+        if reach
+        else "turn"
     )
     _, faces, xyz = read(name)
     bands = audit(faces, xyz, reach, squeeze)
@@ -210,7 +227,7 @@ if __name__ == "__main__":
     result = {
         "y": station_y,
         "bands": bands,
-        "section": full_section(faces, xyz, reach, squeeze, settle),
+        "section": full_section(faces, xyz, reach, squeeze, settle, nest),
     }
     print("strip", len(result["section"]))
     file = Path(f"src/physics/{name}Rays.json")

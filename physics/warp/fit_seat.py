@@ -55,7 +55,7 @@ def data(run, first, last):
         first : 101 - last
     ]
     sectors = np.tile([0, 0, 3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0], len(P))
-    return P.reshape(-1, 2), sectors.repeat(4)
+    return P.reshape(-1, 2), sectors.repeat(P.shape[2])
 
 
 def targets(run, first, last, guard, center, n, pad):
@@ -180,7 +180,11 @@ def solve(run, first=0, last=0, guard=0, center=0):
 if __name__ == "__main__":
     # For the limited path, constrain the interior rays and additionally
     # guard the transverse component along four instrumented lines.
-    if "--space" in sys.argv:
+    if "--laminate" in sys.argv:
+        root /= "laminate"
+        result = [solve(0), solve(1)]
+        dst = Path("src/physics/laminateSeat.json")
+    elif "--space" in sys.argv:
         root /= "space"
         result = [solve(0), solve(1)]
         dst = Path("src/physics/spaceSeat.json")

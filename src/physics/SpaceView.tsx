@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { laminated } from './laminate.ts'
+import { LayerStudy } from './LayerStudy.tsx'
 import sector from './sector.json' with { type: 'json' }
 import { trackRoot } from './balance.ts'
 import {
@@ -28,7 +30,8 @@ export async function loadSpace(
   read: (name: string, hash: string) => Promise<ArrayBuffer>,
 ) {
   const params = new URLSearchParams(location.search)
-  const relaxed = params.get('relax') === '1'
+  const split = params.get('laminate') === '1'
+  const relaxed = split || params.get('relax') === '1'
   const balanced = relaxed || params.get('balance') === '1'
   const [shape, slip] = await Promise.all([
     balanced ? read('balance', balanceHash) : read('space', spaceHash),
@@ -38,7 +41,7 @@ export async function loadSpace(
         ? read('balanceSlip', balanceSlipHash)
         : read('spaceSlip', spaceSlipHash),
   ])
-  return { balanced, relaxed, flow: spaced(flow, shape), slip: interply(slip, false) }
+  return { split, balanced, relaxed, flow: spaced(flow, shape), slip: interply(slip, false) }
 }
 
 const stops = [
@@ -110,14 +113,19 @@ export function SpaceView({
   slip,
   balanced,
   relaxed,
+  split,
 }: {
+  split: boolean
   flow: Reform
   slip: Slip
   balanced: boolean
   relaxed: boolean
 }) {
   const lab = useMemo(() => spaceMesh(flow), [flow])
-  const stages = useMemo(() => history(trials[1], flow, 'full', slip), [flow, slip])
+  const stages = useMemo(() => {
+    const data = history(trials[1], flow, 'full', slip)
+    return split ? data.map((s) => laminated(s)) : data
+  }, [flow, slip, split])
   const local = useMemo(
     () => stages.slice(opened).map((stage) => trackRoot(stage, relaxed)),
     [stages, relaxed],
@@ -150,21 +158,31 @@ export function SpaceView({
     set(i)
   }
   useEffect(() => {
-    const rig = warpScene(host.current!, lab)
+    const rig = warpScene(host.current!, lab, split)
     view.current = rig
     return () => {
       view.current = null
       rig.dispose()
     }
-  }, [lab])
+  }, [lab, split])
   useEffect(() => {
     const grid =
       mode === 5
-        ? Array.from({ length: 17 }, (_, i) =>
-            i % 8 === 0
-              ? values[i / 8].curve.points
-              : materialLine(stages[k], { ...lines[1], z: lines[0].z * (1 - i / 8) }).points,
-          )
+        ? split
+          ? ([-1, 0, 1] as const).flatMap((j) => {
+              const fixed = laminated(stages[k], j)
+              return Array.from({ length: 5 }, (_, n) => {
+                const i = 5 * (j + 1) + n
+                if (i % 7 === 0) return values[i / 7].curve.points
+                const z = (lines[2].z * (2 * j + (n - 2) / 2)) / 3
+                return materialLine(fixed, { ...lines[1], z }).points
+              })
+            })
+          : Array.from({ length: 17 }, (_, i) =>
+              i % 8 === 0
+                ? values[i / 8].curve.points
+                : materialLine(stages[k], { ...lines[1], z: lines[0].z * (1 - i / 8) }).points,
+            )
         : undefined
     view.current?.update(
       k,
@@ -177,7 +195,7 @@ export function SpaceView({
       undefined,
       grid,
     )
-  }, [mode, k, stages, values, lines, chord, curve])
+  }, [mode, k, stages, values, lines, chord, curve, split])
   useEffect(() => {
     if (!playing) return
     if (k === finish) {
@@ -205,8 +223,14 @@ export function SpaceView({
           >
             调内翻
           </a>
-          <a aria-current={relaxed ? 'page' : undefined} href="?mode=warp&space=1&relax=1">
+          <a
+            aria-current={relaxed && !split ? 'page' : undefined}
+            href="?mode=warp&space=1&relax=1"
+          >
             调滑移
+          </a>
+          <a aria-current={split ? 'page' : undefined} href="?mode=warp&space=1&laminate=1">
+            纸内分层
           </a>
         </nav>
         <a className="mode" href={k <= 144 ? '?step=9' : '?step=17'}>
@@ -276,7 +300,13 @@ export function SpaceView({
         </div>
         <div role="complementary" className="body-readings">
           <h2>
-            {relaxed ? '沿折痕调滑移' : balanced ? '调整喙根内翻' : '放宽折痕'}
+            {split
+              ? '纸内分层试算'
+              : relaxed
+                ? '沿折痕调滑移'
+                : balanced
+                  ? '调整喙根内翻'
+                  : '放宽折痕'}
             <span>纸厚 72 μm</span>
           </h2>
           <div className="body-line">
@@ -300,6 +330,7 @@ export function SpaceView({
               <ChevronRight size={14} />
             </button>
           </div>
+          {split && <LayerStudy frame={k} jump={jump} />}
           {balanced && (
             <section className="root-history">
               <h3>
@@ -426,8 +457,10 @@ export function SpaceView({
           </table>
           <div className="body-note">
             <b>仍超出 ±2% 试算线</b>
-            <br />第 9 步提角时，这道折痕的外表面就要拉长 60%。放宽前是
-            85.7%。两次量的是各自的完整折带。
+            <br />
+            {split
+              ? '第 9 步提角时，这条外表面测线仍拉长 17.8%。表里是整条线的长度变化，局部变形可能更大。'
+              : '第 9 步提角时，这道折痕的外表面就要拉长 60%。放宽前是 85.7%。两次量的是各自的完整折带。'}
           </div>
           <h3>
             合颈处的干涉<span>第 264 帧 · 局部放大</span>
@@ -437,13 +470,16 @@ export function SpaceView({
             <Arc rejected={false} />
           </div>
           <p>绿色是中缝，橙色是回折边。缩短反弧后，裁片的 288 段独立运动通过两套连续碰撞检查。</p>
-          <p>原纸上另取一条 5 mm 中面测线。预折到底时，分成 8192 段后最紧的一小段要拉长 9.4%。</p>
+          <p>
+            原纸上另取一条 5 mm 中面测线。预折到底时，分成 8192 段后最紧的一小段要拉长{' '}
+            {split ? '9.7' : '9.4'}%。
+          </p>
           <h3>
             层序检查<span>当前路径</span>
           </h3>
           <p>
-            第 9 步在局部窗口由两层叠到三层。第 17 步预折的 101 条线都穿过预期的八层，内翻终点的{' '}
-            {balanced ? '1,681' : '121'}
+            第 9 步在局部窗口由两层叠到三层。第 17 步预折的{split ? ' 61 帧各 301 ' : ' 101 '}
+            条线都穿过预期的八层，内翻终点的 {balanced ? '1,681' : '121'}
             条线都穿过预期的十六层。
           </p>
           <p>

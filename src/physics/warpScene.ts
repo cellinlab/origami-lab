@@ -18,7 +18,7 @@ import { spinePlane } from './spineProbe.ts'
 import type { WrapMap } from './spineMesh.ts'
 import type { Lab } from './warpLayers.ts'
 
-export function warpScene(host: HTMLElement, lab: Lab) {
+export function warpScene(host: HTMLElement, lab: Lab, split = false) {
   const { mesh, scene, camera, center, controls, fit, recenter, dispose } = rig(host)
   mesh.scale.x = axialSign
   mesh.geometry.dispose()
@@ -60,7 +60,7 @@ export function warpScene(host: HTMLElement, lab: Lab) {
     new BufferGeometry(),
     new LineBasicMaterial({ color: 0xf34517, depthTest: false, transparent: true }),
   )
-  const section = fibreSection()
+  const section = fibreSection(split)
   scene.add(section.group)
   const dot = new Points(
     points,

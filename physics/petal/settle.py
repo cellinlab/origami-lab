@@ -26,7 +26,7 @@ class Settle(Squeeze):
         self.skin, self.du, self.dv = basis(i, j, 2)[:3]
         self.faces = read("squeeze")[1].copy()
 
-    def section(self, q):
+    def section(self, q, stations=xs, *, gaps=False):
         # Intersect the two skins at each fixed station. Use their mean material
         # coordinates only for the velocity estimate, never as layer evidence.
         p = self.skin @ q
@@ -35,8 +35,8 @@ class Settle(Squeeze):
         p = np.r_[p + normal, p - normal]
         t = p[self.faces, 1]
         ids = self.faces[(t.min(1) <= station_y) & (t.max(1) >= station_y)]
-        rows = []
-        for x in xs:
+        rows, heights = [], []
+        for x in stations:
             ts = p[ids, :2] - [-x, station_y]
             area = cross(ts[:, 1] - ts[:, 0], ts[:, 2] - ts[:, 0])
             B = cross(ts[:, [1, 2, 0]], ts[:, [2, 0, 1]]) / area[:, None]
@@ -47,8 +47,14 @@ class Settle(Squeeze):
             z = (B * p[idx, 2]).sum(1)
             a = (idx % 225 * B).sum(1) * 150 / 224
             b = (idx % (225**2) // 225 * B).sum(1) * 150 / 224
-            rows.append(np.c_[a, b][(-z).argsort()])
-        return np.stack(rows).reshape(4, 4, 2, 2).mean(2) * 112 / 150
+            order = (-z).argsort()
+            rows.append(np.c_[a, b][order])
+            heights.append(z[order])
+        uv = np.stack(rows).reshape(len(stations), 4, 2, 2).mean(2) * 112 / 150
+        if not gaps:
+            return uv
+        z = np.stack(heights)
+        return uv, z[:, 1:6:2] - z[:, 2:7:2]
 
     def rim(self, q):
         # Linearize the normal separation at near contacts along the rim.

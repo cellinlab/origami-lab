@@ -504,3 +504,37 @@ test('area integration handles sloping, split, reversed and incomplete sections'
   for (const area of areas.slice(1)) assert.ok(Math.abs(area - 13.36) < 1e-9)
   assert.throws(() => gapAreas(lines.slice(1)), /incomplete/)
 })
+
+import nest from '../src/physics/nest.json' with { type: 'json' }
+import { gapProfile } from '../src/physics/closure.ts'
+test('all three air areas fall together, including the bulge between registration lines', () => {
+  const path = extendKami(settled, read('nest', nest.hash))
+  assert.equal(nest.parent, settle.hash)
+  assert.equal(path.count, 873)
+  assert.equal(path.count - settled.count, nest.spans)
+  assert.deepEqual(path.poles(845), settled.poles(845))
+  let last = [Infinity, Infinity, Infinity]
+  for (let i = 0; i <= 4 * nest.spans; i++) {
+    const k = settled.count + i / 4
+    const { areas, profile, peaks } = gapProfile(section(path, k).contours)
+    assert.ok(areas.every((v, j) => v < last[j]))
+    assert.ok(profile.every(({ gaps }) => gaps.every((g) => g > 0)))
+    const rays = columns(path, k, start)
+    for (const row of rays)
+      assert.deepEqual(
+        row.hits.map((h) => h.label),
+        [10, 11, 21, 20, 30, 31, 41, 40],
+      )
+    assert.ok(peaks[2].gaps[2] > Math.max(...rays.map((x) => x.gaps[2])))
+    if (k === 873) {
+      assert.ok(Math.abs(peaks[2].distance - 7.995908) < 1e-6)
+      assert.ok(Math.abs(peaks[2].gaps[2] - 1.294092) < 1e-6)
+    }
+    last = areas
+  }
+  assert.ok(Math.abs(last.reduce((a, b) => a + b) - 67.53070494) < 1e-7)
+  assert.ok(sideError(path, 873) < 25.562)
+  for (const id of ['tip', 'side', 'hub', 'back'] as const)
+    assert.ok(nest.markers[1][id] < nest.markers[0][id])
+  assert.ok(nest.markers[1].neck > nest.markers[0].neck)
+})

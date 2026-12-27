@@ -28,7 +28,9 @@ if __name__ == "__main__":
     from display import verify
 
     data, faces, xyz = read(
-        "settle"
+        "nest"
+        if "--nest" in sys.argv
+        else "settle"
         if "--settle" in sys.argv
         else "squeeze"
         if "--squeeze" in sys.argv
@@ -48,7 +50,7 @@ if __name__ == "__main__":
             gpu,
             0,
             depth=9.0
-            if "--settle" in sys.argv
+            if "--settle" in sys.argv or "--nest" in sys.argv
             else 8.5
             if any(f in sys.argv for f in ("--reach", "--squeeze"))
             else None,

@@ -47,7 +47,9 @@ export function history(stock: Stock, flow?: Reform, seat?: Seat, slip?: Slip) {
     }
   })
 }
-export type Stage = ReturnType<typeof history>[number]
+export type Stage = ReturnType<typeof history>[number] & {
+  laminate?: (p: Point, inverse: boolean) => Point
+}
 export type Zone = Stage['zones'][number]
 export function longitudinal(v: number) {
   const t = max(0, min(1, (abs(v) - 14) / 4, (60 - abs(v)) / 4))
@@ -88,6 +90,7 @@ export function sectionSlip(stage: Stage, b: Zone, l: number) {
   return [base + (target - base) * ramp(stage.step / 13), width] as const
 }
 export function relabel(stage: Stage, p: Point, inverse = false) {
+  if (stage.laminate) return stage.laminate(p, inverse)
   const { x, y, z } = p
   if (!z) return p
   for (const b of stage.zones) {

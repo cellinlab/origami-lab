@@ -14,6 +14,7 @@ import base from '../../src/physics/relieve.json' with { type: 'json' }
 import kami from '../../src/physics/kami.json' with { type: 'json' }
 import prior from '../../src/physics/closure.json' with { type: 'json' }
 import feed from '../../src/physics/infeed.json' with { type: 'json' }
+import prevSettle from '../../src/physics/settle.json' with { type: 'json' }
 import prevSqueeze from '../../src/physics/squeeze.json' with { type: 'json' }
 import prevReach from '../../src/physics/reach.json' with { type: 'json' }
 import prevTurn from '../../src/physics/turn.json' with { type: 'json' }
@@ -36,27 +37,33 @@ const initial = decodeKami(
   ),
   unpack('kami', kami.hash),
 )
-const settle = process.argv.includes('--settle')
+const nest = process.argv.includes('--nest')
+const settle = nest || process.argv.includes('--settle')
 const squeeze = settle || process.argv.includes('--squeeze')
 const reach = squeeze || process.argv.includes('--reach')
 const turn = reach || process.argv.includes('--turn')
 const more = turn || process.argv.includes('--infeed')
-const name = settle
-  ? 'settle'
-  : squeeze
-    ? 'squeeze'
-    : reach
-      ? 'reach'
-      : turn
-        ? 'turn'
-        : more
-          ? 'infeed'
-          : 'closure'
+const name = nest
+  ? 'nest'
+  : settle
+    ? 'settle'
+    : squeeze
+      ? 'squeeze'
+      : reach
+        ? 'reach'
+        : turn
+          ? 'turn'
+          : more
+            ? 'infeed'
+            : 'closure'
 const next = more ? extendKami(initial, unpack('closure', prior.hash)) : initial
 const afterFeed = turn ? extendKami(next, unpack('infeed', feed.hash)) : next
 const afterTurn = reach ? extendKami(afterFeed, unpack('turn', prevTurn.hash)) : afterFeed
 const afterReach = squeeze ? extendKami(afterTurn, unpack('reach', prevReach.hash)) : afterTurn
-const path = settle ? extendKami(afterReach, unpack('squeeze', prevSqueeze.hash)) : afterReach
+const afterSqueeze = settle
+  ? extendKami(afterReach, unpack('squeeze', prevSqueeze.hash))
+  : afterReach
+const path = nest ? extendKami(afterSqueeze, unpack('settle', prevSettle.hash)) : afterSqueeze
 const digest = hash(read(name))
 const full = extendKami(path, unpack(name, digest))
 const n = full.count - path.count,
@@ -124,17 +131,19 @@ const strains = knots.map((k) => {
 })
 console.log('RMS at knots', strains[0], strains.at(-1), Math.max(...strains.map((v) => v.volume)))
 const summary = {
-  parent: settle
-    ? prevSqueeze.hash
-    : squeeze
-      ? prevReach.hash
-      : reach
-        ? prevTurn.hash
-        : turn
-          ? feed.hash
-          : more
-            ? prior.hash
-            : kami.hash,
+  parent: nest
+    ? prevSettle.hash
+    : settle
+      ? prevSqueeze.hash
+      : squeeze
+        ? prevReach.hash
+        : reach
+          ? prevTurn.hash
+          : turn
+            ? feed.hash
+            : more
+              ? prior.hash
+              : kami.hash,
   hash: digest,
   gridHash,
   count,

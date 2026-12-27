@@ -24,6 +24,12 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Steps 9 and 17 · Can the paper tolerate a tighter fold?
+
+In `?mode=kami&layers=1`, select 慢放同步收拢. The next 28 intervals reduce the air area in the four-ply section from 92.60 to 67.53 mm². The wing tip remains 31.67 mm from its target.
+
+In `?mode=warp&space=1&laminate=1`, compare the two strain peaks. With two sliding interfaces inside the 72 μm sheet, the neck crop passes the layer probes. A finer scan still finds 37.15% extension at precrease and 45.62% compression at tuck. **The sheet remains open and physical feasibility is unresolved.** [Model, checks and reproduction](specs/NEST.md)
+
 ### Steps 9 and 17 · Where does the paper still deform?
 
 Open `?mode=kami&layers=1` and compare 调整前 with 看止点. Over 28 more spans after [the previous trial](specs/SQUEEZE.md), the total area between four plies in a 13.36 mm section falls from 108.20 to 92.60 mm². The bottom gap grows. The sheet still falls short of a flat petal fold.
