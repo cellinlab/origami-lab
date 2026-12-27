@@ -28,6 +28,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 and 只看提角. Compare 稳住颈尾 (restrained) with 放松颈尾 (looser). Each path passes continuous collision checks on the curved solid and the closed display mesh over 367 intervals. The restrained trial reduces peak movement of the other corners from 18.51 to 3.79 mm. The wing tip still misses the target by 43.86 mm. **The petal fold remains open. Physical feasibility is unverified.**
 
+### Follow the same corner from flat stock to the beak precrease
+
+Open `?mode=sequence&step=9` during the lift or `?mode=sequence&cut=1` for the eight-ply cross-section. Compare frames 72–73 and 324–325 at the 2% screening threshold. The revised winding and mesh follow the tutorial direction and pass continuous collision checks across 252 distinct intervals on this crop. **The material screen fails.** Compression at the inner probe reaches 94.87% during forced tightening. The crop stops after opening the precrease, before the inside reverse. See the [motion, rejected mesh and reproduction steps](specs/SEQUENCE.md).
+
 ### Test the petal and the beak in cross-section
 
 Open `?mode=feed` for the [step 17 slip comparison](specs/FEED.md). Choose 层序 to inspect the eight layers and 放大标记 to follow a material point. Allowing tangential motion reduces the peak mid-surface strain from 5.03% to at most 2% on this crop. The registered region keeps its sector order. Continuous collision checks clear 60 intervals. **The precrease stays open** with an 11.75 mm difference in spine heights. The tightest pre-existing return requires 84.52% outer strain at constant thickness.

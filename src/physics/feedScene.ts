@@ -15,11 +15,13 @@ import {
   LinearFilter,
   LinearMipMapLinearFilter,
 } from 'three'
+import { axialSign } from './wrap.ts'
 import { rig } from './rig.ts'
 import { drive, overlap, feedMesh, knots, witness, type Field } from './feed.ts'
 
 export function feedScene(host: HTMLElement, data: Field) {
   const { mesh, camera, scene, controls, center, draw, recenter, fit, dispose } = rig(host)
+  scene.scale.x = axialSign
   const paper = feedMesh()
   const { half, points, pairs } = paper
   const geometry = mesh.geometry
@@ -98,6 +100,7 @@ export function feedScene(host: HTMLElement, data: Field) {
     if (focus) center.copy(pins[0].position).lerp(pins[1].position, 0.5)
     else if (order) region.getCenter(center)
     else center.copy(mid)
+    center.multiply(scene.scale)
     recenter()
     fit(focus ? 0.43 : order ? 4.95 : box.getSize(new Vector3()).length() * 0.54)
   }

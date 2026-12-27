@@ -199,6 +199,9 @@ export function FeedView({ data }: { data: Field }) {
             </p>
           </div>
           <small>2% 是试算筛查线。纸纤维的压密、摩擦与回弹未标定。这里仅演示预折和展开。</small>
+          <a className="seq-link" href="?mode=sequence">
+            看七道折痕怎样形成和压紧 →
+          </a>
           <div className="wrap-links">
             <a href="?mode=wrap&step=17&cut=1">对照原八层截面</a>
             <a href="?mode=corner&step=17">内翻试折</a>

@@ -13,6 +13,8 @@ def check(index):
         if index == "feed"
         else Path(".work/wrap") / f"{index}.grid"
     )
+    if index in ("assemble", "squeeze"):
+        source = Path(".work/sequence") / f"{index}.grid"
     data = source.read_bytes()
     n, m, count = map(int, np.frombuffer(data, "<u4", 3))
     faces = np.asfortranarray(
@@ -58,9 +60,9 @@ def check(index):
         if not clear(a, b):
             raise ValueError(f"unresolved {index}/{i}")
         a = b
-        if i % 15 == 0:
+        if i % 15 == 0 or i == count:
             print(index, i, "clear", flush=True)
 
 
 for arg in sys.argv[1:] or range(5):
-    check(arg if arg == "feed" else int(arg))
+    check(arg if arg in {"feed", "assemble", "squeeze"} else int(arg))

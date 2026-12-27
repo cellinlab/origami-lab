@@ -108,3 +108,10 @@
     font-size: 11px;
   }
 }
+.wrap-lab .seq-link {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 15px;
+  font-weight: 600;
+  color: #145750;
+}

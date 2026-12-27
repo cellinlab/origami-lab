@@ -29,6 +29,10 @@ function develop(y: number) {
 }
 const x0 = develop(0)[3][0]
 const offsets = develop(x0 / (x0 - develop(1)[3][0]))
+// The corner chart measures positive angular offset towards negative
+// material y. Convert the left-handed (a,b,z) chart to the tutorial frame
+// with one fixed reflection, also applied to overlays and camera targets.
+export const axialSign = -1
 export type Base = { a: number; b: number; z: number }
 export function neck(pitch: number, extended = false) {
   if (!(pitch >= 0.08 && pitch <= 0.27)) throw RangeError('neck pitch')

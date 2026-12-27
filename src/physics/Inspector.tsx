@@ -76,6 +76,11 @@ export function Inspector({
               </a>
             )
           )}
+          {(step === 9 || step === 17) && (
+            <a className="body-link" href={'?mode=sequence&step=' + step}>
+              追踪同一纸角的七道回折与斜折 →
+            </a>
+          )}
           <div className="field">
             <svg viewBox="-1.44 -1.44 2.88 2.88" aria-label="原纸各面的主应变绝对值分布">
               <g aria-hidden="true" transform="rotate(45) scale(1 -1)">

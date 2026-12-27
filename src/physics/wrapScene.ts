@@ -1,4 +1,5 @@
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
+import { axialSign } from './wrap.ts'
 import { rig } from './rig.ts'
 import { cases, display, ticks } from './wrapMesh.ts'
 
@@ -47,7 +48,8 @@ export function wrapScene(host: HTMLElement) {
     pos.array.set(data)
     pos.needsUpdate = true
     const box = new Box3().setFromArray(data)
-    box.getCenter(center)
+    mesh.scale.x = cases[index].step === 17 ? axialSign : 1
+    box.getCenter(center).multiply(mesh.scale)
     const extent = box.getSize(new Vector3()).length() * 0.57
     recenter()
     if (fresh) reset('front')

@@ -6,12 +6,15 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'feed') {
+if (mode === 'feed' || mode === 'sequence') {
   root.render(<p role="status">正在核对原纸坐标…</p>)
   import('./physics/FeedView.tsx')
     .then(async ({ loadFeed, FeedView }) => {
       const data = await loadFeed()
-      root.render(<FeedView data={data} />)
+      if (mode === 'sequence') {
+        const { SequenceView } = await import('./physics/SequenceView.tsx')
+        root.render(<SequenceView data={data} />)
+      } else root.render(<FeedView data={data} />)
     })
     .catch((error) => {
       console.error(error)
