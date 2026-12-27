@@ -4,6 +4,7 @@ The soft terms propose a motion. Only check.cpp on the exported file
 determines whether the solid passes the continuous geometric checks.
 """
 
+import argparse
 import hashlib
 import json
 import struct
@@ -38,6 +39,7 @@ class Stage:
     iterations: int
     corner: float
     strength: float
+    inward: tuple[float, float, float] | None = None
     tip: float = 2.0
     window: int = 15
     radius: int = 26
@@ -130,6 +132,10 @@ class Squeeze:
 
 def drive(controls, stage):
     _, advance = solver(n, carry=True, band=stage, press=Squeeze())
+    if stage.inward:
+        a, b, (S, *_) = sample(1)
+        line = np.flatnonzero((a > 30) & (a < 70) & (abs(b) < 0.01))
+
     while len(controls) <= stage.end:
         Q = controls[-1]
         prev = controls[-2] if len(controls) > 1 else Q
@@ -147,6 +153,22 @@ def drive(controls, stage):
             * np.clip((abs(y) - 75) / 25, 0, 1)
             * np.clip((amp - 2) / 2, 0, 1)
         )
+        if stage.inward:
+            # Follow the inner edge near the midsection. Sample here
+            # only to set a drive gain, never to certify the layer count.
+            pull, rad, spread = stage.inward
+            fold = (S @ Q)[line]
+            first, second = fold[np.argsort(abs(fold[:, 2]))[:2]]
+            inset = first[0] + (second[0] - first[0]) * first[2] / (
+                first[2] - second[2]
+            )
+            dose = pull * max(0.4, min(1.0, (round(inset, 4) - 2.8) / 2.5))
+            pred[:, 0] -= (
+                dose
+                * np.sign(x)
+                * np.exp(-(((np.abs(x) - 51) / rad) ** 2) - (y / spread) ** 2)
+                * np.clip((abs(Q[:, 0]) - 1.6) / 3, 0, 1)
+            )
         z = advance(
             Q,
             stage.guide,
@@ -177,7 +199,7 @@ def initial():
     )
 
 
-def refine(controls, start, prefix=None):
+def refine(controls, start, prefix=None, *, guide=False):
     # Two temporal poles per proposal. Correct the two bands separately,
     # revisiting the shared knot only after the second band exists.
     early = prefix is None
@@ -198,11 +220,11 @@ def refine(controls, start, prefix=None):
     def fit(b):
         return fix(
             b,
-            g=0.01932 if early else 0.01930,
+            g=0.01932 if early and not guide else 0.01930,
             margin=0.00045,
             mu=1e-5,
             imax=130 if early else 110,
-            count=9 if early else 8,
+            count=10 if guide else 9 if early else 8,
             step=0.45,
         )
 
@@ -222,8 +244,12 @@ def refine(controls, start, prefix=None):
     return poses
 
 
-def export(controls):
-    poses = refine(controls, 24, refine(controls[:25], 0))
+def export(controls, guide=False):
+    poses = (
+        refine(controls, 0, guide=True)
+        if guide
+        else refine(controls, 24, refine(controls[:25], 0))
+    )
     delta = np.rint((poses - rest) * 2**22)
     if not np.all(np.abs(delta) < 2**31):
         raise ValueError("displacement out of range")
@@ -233,8 +259,27 @@ def export(controls):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--guide", action="store_true")
+    guided = parser.parse_args().guide
+    if guided:
+        root = Path(".work/guide")
     root.mkdir(parents=True, exist_ok=True)
     controls = [initial()]
-    drive(controls, Stage(24, 5, 1.44, 0.008, 0.15, 0.2, 0.026, 10, 0.4, 180))
-    drive(controls, Stage(44, 4, 2, 0.02, 0.1, 0.27, 0.032, 8, 0.53, 440))
-    export(controls)
+    if guided:
+        drive(
+            controls,
+            Stage(
+                10, 4, 1.44, 0.008, 0.15, 0.25, 0.026, 9, 0.4, 260, (1.5, 19.0, 14.0)
+            ),
+        )
+        drive(
+            controls,
+            Stage(
+                24, 4, 1.9, 0.008, 0.15, 0.30, 0.026, 9, 0.53, 260, (2.4, 21.0, 19.0)
+            ),
+        )
+    else:
+        drive(controls, Stage(24, 5, 1.44, 0.008, 0.15, 0.2, 0.026, 10, 0.4, 180))
+        drive(controls, Stage(44, 4, 2, 0.02, 0.1, 0.27, 0.032, 8, 0.53, 440))
+    export(controls, guided)

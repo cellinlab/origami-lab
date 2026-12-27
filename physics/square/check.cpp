@@ -204,7 +204,9 @@ struct Result {
   }
 };
 int main(int argc, char **argv) {
-  const bool layers = argc == 3 && std::string(argv[2]) == "--layers";
+  const bool guide = argc == 3 && std::string(argv[2]) == "--guide";
+  const bool layers =
+      guide || (argc == 3 && std::string(argv[2]) == "--layers");
   if (argc != 2 && argc != 4 && !layers)
     return 2;
   regression();
@@ -264,6 +266,18 @@ int main(int argc, char **argv) {
                     {72, 80, 18, 26, -1},
                     {86, 94, 31, 40, 1},
                     {90, 98, 73, 81, -1}}};
+  StackWindow filled{5,
+                     .1,
+                     {{26, 32, 20, 26, 1},
+                      {78, 82, 26, 29, -1},
+                      {82, 87, 30, 34, 1},
+                      {85, 91, 79, 85, -1}}};
+  constexpr int firstEnd = 2, lastStart = 10;
+  if (guide) {
+    if (count <= lastStart + 1)
+      throw std::runtime_error("short guidance");
+    centre.depth = filled.depth = 3;
+  }
   bool pass = true;
   const int start = press ? 1 : 0;
   for (int t = start; t < count; t++) {
@@ -301,13 +315,20 @@ int main(int argc, char **argv) {
             {u, v, diff(u, 4, width), diff(u, 1, width), diff(v, 1, width)});
       }
     if (layers) {
-      centre.check(patches, n, angle, t == start);
+      if (!guide || t < start + firstEnd)
+        centre.check(patches, n, angle, t == start);
+      if (guide && t >= start + lastStart)
+        filled.check(patches, n, angle, t == start + lastStart);
       side.check(patches, n, angle, t == start);
       if (t == count - 1) {
         printf("[");
-        centre.print();
+        centre.print(0, guide ? firstEnd : count - 1);
         printf(",");
-        side.print();
+        side.print(0, count - 1);
+        if (guide) {
+          printf(",");
+          filled.print(lastStart, count - 1);
+        }
         printf("]\n");
       }
       continue;

@@ -34,6 +34,8 @@ export function displayTrack(field: Square, n: number) {
 }
 
 type Probe = {
+  begin: number
+  end: number
   x: number
   radius: number
   layers: { box: number[]; sign: number; minDet: number; startZ: number[] }[]

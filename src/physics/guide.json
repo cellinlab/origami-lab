@@ -1,0 +1,308 @@
+{
+  "windows": [
+    {
+      "begin": 0,
+      "end": 2,
+      "x": 5,
+      "radius": 0.1,
+      "layers": [
+        {
+          "box": [
+            26,
+            32,
+            20,
+            26
+          ],
+          "sign": 1,
+          "minDet": 0.866698090047,
+          "startZ": [
+            6.9259915855,
+            6.92635059309
+          ]
+        },
+        {
+          "box": [
+            85,
+            91,
+            79,
+            85
+          ],
+          "sign": -1,
+          "minDet": 0.870302873642,
+          "startZ": [
+            -6.90295335625,
+            -6.90259863008
+          ]
+        }
+      ]
+    },
+    {
+      "begin": 0,
+      "end": 48,
+      "x": 15,
+      "radius": 0.5,
+      "layers": [
+        {
+          "box": [
+            31,
+            39,
+            14,
+            22
+          ],
+          "sign": 1,
+          "minDet": 0.869550186874,
+          "startZ": [
+            9.7307085404,
+            9.73177603587
+          ]
+        },
+        {
+          "box": [
+            72,
+            80,
+            18,
+            26
+          ],
+          "sign": -1,
+          "minDet": 0.939825690898,
+          "startZ": [
+            9.42447764012,
+            9.42573508739
+          ]
+        },
+        {
+          "box": [
+            86,
+            94,
+            31,
+            40
+          ],
+          "sign": 1,
+          "minDet": 0.940859821057,
+          "startZ": [
+            -9.39155488902,
+            -9.39038955664
+          ]
+        },
+        {
+          "box": [
+            90,
+            98,
+            73,
+            81
+          ],
+          "sign": -1,
+          "minDet": 0.872180247366,
+          "startZ": [
+            -9.70025977191,
+            -9.69922272799
+          ]
+        }
+      ]
+    },
+    {
+      "begin": 10,
+      "end": 48,
+      "x": 5,
+      "radius": 0.1,
+      "layers": [
+        {
+          "box": [
+            26,
+            32,
+            20,
+            26
+          ],
+          "sign": 1,
+          "minDet": 0.776771570621,
+          "startZ": [
+            6.71696073262,
+            6.71732667325
+          ]
+        },
+        {
+          "box": [
+            78,
+            82,
+            26,
+            29
+          ],
+          "sign": -1,
+          "minDet": 0.36508074858,
+          "startZ": [
+            1.94161737152,
+            1.94221754435
+          ]
+        },
+        {
+          "box": [
+            82,
+            87,
+            30,
+            34
+          ],
+          "sign": 1,
+          "minDet": 0.367020350787,
+          "startZ": [
+            -1.93985985667,
+            -1.93926228233
+          ]
+        },
+        {
+          "box": [
+            85,
+            91,
+            79,
+            85
+          ],
+          "sign": -1,
+          "minDet": 0.778250640892,
+          "startZ": [
+            -6.69603026566,
+            -6.69566834107
+          ]
+        }
+      ]
+    }
+  ],
+  "trace": [
+    {"step":9,"bound":1.1408898954818327},
+    {"step":17,"bound":0.8416917382891824}
+  ],
+  "hash": "538cea86f8aa1fe04998f29f156252ab1c143ee7487039e3e0b46a3f49f14e5a",
+  "predecessor": "08e236ca7bec7468aadd33367612ea237bbd1af24ad1723cf557d6e746cc2506",
+  "expandedHash": "65d6608f0aca778f0056cb04937393ea369706b4b4af7874c3e1573b31bf368c",
+  "gauge": 0.071,
+  "screen": 0.02,
+  "cells": 112,
+  "count": 48,
+  "angle": 1.5625,
+  "spacing": {
+    "at": 0,
+    "uv": [
+      [
+        130.936830918679,
+        64.150193423434
+      ],
+      [
+        133.807472594918,
+        88.374560243579
+      ]
+    ],
+    "rest": 24.39386257791704,
+    "sides": [
+      -1,
+      -1
+    ],
+    "minimum": 0.07255,
+    "cutoff": 5,
+    "separation": 0.07255837980692627
+  },
+  "mesh": {
+    "clearance": 0.00002,
+    "n": 160,
+    "triangles": 103680,
+    "hash": "e69ac4f0743e684a03db8a903ffdf21a456120cf066ce7f8c051055d296e9e68"
+  },
+  "samples": [
+    {"reach":17.711496698756328,"vertical":7.610688263740126,"height":46.081071956002255},
+    {"reach":17.619022979901217,"vertical":7.580140154791511,"height":46.037272612477835},
+    {"reach":17.46736741850706,"vertical":7.5319266486050775,"height":45.90226240142008},
+    {"reach":17.078984506824924,"vertical":7.413051520353542,"height":45.41837805923946},
+    {"reach":16.629234037034358,"vertical":7.275827731368052,"height":44.885288451384554},
+    {"reach":16.170740336300476,"vertical":7.135871369650394,"height":44.448714620016034},
+    {"reach":15.705982522952755,"vertical":6.9957196614360155,"height":44.05865386611261},
+    {"reach":15.224912463635631,"vertical":6.857519309950508,"height":43.65666534991681},
+    {"reach":14.743033748102842,"vertical":6.721494157125979,"height":43.2760451380707},
+    {"reach":14.274233026757713,"vertical":6.5922186320682234,"height":42.97234181170925},
+    {"reach":13.821411871368554,"vertical":6.46706370414341,"height":42.702283435022295},
+    {"reach":13.419431605945451,"vertical":6.351641227922369,"height":42.52254334151755},
+    {"reach":13.034787135112492,"vertical":6.239494260935187,"height":42.358163231120955},
+    {"reach":12.66864567013734,"vertical":6.130717146296611,"height":42.16502560349771},
+    {"reach":12.322534138526505,"vertical":6.024176283135867,"height":41.97498154384378},
+    {"reach":12.038039323477156,"vertical":5.923210591198537,"height":41.83015883293522},
+    {"reach":11.781206149866616,"vertical":5.8249578267439315,"height":41.69660470508191},
+    {"reach":11.57340304400014,"vertical":5.731981104291575,"height":41.580603148573786},
+    {"reach":11.381827315919242,"vertical":5.641525907769676,"height":41.47864021881172},
+    {"reach":11.206131384449286,"vertical":5.555880821534197,"height":41.39396040357374},
+    {"reach":11.015038917582768,"vertical":5.470371530132583,"height":41.3090023765697},
+    {"reach":10.746480068795531,"vertical":5.380595524122745,"height":41.21097026224736},
+    {"reach":10.460375784844592,"vertical":5.290851205708106,"height":41.11582618208254},
+    {"reach":10.181555987628947,"vertical":5.205500705495343,"height":41.04531208442681},
+    {"reach":9.928199692025649,"vertical":5.12584382197303,"height":40.98849924780208},
+    {"reach":9.769412918344006,"vertical":5.06456800865838,"height":40.96303612731573},
+    {"reach":9.639047034481475,"vertical":5.009340755486253,"height":40.944421467277635},
+    {"reach":9.52779539990136,"vertical":4.959926381276044,"height":40.92859923108831},
+    {"reach":9.41096071303927,"vertical":4.910705980448122,"height":40.91242800619856},
+    {"reach":9.25267873550939,"vertical":4.856448777416657,"height":40.89207023029951},
+    {"reach":9.07561725942006,"vertical":4.800536991390227,"height":40.869415469460904},
+    {"reach":8.864885388821781,"vertical":4.743044013347209,"height":40.84174932768504},
+    {"reach":8.644036983019094,"vertical":4.685930451981873,"height":40.81320376168335},
+    {"reach":8.41639274922717,"vertical":4.631914758140704,"height":40.786169668965904},
+    {"reach":8.187368751796727,"vertical":4.579562146475335,"height":40.75947320159581},
+    {"reach":7.959621523386225,"vertical":4.5307633866970125,"height":40.73262678172198},
+    {"reach":7.731906243065306,"vertical":4.483602962128952,"height":40.70438897702672},
+    {"reach":7.503042588752041,"vertical":4.439442132478934,"height":40.670742177730425},
+    {"reach":7.274279778875005,"vertical":4.396695802729861,"height":40.63616685101479},
+    {"reach":7.047067967950618,"vertical":4.356607542114538,"height":40.60656908478519},
+    {"reach":6.820817838233252,"vertical":4.317775213176876,"height":40.579228295476916},
+    {"reach":6.596864023815034,"vertical":4.281308025242437,"height":40.55372958093394},
+    {"reach":6.373777562942083,"vertical":4.246026283181786,"height":40.52907865915793},
+    {"reach":6.151863101576639,"vertical":4.213121492674365,"height":40.50597874501345},
+    {"reach":5.93054764040023,"vertical":4.181088914594581,"height":40.48402331117359},
+    {"reach":5.710456043602561,"vertical":4.1501678947048966,"height":40.465094235898036},
+    {"reach":5.491741106586744,"vertical":4.119856023246916,"height":40.447904527246514},
+    {"reach":5.277308942111976,"vertical":4.090869012926886,"height":40.43464856458982},
+    {"reach":5.063947519891105,"vertical":4.062213395601487,"height":40.42237296453257}
+  ],
+  "spans": [
+    {"envelope":46.1588662167,"i":0,"cells":48954,"depth":8,"unresolved":0,"lower":0.980000082739,"upper":1.0199958345,"projection":-1.01118773962,"curvatureBound":0.520029589971,"tangentMargin":-1,"corner":9.17535222822,"center":9.19283099358,"drift":25.6251762947,"clear":1,"radius":3.51404387385,"pairs":76062,"near":62050,"far":302083,"sub":17,"room":1,"extent":46.1155654379},
+    {"envelope":46.1155654379,"i":1,"cells":50688,"depth":8,"unresolved":0,"lower":0.980000133557,"upper":1.01999794877,"projection":-1.00929735559,"curvatureBound":0.51789900015,"tangentMargin":-1,"corner":9.12964568594,"center":9.20439134313,"drift":25.5792531932,"clear":1,"radius":3.52965464043,"pairs":76430,"near":62050,"far":279020,"sub":14,"room":1,"extent":45.9863886623},
+    {"envelope":45.9863886623,"i":2,"cells":58200,"depth":9,"unresolved":0,"lower":0.980000011624,"upper":1.01999453192,"projection":-1.00599791021,"curvatureBound":0.516891075597,"tangentMargin":-1,"corner":9.05463059365,"center":9.20125389371,"drift":25.4625080454,"clear":1,"radius":3.53559860067,"pairs":78126,"near":62050,"far":263116,"sub":13,"room":1,"extent":45.5171014988},
+    {"envelope":45.5171014988,"i":3,"cells":62516,"depth":9,"unresolved":0,"lower":0.980000003542,"upper":1.01999652659,"projection":-1.00155280667,"curvatureBound":0.517986106868,"tangentMargin":-1,"corner":8.86242950096,"center":9.17400625951,"drift":25.0637763011,"clear":1,"radius":3.52747326143,"pairs":78402,"near":62050,"far":234148,"sub":13,"room":1,"extent":44.9985094638},
+    {"envelope":44.9985094638,"i":4,"cells":63882,"depth":8,"unresolved":0,"lower":0.980000007759,"upper":1.01999455804,"projection":-1.00162718422,"curvatureBound":0.519284920077,"tangentMargin":-1,"corner":8.63953949464,"center":9.13624654706,"drift":24.5998902414,"clear":1,"radius":3.51834205205,"pairs":78054,"near":62050,"far":221389,"sub":13,"room":1,"extent":44.5723464862},
+    {"envelope":44.5723464862,"i":5,"cells":66836,"depth":9,"unresolved":0,"lower":0.980000018624,"upper":1.01999980659,"projection":-1.00235268261,"curvatureBound":0.520719087461,"tangentMargin":-1,"corner":8.4106162947,"center":9.09210932085,"drift":24.1490453944,"clear":1,"radius":3.50820709003,"pairs":78142,"near":62050,"far":221376,"sub":13,"room":1,"extent":44.2110858061},
+    {"envelope":44.2110858061,"i":6,"cells":74452,"depth":9,"unresolved":0,"lower":0.980000119781,"upper":1.01999979684,"projection":-1.00243036422,"curvatureBound":0.522287554751,"tangentMargin":-1,"corner":8.17818371901,"center":9.0456934775,"drift":23.685399424,"clear":1,"radius":3.49761283236,"pairs":78646,"near":62050,"far":227929,"sub":13,"room":1,"extent":43.8188088703},
+    {"envelope":43.8188088703,"i":7,"cells":78540,"depth":10,"unresolved":0,"lower":0.980000069691,"upper":1.01999837095,"projection":-1.00163189185,"curvatureBound":0.523869898875,"tangentMargin":-1,"corner":7.93753780521,"center":8.99654067717,"drift":23.2624794632,"clear":1,"radius":3.4874828387,"pairs":78782,"near":62050,"far":232652,"sub":13,"room":1,"extent":43.4449700594},
+    {"envelope":43.4449700594,"i":8,"cells":83134,"depth":10,"unresolved":0,"lower":0.980000091839,"upper":1.01999900794,"projection":-1.00411166415,"curvatureBound":0.52502768413,"tangentMargin":-1,"corner":7.69609177783,"center":8.94773459927,"drift":22.9363675256,"clear":1,"radius":3.48012714637,"pairs":78410,"near":62050,"far":238075,"sub":14,"room":1,"extent":43.128545659},
+    {"envelope":43.128545659,"i":9,"cells":85150,"depth":10,"unresolved":0,"lower":0.980000031351,"upper":1.01999696998,"projection":-1.00698193459,"curvatureBound":0.526002435118,"tangentMargin":-1,"corner":7.45930091568,"center":8.90305260206,"drift":22.692899127,"clear":1,"radius":3.47400170902,"pairs":78270,"near":62050,"far":250750,"sub":14,"room":1,"extent":42.8653069287},
+    {"envelope":42.8653069287,"i":10,"cells":80536,"depth":10,"unresolved":0,"lower":0.980000290396,"upper":1.01999328205,"projection":-1.00762682411,"curvatureBound":0.526426769742,"tangentMargin":-1,"corner":7.22943486205,"center":8.86227230503,"drift":22.4914073393,"clear":1,"radius":3.4695712333,"pairs":77810,"near":62050,"far":261523,"sub":14,"room":1,"extent":42.6757232828},
+    {"envelope":42.6757232828,"i":11,"cells":82432,"depth":10,"unresolved":0,"lower":0.980000011845,"upper":1.01999954238,"projection":-1.00709838448,"curvatureBound":0.526699131151,"tangentMargin":-1,"corner":7.02243362254,"center":8.83297441675,"drift":22.3549611693,"clear":1,"radius":3.46864076725,"pairs":77878,"near":62050,"far":273791,"sub":14,"room":1,"extent":42.5032772992},
+    {"envelope":42.5032772992,"i":12,"cells":87968,"depth":10,"unresolved":0,"lower":0.980000086566,"upper":1.01999970038,"projection":-1.00699213178,"curvatureBound":0.526824074089,"tangentMargin":-1,"corner":6.82328165932,"center":8.80460233651,"drift":22.2454055281,"clear":1,"radius":3.46773449301,"pairs":78258,"near":62050,"far":290288,"sub":14,"room":1,"extent":42.3022823973},
+    {"envelope":42.3022823973,"i":13,"cells":90176,"depth":10,"unresolved":0,"lower":0.980000005743,"upper":1.01999783007,"projection":-1.0065027321,"curvatureBound":0.526948947688,"tangentMargin":-1,"corner":6.63267670146,"center":8.76845135121,"drift":22.1492460918,"clear":1,"radius":3.46697992981,"pairs":78318,"near":62050,"far":306042,"sub":14,"room":1,"extent":42.1144006097},
+    {"envelope":42.1144006097,"i":14,"cells":88546,"depth":11,"unresolved":0,"lower":0.980000063756,"upper":1.0199983827,"projection":-1.00902426497,"curvatureBound":0.526996690653,"tangentMargin":-1,"corner":6.45206440322,"center":8.7325242211,"drift":22.0643415139,"clear":1,"radius":3.46681812152,"pairs":78226,"near":62050,"far":317445,"sub":14,"room":1,"extent":41.9539613239},
+    {"envelope":41.9539613239,"i":15,"cells":89996,"depth":11,"unresolved":0,"lower":0.980000030169,"upper":1.01999884216,"projection":-1.00918108699,"curvatureBound":0.527054347728,"tangentMargin":-1,"corner":6.30287631509,"center":8.70527132182,"drift":21.996464067,"clear":1,"radius":3.46666067758,"pairs":78166,"near":62050,"far":328525,"sub":14,"room":1,"extent":41.8064025777},
+    {"envelope":41.8064025777,"i":16,"cells":89986,"depth":10,"unresolved":0,"lower":0.980000000811,"upper":1.01999987355,"projection":-1.00925727288,"curvatureBound":0.527067506343,"tangentMargin":-1,"corner":6.16818226957,"center":8.68108219621,"drift":21.9396181433,"clear":1,"radius":3.46641555821,"pairs":78146,"near":62050,"far":334878,"sub":14,"room":1,"extent":41.6940941108},
+    {"envelope":41.6940941108,"i":17,"cells":91290,"depth":10,"unresolved":0,"lower":0.980000132379,"upper":1.01999206593,"projection":-1.00930032592,"curvatureBound":0.527040130035,"tangentMargin":-1,"corner":6.06004056573,"center":8.66047413532,"drift":21.9057491067,"clear":1,"radius":3.46635725622,"pairs":78178,"near":62050,"far":338842,"sub":14,"room":1,"extent":41.5899415461},
+    {"envelope":41.5899415461,"i":18,"cells":91596,"depth":10,"unresolved":0,"lower":0.980000069114,"upper":1.0199988264,"projection":-1.00648737146,"curvatureBound":0.527022426372,"tangentMargin":-1,"corner":5.96066942509,"center":8.64108405341,"drift":21.8769614304,"clear":1,"radius":3.46659768963,"pairs":78154,"near":62050,"far":338862,"sub":14,"room":1,"extent":41.5039106767},
+    {"envelope":41.5039106767,"i":19,"cells":92638,"depth":10,"unresolved":0,"lower":0.980000051649,"upper":1.01999704414,"projection":-1.00654333967,"curvatureBound":0.527027066068,"tangentMargin":-1,"corner":5.86982516209,"center":8.62298513613,"drift":21.8558167795,"clear":1,"radius":3.4664156967,"pairs":78234,"near":62050,"far":332808,"sub":14,"room":1,"extent":41.4184037342},
+    {"envelope":41.4184037342,"i":20,"cells":93364,"depth":9,"unresolved":0,"lower":0.980000114363,"upper":1.01999897191,"projection":-1.00843105252,"curvatureBound":0.527595812197,"tangentMargin":-1,"corner":5.77196415891,"center":8.60301221792,"drift":21.835492449,"clear":1,"radius":3.46168047928,"pairs":78634,"near":62050,"far":289733,"sub":14,"room":1,"extent":41.3136220006},
+    {"envelope":41.3136220006,"i":21,"cells":95152,"depth":9,"unresolved":0,"lower":0.980000099553,"upper":1.01999792502,"projection":-1.01007172027,"curvatureBound":0.528225135589,"tangentMargin":-1,"corner":5.63754392371,"center":8.57425180018,"drift":21.8071511249,"clear":1,"radius":3.45761972039,"pairs":78358,"near":62050,"far":226935,"sub":13,"room":1,"extent":41.2106644251},
+    {"envelope":41.2106644251,"i":22,"cells":95932,"depth":9,"unresolved":0,"lower":0.980000083619,"upper":1.0199983162,"projection":-1.00959435585,"curvatureBound":0.528708330484,"tangentMargin":-1,"corner":5.49485259899,"center":8.54537454409,"drift":21.7821273932,"clear":1,"radius":3.45372282623,"pairs":77934,"near":62050,"far":200064,"sub":13,"room":1,"extent":41.1363293846},
+    {"envelope":41.1363293846,"i":23,"cells":96054,"depth":9,"unresolved":0,"lower":0.980000303444,"upper":1.01999776845,"projection":-1.00952634435,"curvatureBound":0.529021317187,"tangentMargin":-1,"corner":5.35537149927,"center":8.52481204101,"drift":21.7761997931,"clear":1,"radius":3.45272272987,"pairs":77574,"near":62050,"far":197231,"sub":12,"room":1,"extent":41.0818290608},
+    {"envelope":41.0818290608,"i":24,"cells":92128,"depth":9,"unresolved":0,"lower":0.980000020575,"upper":1.01999936952,"projection":-1.0094205014,"curvatureBound":0.529115014392,"tangentMargin":-1,"corner":5.22849697191,"center":8.50834926462,"drift":21.7784378742,"clear":1,"radius":3.4523485724,"pairs":76962,"near":62050,"far":196501,"sub":12,"room":1,"extent":41.0526813652},
+    {"envelope":41.0526813652,"i":25,"cells":91560,"depth":9,"unresolved":0,"lower":0.98000005496,"upper":1.01999829655,"projection":-1.00929488804,"curvatureBound":0.529154157807,"tangentMargin":-1,"corner":5.14863301367,"center":8.49996881624,"drift":21.7802209069,"clear":1,"radius":3.45181287617,"pairs":76822,"near":62050,"far":198109,"sub":11,"room":1,"extent":41.0309372288},
+    {"envelope":41.0309372288,"i":26,"cells":91660,"depth":9,"unresolved":0,"lower":0.980000209522,"upper":1.01999484255,"projection":-1.00917875598,"curvatureBound":0.529180248012,"tangentMargin":-1,"corner":5.08291838489,"center":8.49399314596,"drift":21.782563081,"clear":1,"radius":3.45133633721,"pairs":76714,"near":62050,"far":198235,"sub":11,"room":1,"extent":41.0134555485},
+    {"envelope":41.0134555485,"i":27,"cells":92462,"depth":9,"unresolved":0,"lower":0.980000044695,"upper":1.0199993007,"projection":-1.00912063002,"curvatureBound":0.529213783718,"tangentMargin":-1,"corner":5.02678782851,"center":8.48955618503,"drift":21.7869138238,"clear":1,"radius":3.45089711077,"pairs":76766,"near":62050,"far":200526,"sub":11,"room":1,"extent":40.9958309407},
+    {"envelope":40.9958309407,"i":28,"cells":94874,"depth":9,"unresolved":0,"lower":0.980000042494,"upper":1.01999897362,"projection":-1.0090953622,"curvatureBound":0.529285310114,"tangentMargin":-1,"corner":4.96785673871,"center":8.48469066229,"drift":21.7986139458,"clear":1,"radius":3.45028114759,"pairs":77122,"near":62050,"far":203284,"sub":11,"room":1,"extent":40.9733722284},
+    {"envelope":40.9733722284,"i":29,"cells":96682,"depth":9,"unresolved":0,"lower":0.980000044909,"upper":1.01999924261,"projection":-1.00923553855,"curvatureBound":0.52936802078,"tangentMargin":-1,"corner":4.88813040937,"center":8.47657139705,"drift":21.8155795713,"clear":1,"radius":3.44971943824,"pairs":77394,"near":62050,"far":206832,"sub":11,"room":1,"extent":40.9486581736},
+    {"envelope":40.9486581736,"i":30,"cells":99608,"depth":9,"unresolved":0,"lower":0.980000082316,"upper":1.01999955371,"projection":-1.00990849333,"curvatureBound":0.529453961205,"tangentMargin":-1,"corner":4.79887408738,"center":8.46714626911,"drift":21.8923699261,"clear":1,"radius":3.44921141967,"pairs":77702,"near":62050,"far":210018,"sub":11,"room":1,"extent":40.9197510864},
+    {"envelope":40.9197510864,"i":31,"cells":101432,"depth":9,"unresolved":0,"lower":0.9800002146,"upper":1.01999102606,"projection":-1.0103107161,"curvatureBound":0.529535403953,"tangentMargin":-1,"corner":4.69222610725,"center":8.45575189421,"drift":21.9720782868,"clear":1,"radius":3.44964786181,"pairs":77858,"near":62050,"far":212615,"sub":12,"room":1,"extent":40.890138872},
+    {"envelope":40.890138872,"i":32,"cells":102696,"depth":9,"unresolved":0,"lower":0.980000118765,"upper":1.01999934491,"projection":-1.01054789557,"curvatureBound":0.529581803359,"tangentMargin":-1,"corner":4.58027520148,"center":8.44421997828,"drift":22.0500458402,"clear":1,"radius":3.44895013487,"pairs":78062,"near":62050,"far":216703,"sub":12,"room":1,"extent":40.8619076574},
+    {"envelope":40.8619076574,"i":33,"cells":104000,"depth":9,"unresolved":0,"lower":0.980000001214,"upper":1.01999918421,"projection":-1.0097032088,"curvatureBound":0.529607014262,"tangentMargin":-1,"corner":4.46440417956,"center":8.43410982518,"drift":22.1269231923,"clear":1,"radius":3.44848556009,"pairs":78018,"near":62050,"far":222391,"sub":12,"room":1,"extent":40.8345209944},
+    {"envelope":40.8345209944,"i":34,"cells":104956,"depth":9,"unresolved":0,"lower":0.980000177224,"upper":1.0199993612,"projection":-1.01013686806,"curvatureBound":0.529610320215,"tangentMargin":-1,"corner":4.34761174582,"center":8.42473733476,"drift":22.1991790623,"clear":1,"radius":3.44944815696,"pairs":78126,"near":62050,"far":230616,"sub":12,"room":1,"extent":40.8077870043},
+    {"envelope":40.8077870043,"i":35,"cells":105858,"depth":9,"unresolved":0,"lower":0.980000030976,"upper":1.01999948615,"projection":-1.01066349491,"curvatureBound":0.529601639733,"tangentMargin":-1,"corner":4.23096621364,"center":8.41689479181,"drift":22.2697864785,"clear":1,"radius":3.44767432573,"pairs":78242,"near":62050,"far":237289,"sub":12,"room":1,"extent":40.7793241705},
+    {"envelope":40.7793241705,"i":36,"cells":106944,"depth":9,"unresolved":0,"lower":0.980000052541,"upper":1.01999975113,"projection":-1.01119573732,"curvatureBound":0.529588079378,"tangentMargin":-1,"corner":4.11405221641,"center":8.409587333,"drift":22.3369549053,"clear":1,"radius":3.4477612379,"pairs":78270,"near":62050,"far":242378,"sub":12,"room":1,"extent":40.7446894744},
+    {"envelope":40.7446894744,"i":37,"cells":108024,"depth":9,"unresolved":0,"lower":0.980000024727,"upper":1.01999907338,"projection":-1.01183912896,"curvatureBound":0.529580687327,"tangentMargin":-1,"corner":3.99584744075,"center":8.40288983281,"drift":22.4026186,"clear":1,"radius":3.44807648393,"pairs":78342,"near":62050,"far":249043,"sub":12,"room":1,"extent":40.7087198991},
+    {"envelope":40.7087198991,"i":38,"cells":108720,"depth":9,"unresolved":0,"lower":0.980000015273,"upper":1.01999887968,"projection":-1.01230418088,"curvatureBound":0.529578311282,"tangentMargin":-1,"corner":3.87743631833,"center":8.3966249652,"drift":22.4644808083,"clear":1,"radius":3.44845116596,"pairs":78418,"near":62050,"far":253276,"sub":13,"room":1,"extent":40.6736080656},
+    {"envelope":40.6736080656,"i":39,"cells":109178,"depth":9,"unresolved":0,"lower":0.980000001365,"upper":1.01999984034,"projection":-1.01263975971,"curvatureBound":0.529574945786,"tangentMargin":-1,"corner":3.75944523443,"center":8.391480804,"drift":22.5249509535,"clear":1,"radius":3.4486653892,"pairs":78422,"near":62050,"far":255779,"sub":13,"room":1,"extent":40.6391880875},
+    {"envelope":40.6391880875,"i":40,"cells":109308,"depth":9,"unresolved":0,"lower":0.98000010036,"upper":1.0199983294,"projection":-1.01268733005,"curvatureBound":0.529567678323,"tangentMargin":-1,"corner":3.65739550727,"center":8.38670725343,"drift":22.5826775561,"clear":1,"radius":3.44952054538,"pairs":78418,"near":62050,"far":256128,"sub":13,"room":1,"extent":40.6066669103},
+    {"envelope":40.6066669103,"i":41,"cells":109852,"depth":9,"unresolved":0,"lower":0.980000030598,"upper":1.01999966892,"projection":-1.0125790703,"curvatureBound":0.529554318062,"tangentMargin":-1,"corner":3.64311875145,"center":8.38229426682,"drift":22.6391518225,"clear":1,"radius":3.44904786418,"pairs":78478,"near":62050,"far":257337,"sub":13,"room":1,"extent":40.5753142049},
+    {"envelope":40.5753142049,"i":42,"cells":110476,"depth":8,"unresolved":0,"lower":0.980000047651,"upper":1.0199993124,"projection":-1.01240405221,"curvatureBound":0.529561270646,"tangentMargin":-1,"corner":3.62933751706,"center":8.37801465333,"drift":22.692570159,"clear":1,"radius":3.44880639062,"pairs":78458,"near":62050,"far":257734,"sub":13,"room":1,"extent":40.5505825053},
+    {"envelope":40.5505825053,"i":43,"cells":111076,"depth":8,"unresolved":0,"lower":0.980000050455,"upper":1.01999709018,"projection":-1.01213263125,"curvatureBound":0.529574788598,"tangentMargin":-1,"corner":3.61634652318,"center":8.3739088536,"drift":22.7443633101,"clear":1,"radius":3.44980656853,"pairs":78494,"near":62050,"far":258308,"sub":13,"room":1,"extent":40.529521438},
+    {"envelope":40.529521438,"i":44,"cells":111484,"depth":9,"unresolved":0,"lower":0.980000059659,"upper":1.01999484727,"projection":-1.01188022662,"curvatureBound":0.529575617787,"tangentMargin":-1,"corner":3.60368577556,"center":8.37012010864,"drift":22.792067382,"clear":1,"radius":3.44946917849,"pairs":78566,"near":62050,"far":257367,"sub":13,"room":1,"extent":40.5122633944},
+    {"envelope":40.5122633944,"i":45,"cells":112066,"depth":9,"unresolved":0,"lower":0.98000008441,"upper":1.01999999919,"projection":-1.0117718618,"curvatureBound":0.529566237664,"tangentMargin":-1,"corner":3.59147140646,"center":8.36742559899,"drift":22.8369480111,"clear":1,"radius":3.44926349513,"pairs":78638,"near":62050,"far":254618,"sub":13,"room":1,"extent":40.4970891115},
+    {"envelope":40.4970891115,"i":46,"cells":113572,"depth":10,"unresolved":0,"lower":0.980000080675,"upper":1.0199990947,"projection":-1.01185819168,"curvatureBound":0.529549303582,"tangentMargin":-1,"corner":3.57947395358,"center":8.36505493241,"drift":22.8741407552,"clear":1,"radius":3.44984734652,"pairs":78794,"near":62050,"far":258224,"sub":14,"room":1,"extent":40.4864473424},
+    {"envelope":40.4864473424,"i":47,"cells":114146,"depth":10,"unresolved":0,"lower":0.98000027935,"upper":1.01999899578,"projection":-1.01201801408,"curvatureBound":0.529524683241,"tangentMargin":-1,"corner":3.56781708635,"center":8.36288686644,"drift":22.9095423449,"clear":1,"radius":3.44819584057,"pairs":78778,"near":62050,"far":264059,"sub":14,"room":1,"extent":40.4769386443}
+  ]
+}

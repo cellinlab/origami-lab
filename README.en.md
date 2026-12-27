@@ -30,7 +30,7 @@ Open `?mode=prefold&step=1` for the [four pre-folds](specs/PREFOLD.md). Try diff
 
 Open `?mode=prefold&step=6` to compare cross-sections and map the deviation from the tutorial. **Continuous geometric checks reach 95.37% of the step 6 timeline.** The two pairs of corners are still 17.71 and 7.61 mm apart. The bowed sheet spans about 46 mm in the closing direction. Select 放大止点间隙 to inspect a gap of about 0.07256 mm between regions at least 5 mm apart on the original paper. See the [continuous surface, collision checks and mesh errors](specs/SQUARE.md).
 
-Open `?mode=prefold&step=6&press=1` to [lower the arch](specs/PRESS.md). No intersections were found over 88 more intervals. The height bound drops from 46.16 to 37.71 mm. The central section still has only two plies 5 mm from the centreline and four at 15 mm. The square base remains open.
+Open `?mode=prefold&step=6&press=1&guide=1` to [guide the inner folds](specs/PRESS.md). The central window 5 mm off the centreline now changes from two to four plies. The sheet remains about 40 mm high. Compare the other path, which lowers the arch to about 38 mm but leaves two plies in that window. Both motions passed collision checks. Neither completes the square base.
 
 Track the same four material points into the independent trials for steps 9 and 17. The [local rigid patch](specs/FIBERS.md) preserves thickness and lengths. It is a local target.
 

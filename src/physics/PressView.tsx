@@ -8,7 +8,11 @@ import { displayTrack, locateLayers, sectionPath } from './press.ts'
 import { decodePress, skinPair, type Square, type SquareState } from './square.ts'
 import { verifyHash } from './playback.ts'
 import before from './square.json' with { type: 'json' }
-import report from './press.json' with { type: 'json' }
+import pressing from './press.json' with { type: 'json' }
+import guided from './guide.json' with { type: 'json' }
+
+const guide = new URLSearchParams(location.search).get('guide') === '1'
+const report = guide ? guided : pressing
 
 const { count, spacing: gap, spans, samples } = report
 const radius = 150 / Math.SQRT2
@@ -29,7 +33,7 @@ export async function loadPress() {
   }
   const [original, bytes] = await Promise.all([
     read('square', before.hash),
-    read('press', report.hash),
+    read(guide ? 'guide' : 'press', report.hash),
   ])
   const field = decodePress(original, bytes)
   if (
@@ -44,15 +48,28 @@ export async function loadPress() {
   return field
 }
 
-function StackSection({ surface, path }: { surface: SquareState; path: string }) {
+function StackSection({
+  surface,
+  path,
+  phase,
+  seek,
+}: {
+  surface: SquareState
+  path: string
+  phase: number
+  seek: (q: number) => void
+}) {
   const [index, setIndex] = useState(0)
-  const probe = report.windows[index]
-  const hits = locateLayers(surface, report.cells, probe)
+  const x = report.windows[index].x
+  const probe = report.windows.find((w) => w.x === x && phase >= w.begin && phase <= w.end)
+  const hits = probe ? locateLayers(surface, report.cells, probe) : []
+  const changing = guide && index === 0
+  const entry = guided.windows[2].begin
   return (
     <>
       <h3>内侧两层收到哪里了</h3>
       <div className="preset axes">
-        {report.windows.map((w, i) => (
+        {report.windows.slice(0, 2).map((w, i) => (
           <button key={i} aria-pressed={index === i} onClick={() => setIndex(i)}>
             距中线 {w.x} mm
           </button>
@@ -61,28 +78,51 @@ function StackSection({ surface, path }: { surface: SquareState; path: string })
       <svg
         viewBox="-30 -15 60 30"
         role="img"
-        aria-label={'中部截面，距中线 ' + probe.x + ' 毫米处有 ' + hits.length + ' 层'}
+        aria-label={
+          '中部截面，距中线 ' +
+          x +
+          (probe ? ' 毫米处有 ' + hits.length + ' 层' : ' 毫米处内层正在经过')
+        }
       >
         <path d="M0 -15V15" stroke="#c3bbae" strokeWidth=".25" strokeDasharray="1 1" />
         <path d={path} stroke="#53453c" fill="none" strokeWidth=".23" strokeLinecap="round" />
-        <path d={'M' + probe.x + ' -15V15'} stroke="#128481" strokeWidth=".3" />
+        <path d={'M' + x + ' -15V15'} stroke="#128481" strokeWidth=".3" />
         {hits.map((hit, i) => (
-          <circle key={i} cx={probe.x} cy={-hit.z} r=".43" fill="#cc331e" />
+          <circle key={i} cx={x} cy={-hit.z} r=".43" fill="#cc331e" />
         ))}
       </svg>
       <div className="body-line">
-        压合全程 / 教程目标<b className={index === 0 ? 'body-risk' : ''}>{hits.length} 层 / 4 层</b>
+        {changing ? '本段' : '压合全程'} / 教程目标
+        <b className={hits.length !== 4 ? 'body-risk' : ''}>
+          {probe ? hits.length + ' 层' : '过渡中'} / 4 层
+        </b>
       </div>
-      <small>
-        从纸张侧面看中段截线，绿线穿过的纸层由上到下为{' '}
-        {hits.map((h) => (h.sign > 0 ? '正面' : '反面')).join('、')} 朝上。读数覆盖测线周围边长{' '}
-        {2 * probe.radius} mm 的区域。
-      </small>
-      <p>
-        {index === 0
-          ? '两片内层还没到达这里，双正方形仍未合拢。'
-          : '这里已经有四层，内外层次序在压合过程中保持不变。'}
-      </p>
+      {probe ? (
+        <small>
+          从纸张侧面看中段截线，绿线穿过的纸层由上到下为{' '}
+          {hits.map((h) => (h.sign > 0 ? '正面' : '反面')).join('、')} 朝上。读数覆盖测线周围边长{' '}
+          {2 * probe.radius} mm 的区域。
+        </small>
+      ) : (
+        <small>
+          内折边正在经过绿线，测区内的层数可能不同。这一段只显示截线，不给出统一层数。整纸碰撞检测仍覆盖全程。
+        </small>
+      )}
+      {changing ? (
+        <>
+          <div className="square-compare">
+            <button onClick={() => seek(guided.windows[0].end / count)}>内层到达前</button>
+            <button onClick={() => seek(entry / count)}>查看四层</button>
+          </div>
+          <p>第 {entry} 帧起，这里保持四层。只压低拱顶时，同一位置始终只有两层。</p>
+        </>
+      ) : (
+        <p>
+          {index === 0
+            ? '两片内层还没到达这里，双正方形仍未合拢。'
+            : '这里已经有四层，内外层次序在压合过程中保持不变。'}
+        </p>
+      )}
     </>
   )
 }
@@ -96,7 +136,7 @@ function HeightChart({ q }: { q: number }) {
       className="press-chart"
       viewBox="0 0 300 130"
       role="img"
-      aria-label="整张纸的高度上界从 46.16 毫米降至 37.71 毫米"
+      aria-label={'整张纸的高度上界从 46.16 毫米降至 ' + up(spans.at(-1)!.extent) + ' 毫米'}
     >
       {[46, 42, 38].map((v) => (
         <g key={v}>
@@ -130,7 +170,9 @@ function HeightChart({ q }: { q: number }) {
 }
 
 export function PressView({ field }: { field: Square }) {
-  const [q, setQ] = useState(0)
+  const [q, setQ] = useState(() =>
+    new URLSearchParams(location.search).get('end') === '1' ? 1 : 0,
+  )
   const [play, setPlay] = useState(false)
   const [detail, setDetail] = useState(false)
   const [heat, setHeat] = useState(false)
@@ -201,7 +243,10 @@ export function PressView({ field }: { field: Square }) {
           折纸实验室
         </h1>
         <nav>
-          <a aria-current="page" href="?mode=prefold&step=6&press=1">
+          <a
+            aria-current="page"
+            href={guide ? '?mode=prefold&step=6&press=1&guide=1' : '?mode=prefold&step=6&press=1'}
+          >
             压合
           </a>
           <a href="?mode=round&step=9&joint=1">第 9 步</a>
@@ -297,12 +342,26 @@ export function PressView({ field }: { field: Square }) {
         </div>
         <div className="body-readings">
           <h2>
-            压低拱顶<span>第 6 步 · 续段</span>
+            {guide ? '引导内层' : '压低拱顶'}
+            <span>第 6 步 · 续段</span>
           </h2>
           <div className="body-line">
             整纸高度上界<b>{up(extent)} mm</b>
           </div>
           <HeightChart q={q} />
+          <a
+            className="press-link"
+            href={
+              '?mode=prefold&step=6&press=1&guide=' +
+              (guide ? 0 : 1) +
+              '&trace=' +
+              step +
+              (q === 1 ? '&end=1' : '')
+            }
+          >
+            {guide ? '对照只压低拱顶' : '改用内层引导'}
+            {q === 1 ? ' · 对比止点' : ' · 从共同起点看'} →
+          </a>
           <small>
             沿收拢方向量两侧纸面。曲线连接各帧上界，帧间读数覆盖整个小区间。压合进度单独计时。
           </small>
@@ -312,7 +371,7 @@ export function PressView({ field }: { field: Square }) {
           <div className="body-line">
             上下纸角间距<b>{top.distanceTo(bottom).toFixed(2)} mm</b>
           </div>
-          <StackSection surface={surface} path={section} />
+          <StackSection surface={surface} path={section} phase={phase} seek={seek} />
           <h3>纸层最窄间隙</h3>
           <div className="body-line">
             压合全程
@@ -324,7 +383,11 @@ export function PressView({ field }: { field: Square }) {
             同一对点此刻相距<b>{pair.separation.toFixed(5)} mm</b>
           </div>
           <button className="chart-toggle" aria-pressed={detail} onClick={magnify}>
-            {detail ? '返回整张纸' : '放大间隙 · 第 23 与 24 帧之间'}
+            {detail
+              ? '返回整张纸'
+              : guide
+                ? '放大间隙 · 压合起点'
+                : '放大间隙 · 第 23 与 24 帧之间'}
           </button>
           <p>
             只比较原纸上相距至少 {gap.cutoff} mm 的区域。蓝线两端在原纸上相距 {gap.rest.toFixed(2)}{' '}

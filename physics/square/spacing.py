@@ -106,9 +106,13 @@ def find(controls, k, tries=15):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--press", action="store_true")
-    press = parser.parse_args().press
+    parser.add_argument("--guide", action="store_true")
+    args = parser.parse_args()
+    press = args.press or args.guide
     buf = (
-        Path(".work") / ("press" if press else "square") / "expanded.bin"
+        Path(".work")
+        / ("guide" if args.guide else "press" if press else "square")
+        / "expanded.bin"
     ).read_bytes()
     tag, cells, count, inc = struct.unpack_from("<4sIId", buf)
     if cells != n or not (

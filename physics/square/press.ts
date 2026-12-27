@@ -14,7 +14,9 @@ import { makeTrack } from '../../src/physics/path.ts'
 import { hash, save } from '../round/files.ts'
 import before from '../../src/physics/square.json' with { type: 'json' }
 
-const root = '.work/press'
+const guided = process.argv.includes('--guide')
+const name = guided ? 'guide' : 'press'
+const root = '.work/' + name
 mkdirSync(root, { recursive: true })
 assert.equal(endianness(), 'LE')
 const record = process.argv.includes('--record')
@@ -22,7 +24,7 @@ const candidate = process.argv.includes('--candidate')
 assert.ok(!(record && candidate))
 const pred = readFileSync('public/physics/square.bin')
 assert.equal(hash(pred), before.hash)
-const bytes = readFileSync(candidate ? root + '/candidate.bin' : 'public/physics/press.bin')
+const bytes = readFileSync(candidate ? root + '/candidate.bin' : 'public/physics/' + name + '.bin')
 const original = Uint8Array.from(pred).buffer,
   packed = Uint8Array.from(bytes).buffer
 const old = decodeSquare(original)
@@ -40,7 +42,7 @@ execFileSync('c++', [
   '-o',
   cmd,
 ])
-const minimum = 0.05495,
+const minimum = guided ? 0.07255 : 0.05495,
   cutoff = 5
 const spans = execFileSync(cmd, [source, String(minimum), String(cutoff)], { encoding: 'utf8' })
   .trim()
@@ -55,17 +57,20 @@ for (const [i, r] of spans.entries()) {
   assert.ok(r.envelope >= r.extent)
 }
 // Only use the stack order if all the preceding solid checks passed.
-const windows: Probe[] = JSON.parse(execFileSync(cmd, [source, '--layers'], { encoding: 'utf8' }))
+const windows: Probe[] = JSON.parse(
+  execFileSync(cmd, [source, guided ? '--guide' : '--layers'], { encoding: 'utf8' }),
+)
 assert.deepEqual(
-  windows.map((w) => [w.x, w.radius, w.layers.map((l) => l.sign)]),
+  windows.map((w) => [w.x, w.radius, w.begin, w.end, w.layers.map((l) => l.sign)]),
   [
-    [5, 0.1, [1, -1]],
-    [15, 0.5, [1, -1, 1, -1]],
+    [5, 0.1, 0, guided ? 2 : count, [1, -1]],
+    [15, 0.5, 0, count, [1, -1, 1, -1]],
+    ...(guided ? [[5, 0.1, 10, count, [1, -1, 1, -1]]] : []),
   ],
 )
 for (const probe of windows) {
   assert.equal(pliesAt(6, probe.x, 0).length, 4)
-  for (const [j, p] of locateLayers(field.at(0), cells, probe).entries()) {
+  for (const [j, p] of locateLayers(field.at(probe.begin / count), cells, probe).entries()) {
     const {
       startZ: [lo, hi],
       minDet,
@@ -73,13 +78,15 @@ for (const probe of windows) {
     assert.ok(minDet > 0 && p.z >= lo && p.z <= hi)
   }
 }
-// Opposing skins at an interior time. Their separation bounds the
+// Opposing skins at a known time. Their separation bounds the
 // minimum from above. The lower bound above uses no witness input.
-const uv = [
-  [129.7580693136926, 63.55272818422866],
-  [132.8227225736128, 87.65885704093185],
-]
-const at = 23.94516359302944 / count
+const uv = guided
+  ? before.spacing.uv
+  : [
+      [129.7580693136926, 63.55272818422866],
+      [132.8227225736128, 87.65885704093185],
+    ]
+const at = guided ? 0 : 23.94516359302944 / count
 const { rest, sides, separation } = skinPair(field.at(at), uv)
 assert.ok(rest >= cutoff && sides.every((s) => Math.abs(s) === 1))
 assert.ok(separation >= minimum && separation < minimum + 0.00001)
@@ -129,12 +136,18 @@ const digest = createHash('sha256')
 for (const file of files) digest.update(readFileSync(file))
 // The old display mesh is a negative control. Do not infer a
 // collision of the mathematical solid from its piecewise-linear chords.
-const coarse = field.at(13 / count).grid(96)
-save(
-  makeTrack(coarse, [Float64Array.from([...coarse.x, ...coarse.d].flatMap((v) => v.toArray()))], 0),
-  6,
-  root + '/coarse',
-)
+if (!guided) {
+  const coarse = field.at(13 / count).grid(96)
+  save(
+    makeTrack(
+      coarse,
+      [Float64Array.from([...coarse.x, ...coarse.d].flatMap((v) => v.toArray()))],
+      0,
+    ),
+    6,
+    root + '/coarse',
+  )
+}
 const mesh = { clearance: 2e-5, n, triangles: geometry.skin.length, hash: digest.digest('hex') }
 const data = {
   windows,
@@ -159,7 +172,7 @@ const text =
   ) + '\n'
 console.log({ count, mesh, spacing, start: samples[0], end: samples.at(-1), last: spans.at(-1) })
 writeFileSync(root + '/result.json', text)
-const report = 'src/physics/press.json'
+const report = 'src/physics/' + name + '.json'
 if (record) writeFileSync(report, text)
 else if (!candidate) {
   const saved = JSON.parse(readFileSync(report, 'utf8'))
@@ -167,6 +180,8 @@ else if (!candidate) {
   for (const [i, w] of windows.entries()) {
     const ref = saved.windows[i]
     assert.equal(w.x, ref.x)
+    assert.equal(w.begin, ref.begin)
+    assert.equal(w.end, ref.end)
     assert.equal(w.radius, ref.radius)
     assert.equal(w.layers.length, ref.layers.length)
     for (const [j, r] of w.layers.entries()) {
