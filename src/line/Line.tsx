@@ -20,7 +20,9 @@ import {
   withdrawAt,
   splitAt,
   lockAt,
-  unloadAt,
+  takeStart,
+  takeEnd,
+  takeLift,
   rejoinAt,
 } from './preform.ts'
 import preData from './preform.json' with { type: 'json' }
@@ -101,6 +103,7 @@ export async function loadForm() {
   return unpackForm(main, back, curl)
 }
 export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+  const take = new URLSearchParams(location.search).has('take')
   const edge = new URLSearchParams(location.search).has('edge')
   const curl = new URLSearchParams(location.search).has('curl')
   const transfer = new URLSearchParams(location.search).has('transfer')
@@ -115,6 +118,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
+      if (take) return formStart + takeLift
       if (edge) return formStart + edgeStop
       if (curl) return formStart + crestAt
       if (transfer) return formStart + splitAt + 0.5
@@ -129,19 +133,21 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     }),
     [playing, run] = useState(false),
     [view, select] = useState<View>(
-      edge
-        ? 'edge'
-        : relay || back || curl
-          ? 'profile'
-          : forming || flip || transfer
-            ? 'form'
-            : gathering
-              ? 'gather'
-              : folding
-                ? 'leaf'
-                : station === 'A'
-                  ? 'press'
-                  : 'all',
+      take
+        ? 'take'
+        : edge
+          ? 'edge'
+          : relay || back || curl
+            ? 'profile'
+            : forming || flip || transfer
+              ? 'form'
+              : gathering
+                ? 'gather'
+                : folding
+                  ? 'leaf'
+                  : station === 'A'
+                    ? 'press'
+                    : 'all',
     )
   const [fault, inject] = useState(-1),
     [alarm, trip] = useState(false),
@@ -154,6 +160,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const detail = q.op === 1
   const leaf = q.leaf === undefined ? null : leafAt(q.leaf)
   const g = q.gather === undefined ? null : gatherAt(q.gather, spline)
+  const taking = q.form !== undefined && q.form >= takeStart && q.form <= takeEnd + 1
   const carrying = q.form !== undefined && q.form >= withdrawAt && q.form <= rejoinAt + 1
   const tucking = q.form !== undefined && q.form > crestAt && q.form < edgeClear
   const pushing = q.form !== undefined && q.form >= backHold && q.form <= followAt
@@ -212,7 +219,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   )
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
-    if (view === 'edge' && (!picking || q.form! < crestAt || q.form! > edgeClear))
+    if (view === 'take' && !taking) select(form ? 'form' : 'work')
+    else if (view === 'form' && taking) select('take')
+    else if (view === 'edge' && (!picking || q.form! < crestAt || q.form! > edgeClear))
       select(form ? 'form' : 'work')
     else if (form && q.form! >= heldAt && !picking && view === 'profile') select('form')
     else if (form && (view === 'gather' || view === 'work')) select('form')
@@ -224,7 +233,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     else if ((view === 'shoe' && q.op !== 3) || ((view === 'press' || view === 'nib') && q.op > 1))
       select('work')
     else if (view === 'nib' && (!q.score || q.score.phase === 'done')) select('press')
-  }, [q.op, view, q.score, !!form && q.form! >= heldAt, picking, tucking])
+  }, [q.op, view, q.score, !!form && q.form! >= heldAt, picking, tucking, taking])
   function jump(s: number) {
     run(false)
     set(s)
@@ -272,7 +281,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
               ? edgeStop
               : t < formStart + withdrawAt
                 ? withdrawAt
-                : unloadAt)
+                : t < formStart + takeStart
+                  ? takeStart
+                  : takeEnd)
       const pauseUnload = t < retain && pos >= retain
       if (pauseUnload) pos = retain
       const pauseForm = near && t < stopForm && pos >= stopForm
@@ -314,7 +325,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   }
   function goForm(k: number, play = false) {
     jump(formStart + k)
-    if (k >= crestAt && k <= edgeClear && (k !== crestAt || play || view === 'edge')) select('edge')
+    if (k >= takeStart && k <= takeEnd + 1) select('take')
+    else if (k >= crestAt && k <= edgeClear && (k !== crestAt || play || view === 'edge'))
+      select('edge')
     else if (view !== 'profile' || (k >= heldAt && (k < landedAt || k > withdrawAt))) select('form')
     if (play) {
       restart((n) => n + 1)
@@ -469,7 +482,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                   ? '72 μm 整纸 · 绿点表示保持吸附，未模拟下垂或回弹'
                   : g
                     ? g.t > 27
-                      ? '试台切换 · 假定已经移走纸张'
+                      ? '试件留在前方夹架 · 空载切换'
                       : g.t > 22
                         ? 'B 站接纸 · 下吸座承载为假设，未验证剥离'
                         : '72 μm 整纸 · 绿吸头表示保持，未求解纸张受力'
@@ -477,13 +490,13 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                       ? q.form === withdrawAt
                         ? '双座保持 · 继续播放看托盘接叉，带纸移至 C 站'
                         : carrying
-                          ? q.form === unloadAt
-                            ? '双座保持 · 继续播放将模拟外部取件，空叉返回 B 站'
-                            : q.form! < unloadAt
+                          ? taking
+                            ? 'C12 · 同一张纸交给四对夹指，抬升后移至前方待检'
+                            : q.form! < takeStart
                               ? '双座与原纸一起移动 · C 站仅探位，未内翻鹤喙'
-                              : '试件已取走 · 前叉随托盘返回'
+                              : '试件留在待检位 · 前叉随托盘返回'
                           : q.form! > withdrawAt
-                            ? '试件已移走 · 空架复位，随后切换至教程目标对照'
+                            ? '夹架保持试件 · 空架复位，随后切换至教程目标对照'
                             : picking
                               ? pushing
                                 ? tucking
@@ -523,11 +536,17 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
               整线自动试运行 ↗
             </a>
             <small style={{ display: 'block', marginTop: 8 }}>
-              {carrying ? '跨站移载　/　第 10 步试件' : 'ABC'[op.bay] + ' 站　/　教程 ' + op.steps}
+              {taking
+                ? 'C 站　/　第 10 步试件'
+                : carrying
+                  ? '跨站移载　/　第 10 步试件'
+                  : 'ABC'[op.bay] + ' 站　/　教程 ' + op.steps}
             </small>
             <h2>
               {carrying
-                ? 'B → C · 带纸移载'
+                ? taking
+                  ? 'C 站 · 四点取件'
+                  : 'B → C · 带纸移载'
                 : picking
                   ? pushing
                     ? tucking
@@ -540,10 +559,18 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                       ? '第 9 步 · 托杆接力'
                       : op.name}
             </h2>
-            <strong>{carrying ? 'B11 分离式前叉 · C 站推杆' : op.tool}</strong>
+            <strong>
+              {taking
+                ? 'C12 双轨取件架 · B11 接纸叉'
+                : carrying
+                  ? 'B11 分离式前叉 · C 站推杆'
+                  : op.tool}
+            </strong>
             <p>
               {carrying
-                ? '托盘接住前叉，后梁脱开，两只吸座与试件同车移载。C 站推杆降到前吸座上方，检查可用空间。'
+                ? taking
+                  ? '夹指接住原纸，抬高 46 mm 越过前吸座，再移至待检位。试件仍有纸拱，尚未折成纸鹤。'
+                  : '托盘接住前叉，后梁脱开，两只吸座与试件同车移载。C 站推杆降到前吸座上方，检查可用空间。'
                 : picking
                   ? pushing
                     ? tucking
@@ -833,6 +860,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
               C 站 · 开缝与折喙试台 ↗
             </a>
             <h3>工序导航</h3>
+            <a className="bench-link" href="?mode=line&take=1">
+              C 站 · 四点取件 ↗
+            </a>
             <a className="bench-link" href="?mode=line&transfer=1">
               B → C · 托盘带纸移载 ↗
             </a>

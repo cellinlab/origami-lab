@@ -31,7 +31,7 @@ test('one virtual cycle returns empty to A, with all receipts independent of pre
   assert.equal(nominal.pos, last)
   assert.equal(path[last].tray, -d.pitch)
   assert.equal(path[last].paper, 0)
-  assert.equal(requests.length, 116)
+  assert.equal(requests.length, 122)
   assert.equal(new Set(requests.map((r) => r.id)).size, requests.length)
   assert.equal(logCSV(nominal).trim().split('\r\n').length, requests.length + 1)
   assert.equal(nominal.log.length, requests.length)
@@ -101,7 +101,7 @@ test('loss of takeover acknowledgement keeps the incumbent support commanded', (
   assert.equal(stop('回程区未清空'), last - 2)
 })
 
-test('log keeps the sample at B until release, empty travel cannot report a finished bird', () => {
+test('log follows the sample into C12 until the tray clears, empty travel cannot report a finished bird', () => {
   const nominal = advanceRun(initial(), finish, good)
   const csv = logCSV(nominal)
     .trim()
@@ -110,7 +110,10 @@ test('log keeps the sample at B until release, empty travel cannot report a fini
     .map((row) => row.split(','))
   assert.equal(csv.length, requests.length)
   for (const [id, node, part] of csv) {
-    assert.equal(part, Number(node) <= unload ? 'sheet' : 'empty')
+    assert.equal(
+      part,
+      Number(node) <= unload ? 'sheet' : Number(node) < clearance ? 'gripped' : 'empty',
+    )
     assert.equal(id[0], 'ABC'[1 + path[Number(node)].tray / d.pitch])
   }
   assert.equal(stock(clearance, true), 'unknown')

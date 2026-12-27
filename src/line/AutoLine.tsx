@@ -15,13 +15,14 @@ import {
   reseatAt,
   withdrawAt,
   arriveAt,
+  takeStart,
+  takeEnd,
 } from './preform.ts'
 import {
   advanceRun,
   initial,
   requests,
   virtualInput,
-  unload,
   stock,
   currentRequest,
   logCSV,
@@ -29,6 +30,7 @@ import {
 import './auto.css'
 
 function follow(q: Stop): View {
+  if (q.form !== undefined && q.form >= takeStart && q.form <= takeEnd + 1) return 'take'
   if (q.form !== undefined && q.form > crestAt && q.form < edgeClear) return 'edge'
   if (q.form !== undefined)
     return (q.form >= landedAt && q.form <= reseatAt) || (q.form >= liftAt && q.form < heldAt)
@@ -49,7 +51,7 @@ const stages = [
   [formStart + crestAt + 1, 'B', '背面双侧收边与复位'],
   [formStart + withdrawAt, 'B', '托盘接叉与带纸移载'],
   [formStart + arriveAt, 'C', '前座上方探位'],
-  [unload, 'C', '取件与空叉返回'],
+  [formStart + takeStart, 'C', '四点取件与空叉返回'],
   [path.findIndex((q) => q.op === 3), 'B', '吸头与导指空跑'],
   [path.findIndex((q) => q.op === 5), 'C', '颈喙空跑与回盘'],
 ] as const
@@ -98,8 +100,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
       failure === '下吸座失压' || failure === '底层失压',
       failure === '一侧未吸住',
       failure,
+      true,
     )
-  }, [state.pos, alarm])
+  }, [state.pos, alarm, loaded])
   useEffect(() => renderer.current?.view(focus), [focus])
   useEffect(() => {
     if (!playing || done || alarm) return
@@ -162,7 +165,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
                   : '带纸试折'
                 : material === 'unknown'
                   ? '取件待确认'
-                  : '空载 · 无纸'}
+                  : material === 'gripped'
+                    ? '夹指带纸'
+                    : '空盘 · 试件待检'}
             </span>
           </div>
           <div className="line-bottom">
@@ -210,12 +215,14 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
               {alarm
                 ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
                 : done
-                  ? '试件已到 C 站并模拟取走。空叉回位后完成空行程，尚未折成纸鹤。'
+                  ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
                   : loaded
                     ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
                     : material === 'unknown'
                       ? '等待取件区清空确认。'
-                      : '试件已取走。后续检查机构退让和托盘回程。'}
+                      : material === 'gripped'
+                        ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
+                        : '试件由前方夹架保持。后续为空载行程。'}
             </p>
             <div className={'line-gate' + (alarm ? ' tripped' : '')}>
               <b>
@@ -266,6 +273,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
             >
               <ArrowDownToLine size={17} />
               导出本轮确认记录
+            </a>
+            <a className="bench-link" href="?mode=line&take=1">
+              看 C 站夹持取件 ↗
             </a>
             <a className="bench-link" href="?mode=line&edge=1">
               看托杆配合双侧收边 ↗

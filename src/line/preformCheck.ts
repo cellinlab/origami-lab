@@ -30,6 +30,11 @@ import {
   splitAt,
   arriveAt,
   unloadAt,
+  cradle,
+  takeStart,
+  takeReady,
+  takeLift,
+  takeEnd,
   rejoinAt,
   retract,
   surveyZ,
@@ -87,13 +92,25 @@ export function interlocks(q: Form) {
   if (
     (q.cy || q.cz !== d.deck + d.park) &&
     (q.cart !== d.pitch ||
-      !q.paper ||
+      (!q.paper && !q.takeHold) ||
       q.cz < surveyZ ||
-      q.cy > 0 ||
+      q.cy > cradle.toolY ||
       q.cy < -32 ||
       (q.cz < d.deck + d.park && q.cy !== -32))
   )
     throw Error('C probe')
+  if (
+    q.takeY > 0 ||
+    q.takeY < -cradle.stroke ||
+    q.takeZ < 0 ||
+    q.takeZ > cradle.clearance ||
+    (q.takeHold && (q.takeGap || q.takeOut)) ||
+    (q.takeZ && (!q.takeHold || q.landed || q.front || q.paper)) ||
+    (q.takeOut && q.takeGap !== 1) ||
+    (q.takeY !== -cradle.stroke &&
+      (q.cy !== cradle.toolY || q.cart !== d.pitch || q.cz !== d.deck + d.park))
+  )
+    throw Error('C12 axis limits')
   if (q.drop < 0 || q.drop > frontStroke || (q.front && (q.tip || q.drop || !q.landed)))
     throw Error('conflicting vacuum')
   if (
@@ -266,9 +283,41 @@ export function checkTransfer(prev: Form, q: Form, t: number) {
     throw Error('lost transport vacuum')
   if (t >= lockAt && t <= rejoinAt && q.shoe !== 1) throw Error('unlocked cassette')
   if (t >= splitAt && t < rejoinAt && q.split !== retract) throw Error('rear coupling')
-  if (t >= arriveAt && t <= unloadAt + 1 && q.cart !== d.pitch) throw Error('wrong dock')
-  if (prev.paper !== q.paper && (t !== unloadAt + 1 || prev.cy || prev.cz !== d.park + d.deck))
+  if (t >= arriveAt && t <= takeEnd + 1 && q.cart !== d.pitch) throw Error('wrong dock')
+  if (
+    prev.paper !== q.paper &&
+    (t !== unloadAt + 1 ||
+      !prev.takeHold ||
+      prev.cy !== cradle.toolY ||
+      prev.cz !== d.park + d.deck)
+  )
     throw Error('early unloading')
+  if (t >= takeStart) {
+    if (
+      q.takeHold !== t >= unloadAt ||
+      q.takeOut !== Number(t < takeReady) ||
+      q.takeGap !== Number(t < unloadAt - 1) ||
+      q.takeY !== (t === takeStart || t >= takeEnd ? -cradle.stroke : 0) ||
+      q.takeZ !== (t >= takeLift ? cradle.clearance : 0) ||
+      q.cy !== (t <= takeEnd ? cradle.toolY : 0) ||
+      q.paper !== t <= unloadAt ||
+      q.front !== q.paper ||
+      q.landed !== q.paper
+    )
+      throw Error('C12 transfer')
+    if (t === takeLift && (prev.front || prev.landed || !prev.takeHold))
+      throw Error('C12 not vented')
+    if (t === takeEnd && (prev.takeZ !== cradle.clearance || !prev.takeHold))
+      throw Error('C12 short lift')
+    if (t === takeEnd + 2 && prev.takeY !== -cradle.stroke) throw Error('C12 return blocked')
+  } else if (
+    q.takeHold ||
+    q.takeOut !== 1 ||
+    q.takeGap !== 1 ||
+    q.takeZ ||
+    q.takeY !== -cradle.stroke
+  )
+    throw Error('C12 not parked')
   if (
     q.cart !== prev.cart &&
     [q, prev].some(

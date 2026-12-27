@@ -1,12 +1,12 @@
 // Offline sequencer. Preview time is a dimensionless playback clock scaled
 // in ms. No pin numbers, actuator timing or motion commands are generated.
 import { path, last, previewDelta, formStart, gatherStart, d, type Stop } from './cycle.ts'
-import { sequence, unloadAt } from './preform.ts'
+import { sequence, unloadAt, takeEnd } from './preform.ts'
 import { program } from './leaf.ts'
 import { gatherTimeline } from './gather.ts'
 
 export const unload = formStart + unloadAt
-export const clearance = unload + 1
+export const clearance = formStart + takeEnd
 const routeCheck: Record<number, [string, string]> = {
   0: ['单张与四角定位', '双张或偏斜'],
   1: ['压痕路径复核', '折线偏移'],
@@ -46,10 +46,7 @@ function compile() {
     // Verify the front row BEFORE rear vacuum is lost. The next pose
     // already commands release, so its feedback would arrive too late.
     if (at === gatherStart + 12) add(at - 1, '前排独立承载', '前排承载不足')
-    else if (at === clearance) {
-      add(unload, '外部取件端已接手', '取件未确认')
-      add(clearance, '双座上的试件已取走', '取件区仍占用')
-    } else if (q.gate) add(at, ...check(q))
+    else if (q.gate) add(at, ...check(q))
   })
   add(last, '空托盘回到 A 站', '托盘未归位')
   return list
@@ -128,7 +125,8 @@ export function currentRequest(s: Run) {
 }
 export function stock(pos: number, occupied = false) {
   if (pos <= unload) return 'sheet'
-  if (pos < clearance || (pos === clearance && occupied)) return 'unknown'
+  if (pos === clearance && occupied) return 'unknown'
+  if (pos < clearance) return 'gripped'
   return 'empty'
 }
 export function logCSV(run: Run) {

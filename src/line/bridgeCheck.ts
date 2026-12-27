@@ -20,8 +20,8 @@ import { gatherAt, gatherRig, type GatherSpline } from './gather.ts'
 import { indices } from './skins.ts'
 import { receivingRims } from './receiver.ts'
 
-function handPair(a: Part, b: Part, p: Part, q: Part) {
-  if (a.group !== b.group || !/^turn-\d$/.test(a.group)) return false
+export function handPair(a: Part, b: Part, p: Part, q: Part, origin = 0) {
+  if (a.group !== b.group || !/^(take-)?turn-\d$/.test(a.group)) return false
   const pair = a.id + ' ' + b.id
   // Ø3 rods run inside guide slots. The welded stem and soft pad
   // intentionally intersect their own mounting hardware.
@@ -30,12 +30,12 @@ function handPair(a: Part, b: Part, p: Part, q: Part) {
       [a, b],
       [p, q],
     ]) {
-      const side = Math.sign(bearing.center[0])
+      const side = Math.sign(bearing.center[0] - origin)
       if (
         Math.abs(rod.center[1] - bearing.center[1] - 0.5) > 0.65 ||
         Math.abs(rod.center[2] - bearing.center[2]) > 1e-9 ||
         Math.abs(rod.center[0] - bearing.center[0]) + 4 > rod.size[0] / 2 ||
-        side * rod.center[0] < 0
+        side * (rod.center[0] - origin) < 0
       )
         throw Error('B10 guide ' + pair)
     }

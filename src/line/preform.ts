@@ -18,7 +18,15 @@ export const station = {
   land: 124,
   dock: 196,
 }
+// C12 shuttles in from the open front of station C. The sheet stays
+// clamped here for inspection, including during the empty return.
+export const cradle = { stroke: 250, clearance: 46, toolY: 105 }
 export const rest = {
+  takeY: -cradle.stroke,
+  takeZ: 0,
+  takeOut: 1,
+  takeGap: 1,
+  takeHold: false,
   cart: 0,
   tongue: 0,
   shoe: 0,
@@ -346,14 +354,29 @@ emit('沿前吸座轴线试探上层净空', { cz: surveyZ }, '纸拱超高')
 export const surveyAt = sequence.length - 1
 mark('纸面探位')
 emit('C 站推杆升起', { cz: rest.cz }, '推杆未升起')
-emit('C 站推杆复位，保持双座', { cy: 0 }, '推杆未停车')
+emit('推杆退往纸后，保持双座', { cy: cradle.toolY }, '推杆未让行')
+export const takeStart = sequence.length - 1
+mark('取件准备')
+emit('取件架沿双轨进入 C 站', { takeY: 0 }, '取件架未到位')
+emit('四对夹指张开伸入纸边', { takeOut: 0 }, '夹指未对准')
+export const takeReady = sequence.length - 1
+mark('四点对准')
+emit('合拢夹指，双座继续吸持', { takeGap: 0 }, '取件夹距异常')
+emit('确认四点夹持承载', { takeHold: true }, '取件未确认')
 export const unloadAt = sequence.length - 1
-mark('C 站待取')
+mark('夹指接手')
 emit(
-  '外部取走试件，释放双座',
+  '前后两座泄压，夹指承载',
   { landed: false, front: false, rearOpen: 0, rearOut: 0, paper: false },
-  '取件未确认',
+  '双座未释放',
 )
+emit('取件架抬升，越过前吸座', { takeZ: cradle.clearance }, '取件升程不足')
+export const takeLift = sequence.length - 1
+mark('抬离双座')
+emit('夹住原纸移至前方待检位', { takeY: -cradle.stroke }, '取件区仍占用')
+export const takeEnd = sequence.length - 1
+mark('带纸移出')
+emit('推杆复位，确认前叉退路', { cy: 0 }, '推杆未停车')
 emit('空托盘带前叉返回 B 站', { cart: 0 }, '前叉未归位')
 emit('插合后梁并锁紧', { split: 0 }, '后梁未锁紧')
 export const rejoinAt = sequence.length - 1
@@ -377,6 +400,7 @@ export function formAt(t: number, failure?: string): Form {
     b = sequence[Math.ceil(t)]
   const out = {
     ...b,
+    takeHold: a.takeHold && b.takeHold,
     sides: a.sides && b.sides,
     front: a.front && b.front,
     tip: a.tip && b.tip,
@@ -385,6 +409,10 @@ export function formAt(t: number, failure?: string): Form {
     landed: a.landed && b.landed,
   }
   for (const key of [
+    'takeY',
+    'takeZ',
+    'takeGap',
+    'takeOut',
     'cart',
     'tongue',
     'shoe',
@@ -422,9 +450,9 @@ export function formAt(t: number, failure?: string): Form {
   // At a failed transition, use the last acknowledged holding signals
   // for both the dashboard and the equipment colours. Geometry remains
   // at the attempted position, with no claim about passive springback.
-  if (failure && Number.isInteger(t) && t >= landedAt && t <= withdrawAt && b.gate === failure) {
+  if (failure && Number.isInteger(t) && t >= landedAt && t <= takeEnd && b.gate === failure) {
     const prev = sequence[t - 1]
-    for (const key of ['tip', 'rod', 'front', 'landed', 'grip', 'sides'] as const)
+    for (const key of ['tip', 'rod', 'front', 'landed', 'grip', 'sides', 'takeHold'] as const)
       out[key] = prev[key]
   }
   return out

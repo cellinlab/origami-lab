@@ -1,3 +1,4 @@
+import { takeRig, carried } from './take.ts'
 import { rimBinding } from './reversePath.ts'
 import { bridge, installedWorld } from './bridge.ts'
 import { rotating, rig as rotor } from './turnover.ts'
@@ -12,6 +13,7 @@ import {
   edgeSeal,
   edgeHome,
   landedAt,
+  formLast,
   station,
   detachAt,
   backSeal,
@@ -83,6 +85,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   const endRims = receivingRims(sheet.skin(sequence[landedAt].k), faces.all.array)
   const bound = rimBinding(sheet.skin(sheet.last), faces.all.array, sequence[backSeal].y)
   const home = flip.parts(0)
+  const takeNodes = takeRig(flip, sequence[0]).map(create)
   const assembly = home.map((p) => {
     if (p.id === 'socket-cup' || p.id === 'catch-cup') return null
     return create(p)
@@ -158,8 +161,12 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     sideFault: boolean,
     cut: boolean,
     failure?: string,
+    afterForm = false,
+    retain = false,
   ) {
-    const q = formAt(t ?? 0, failure)
+    const at = t ?? (afterForm ? formLast : 0)
+    const q = formAt(at, failure)
+    takeRig(flip, q).forEach((p, i) => takeNodes[i].position.fromArray(p.center))
     rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
     const section = cut
     flip.parts(t ?? 0).forEach((p, i) => {
@@ -171,14 +178,15 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       o.rotation.y = rotating(p) ? q.angle : 0
       o.visible = !(section && rotating(p) && o.position.x < 0)
     })
-    mesh.rotation.y = q.angle
-    mesh.position.set(q.cart, 0, q.sheetZ)
+    mesh.rotation.y = q.takeHold ? Math.PI : q.angle
+    if (q.takeHold) mesh.position.fromArray(carried(q))
+    else mesh.position.set(q.cart, 0, q.sheetZ)
     const start = section && q.angle === 0 ? faces.half : 0
     geo.setDrawRange(start, section ? faces.half : faces.all.count)
-    mesh.visible = t !== undefined && show && q.paper
+    mesh.visible = (t !== undefined && show && q.paper) || (q.takeHold && (show || retain))
     // Side and prop bellows remain fitted to the parked hardware.
-    const l = sequence[Math.floor(t ?? 0)],
-      r = sequence[Math.ceil(t ?? 0)],
+    const l = sequence[Math.floor(at)],
+      r = sequence[Math.ceil(at)],
       f = (t ?? 0) % 1
     const a = sheet.skin(l.k, l.reverseK, l.curlK),
       b = sheet.skin(r.k, r.reverseK, r.curlK)
@@ -255,8 +263,8 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
           const angle = (-i * 2 * Math.PI) / sectors,
             r = rear ? 1.85 : 3.8
           const height =
-            q.receiver === 0 && q.angle === Math.PI && q.paper
-              ? Math.min(free, rim.z + q.sheetZ - rotor.landZ)
+            q.receiver === 0 && q.angle === Math.PI && (q.paper || (q.takeHold && q.takeY === 0))
+              ? Math.min(free, rim.z + q.sheetZ + q.takeZ - rotor.landZ)
               : free
           p.setXYZ(i * 2, r * Math.cos(angle), cy + r * Math.sin(angle), seat)
           p.setXYZ(i * 2 + 1, rim.x, rim.y + q.receiver, height)

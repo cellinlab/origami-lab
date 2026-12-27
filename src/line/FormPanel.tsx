@@ -1,3 +1,4 @@
+import { TakePanel } from './TakePanel.tsx'
 import { Grip } from './Grip.tsx'
 import { ArrowDownToLine } from 'lucide-react'
 import {
@@ -17,7 +18,8 @@ import {
   splitAt,
   arriveAt,
   surveyAt,
-  unloadAt,
+  takeStart,
+  takeEnd,
   rejoinAt,
   backSeal,
   backInsert,
@@ -74,6 +76,8 @@ export function FormPanel({
   change: (t: number) => void
   limit: number
 }) {
+  if (time >= takeStart && time <= takeEnd + 1)
+    return <TakePanel time={time} fault={fault} jump={jump} />
   const q = formAt(time, fault),
     a = sheet.skin(Math.floor(q.k)),
     b = sheet.skin(Math.ceil(q.k))
@@ -92,7 +96,9 @@ export function FormPanel({
   const stops = tucking
     ? phases.filter((p) => p.at >= crestAt && p.at <= edgeClear)
     : carrying
-      ? phases.filter((p) => p.at >= withdrawAt)
+      ? phases.filter(
+          (p) => p.at >= withdrawAt && (p.at <= takeStart || p.at === takeEnd || p.at === formLast),
+        )
       : picking
         ? phases.filter((p) => p.at >= landedAt && p.at <= withdrawAt)
         : flipping
@@ -289,10 +295,10 @@ export function FormPanel({
             '托盘确认吸持，复核两路真空后才允许后梁脱开。'
           ) : time < arriveAt ? (
             '定位销已退出。两只吸座保持原来的纸角，随托盘移动 280 mm。'
-          ) : time <= unloadAt ? (
+          ) : time < takeStart ? (
             '推杆在前吸座正上方试探，止于 Z=128 mm，标称间隙至少 2.37 mm。试件尚未收窄。'
           ) : (
-            '外部取件是假设。前叉空载返回，插合后梁后才松开磁靴。'
+            '夹架保持试件。前叉空载返回，插合后梁后才松开磁靴。'
           )
         ) : picking ? (
           fault === '背面侧吸不足' || (tucking && !load.pass) ? (
@@ -383,7 +389,7 @@ export function FormPanel({
       {flipping ? (
         carrying ? (
           <button className="bench-link" disabled={!!fault} onClick={() => jump(time, true)}>
-            {time < unloadAt ? '继续到 C 站待取' : '模拟取件并返回'}
+            {time < takeStart ? '继续到 C 站取件准备' : '继续空叉回程'}
           </button>
         ) : time >= withdrawAt ? (
           <a className="bench-link" href="?mode=line&station=B&turn=1&reverse=1">

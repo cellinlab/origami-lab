@@ -1,3 +1,6 @@
+import { takeCheck } from '../src/line/takeCheck.ts'
+import { takePlan } from './takeSweep.ts'
+import { takeRig } from '../src/line/take.ts'
 import { support, survey } from '../src/line/transit.ts'
 import { verifyEdge } from './edgeContact.ts'
 import { curlDrive } from './curlDrive.ts'
@@ -29,6 +32,9 @@ import {
   arriveAt,
   surveyAt,
   unloadAt,
+  takeStart,
+  takeLift,
+  takeEnd,
   rejoinAt,
   wingsOut,
   backSeal,
@@ -55,7 +61,9 @@ import ref from '../src/line/preform.json' with { type: 'json' }
 export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
   const dir = '.work/line/B10-',
     grid = '.work/line/B07.grid.lift'
-  const { poses, drive, summary } = checkBridge(sheet, spline)
+  const trial = checkBridge(sheet, spline)
+  const { poses, drive, summary } = trial
+  const take = takeCheck(trial, sheet, spline)
   const parked = poses[0].world.slice(0, summary.parts)
   const transport = checkGather(spline, undefined, parked)
   const base = turnaround(lineSheet())
@@ -131,7 +139,8 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     .slice(landedAt, backHold + 1)
     .concat(poses.slice(followAt + 1, withdrawAt + 1))
   const backSweeps = check(backGrid, 'back', plan(backMotion, true))
-  const carrySweeps = check(backGrid, 'carry', plan(poses.slice(withdrawAt, unloadAt + 1), true))
+  const carrySweeps = check(backGrid, 'carry', plan(poses.slice(withdrawAt, takeStart + 1), true))
+  const takeSweeps = check(backGrid, 'take', takePlan(trial))
   const stations = [
     exchangeAt,
     heldAt,
@@ -157,12 +166,16 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     splitAt,
     arriveAt,
     surveyAt,
+    takeStart,
     unloadAt,
+    takeLift,
+    takeEnd,
     rejoinAt,
   ]
   const layouts = stations.map((i) => ({
     i,
     parts: poses[i].world.slice(0, summary.parts),
+    take: i === exchangeAt || i >= takeStart ? takeRig(drive, sequence[i]) : undefined,
     sideTools:
       i === edgeSeal || i === edgeStop
         ? poses[i].rest.filter((p) => p.id.startsWith('B07-'))
@@ -219,6 +232,11 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     q.cupAngle,
     q.edgeX,
     q.tipRise,
+    q.takeY,
+    q.takeZ,
+    q.takeOut,
+    q.takeGap,
+    q.takeHold,
     q.gate,
     ...world.filter((p) => /^turn-\d-pad/.test(p.id)).flatMap((p) => p.center),
   ])
@@ -257,6 +275,11 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         'cupTilt_deg',
         'edgeX',
         'tipRise',
+        'takeY',
+        'takeZ',
+        'takeOut',
+        'takeGap',
+        'takeHold',
         'fault',
         ...layouts[0].parts
           .filter((p) => /^turn-\d-pad/.test(p.id))
@@ -282,6 +305,8 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     curlHash,
     curl: curl.hash,
     carrySweeps,
+    take,
+    takeSweeps,
     coverage,
     reverse: rev,
     hash: ref.hash,

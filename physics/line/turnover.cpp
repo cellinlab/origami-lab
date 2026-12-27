@@ -18,12 +18,13 @@ struct Pair {
 };
 int main(int argc, char **argv) {
   const string mode = argc == 3 ? argv[2] : "";
+  const bool take = mode == "take" || mode == "take-f32";
   const bool carry = mode == "carry" || mode == "carry-f32";
   const bool back = mode == "back" || mode == "back-f32";
   const bool curl = mode == "curl" || mode == "curl-f32";
-  const bool reverse = curl || carry || back || mode == "reverse";
+  const bool reverse = take || curl || carry || back || mode == "reverse";
   const bool installed = argc == 3 && (string(argv[2]) == "installed" || string(argv[2]) == "installed-f32");
-  const bool gpu = mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
+  const bool gpu = mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
   if (argc != 2 && !reverse && !installed)
     return 2;
   ifstream f(argv[1], ios::binary);
@@ -42,7 +43,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -53,7 +54,7 @@ int main(int argc, char **argv) {
       t.radius = 0;
       if (t.name == "handoff-tip")
         t.radius = 3.18;
-      if (t.rotor && t.name.find("-pad") != string::npos)
+      if ((t.rotor || (take && t.name.starts_with("take-turn-"))) && t.name.find("-pad") != string::npos)
         t.radius = 1.78;
       // Limit the compressible outer rim. The central hard land ends lower.
       if (t.name == "socket-cup" || t.name == "catch-cup") {
@@ -87,6 +88,8 @@ int main(int argc, char **argv) {
     // dwells and both insertion strokes in the sweep.
     if (back && (!b.flipped || b.z != 124 || b.k != 510 + clamp(min(t-7,61-t),0,20)))
       throw runtime_error("wrong installed pickup");
+    if (take && (!b.flipped || b.z != (t<6?124:170) || b.k!=510))
+      throw runtime_error("wrong takeoff");
     if (carry && (!b.flipped || b.z != 124 || b.k != 510))
       throw runtime_error("wrong B11 carrier");
     const int distance = min(t,frames-1-t);
@@ -94,7 +97,7 @@ int main(int argc, char **argv) {
     if (curl && (!b.flipped || b.z != 124 ||
                  b.k != 530 + distance - clamp(distance - 81,0,6)))
       throw runtime_error("wrong probe stroke");
-    if (reverse && !curl && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
+    if (reverse && !take && !curl && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
       throw runtime_error("wrong reverse motion");
     if (installed && (b.k != 384 + clamp(t - 10, 0, 126) || b.flipped != int(t >= 138)))
       throw runtime_error("wrong installed motion");

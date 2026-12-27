@@ -104,6 +104,8 @@ def layout():
     assert orient["i"] == stage["i"]
     for name, body, color in installed.mounted(orient["parts"]):
         insert(name, body, color)
+    for name, body, color in installed.take_parts(orient["take"]):
+        insert(name, body, color)
     dst = out / "Line-01.step"
     machine.export(str(dst))
     back = cq.importers.importStep(str(dst))
@@ -167,6 +169,7 @@ def package():
             "specs/LINE.md",
             "specs/PREFORM.md",
             "specs/BRIDGE.md",
+            "specs/TAKE.md",
             "specs/SCORE.md",
             "specs/FOLDING.md",
             "specs/COLLAPSE.md",

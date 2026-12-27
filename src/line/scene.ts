@@ -45,6 +45,7 @@ export type View =
   | 'form'
   | 'profile'
   | 'edge'
+  | 'take'
 
 export function drawLine(
   el: HTMLCanvasElement,
@@ -268,39 +269,46 @@ export function drawLine(
               : mode === 'shoe'
                 ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
                 : new T.Vector3(0, -6, 98)
-          : mode === 'edge'
-            ? new T.Vector3(0, -14, 135)
-            : mode === 'profile' &&
-                q.form !== undefined &&
-                q.form >= landedAt &&
-                q.form <= withdrawAt
-              ? new T.Vector3(0, -31, 125)
-              : mode === 'form' || mode === 'profile'
-                ? new T.Vector3(
-                    b,
-                    0,
-                    (mode === 'profile' ? 98 : 92) +
-                      (q.form === undefined ? 0 : formAt(q.form).sheetZ - 80),
-                  )
-                : mode === 'gather'
-                  ? new T.Vector3(b, 0, 102)
-                  : mode === 'leaf'
-                    ? new T.Vector3(leaf?.x ?? foldStation.x, 0, leaf ? leaf.z - 13 : 118)
-                    : mode === 'nib'
-                      ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
-                      : mode === 'press'
-                        ? new T.Vector3(-d.pitch, 0, d.deck - 12)
-                        : mode === 'shoe'
-                          ? new T.Vector3(tip.x, tip.y, tip.z + 25)
-                          : mode === 'work'
-                            ? new T.Vector3(b, 0, 110)
-                            : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
+          : mode === 'take' && q.form !== undefined
+            ? new T.Vector3(
+                d.pitch,
+                formAt(q.form).takeHold ? formAt(q.form).takeY : 0,
+                124 + formAt(q.form).takeZ,
+              )
+            : mode === 'edge'
+              ? new T.Vector3(0, -14, 135)
+              : mode === 'profile' &&
+                  q.form !== undefined &&
+                  q.form >= landedAt &&
+                  q.form <= withdrawAt
+                ? new T.Vector3(0, -31, 125)
+                : mode === 'form' || mode === 'profile'
+                  ? new T.Vector3(
+                      b,
+                      0,
+                      (mode === 'profile' ? 98 : 92) +
+                        (q.form === undefined ? 0 : formAt(q.form).sheetZ - 80),
+                    )
+                  : mode === 'gather'
+                    ? new T.Vector3(b, 0, 102)
+                    : mode === 'leaf'
+                      ? new T.Vector3(leaf?.x ?? foldStation.x, 0, leaf ? leaf.z - 13 : 118)
+                      : mode === 'nib'
+                        ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
+                        : mode === 'press'
+                          ? new T.Vector3(-d.pitch, 0, d.deck - 12)
+                          : mode === 'shoe'
+                            ? new T.Vector3(tip.x, tip.y, tip.z + 25)
+                            : mode === 'work'
+                              ? new T.Vector3(b, 0, 110)
+                              : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
     const v = target.clone().sub(prev)
     cam.position.add(v)
     orbit.target.add(v)
   }
   let holdFault = false,
     sideFault = false
+  let retain = false
   let failure: string | undefined
   function update(
     next: Stop,
@@ -308,7 +316,9 @@ export function drawLine(
     fault = false,
     lostSide = false,
     failedGate?: string,
+    keepSample = false,
   ) {
+    retain = keepSample
     failure = failedGate
     sideFault = lostSide
     holdFault = fault
@@ -350,7 +360,16 @@ export function drawLine(
       gripper?.update(lower ? gatherAt(27 + lower, gather!) : parked!, false, holdFault, true)
     } else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
-    pre?.update(q.form, show, holdFault, sideFault, cut, failure)
+    pre?.update(
+      q.form,
+      show,
+      holdFault,
+      sideFault,
+      cut,
+      failure,
+      q.gather === 28 || (q.op >= 3 && q.op <= 7),
+      retain,
+    )
     holes.visible = !!trial
     paper.mesh.visible =
       !live &&
@@ -388,27 +407,29 @@ export function drawLine(
                 : [280, 250]
           : mode === 'leaf'
             ? [422, 395]
-            : mode === 'edge'
-              ? [124, 108]
-              : mode === 'form'
-                ? [276, 242]
-                : mode === 'profile'
-                  ? q.form !== undefined && q.form >= landedAt
-                    ? [112, 104]
-                    : [206, 180]
-                  : mode === 'gather'
-                    ? [310, 268]
-                    : mode === 'nib'
-                      ? [30, 29]
-                      : mode === 'press'
-                        ? [293, 316]
-                        : mode === 'shoe'
-                          ? [115, 125]
-                          : mode === 'work'
-                            ? [410, 405]
-                            : mode === 'top'
-                              ? [1370, 980]
-                              : [1490, 1000]
+            : mode === 'take'
+              ? [311, 264]
+              : mode === 'edge'
+                ? [124, 108]
+                : mode === 'form'
+                  ? [276, 242]
+                  : mode === 'profile'
+                    ? q.form !== undefined && q.form >= landedAt
+                      ? [112, 104]
+                      : [206, 180]
+                    : mode === 'gather'
+                      ? [310, 268]
+                      : mode === 'nib'
+                        ? [30, 29]
+                        : mode === 'press'
+                          ? [293, 316]
+                          : mode === 'shoe'
+                            ? [115, 125]
+                            : mode === 'work'
+                              ? [410, 405]
+                              : mode === 'top'
+                                ? [1370, 980]
+                                : [1490, 1000]
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -416,7 +437,7 @@ export function drawLine(
   }
   function view(v: View) {
     mode = v
-    if (!trial) update(q, show, holdFault, sideFault, failure)
+    if (!trial) update(q, show, holdFault, sideFault, failure, retain)
     else sheetUpdate()
     focus()
     orbit.target.copy(target)
@@ -435,25 +456,27 @@ export function drawLine(
                   ? new T.Vector3(950, -570, 175)
                   : live && v === 'work'
                     ? new T.Vector3(975, -780, 477)
-                    : v === 'edge'
-                      ? new T.Vector3(99, -1180, 560)
-                      : v === 'form'
-                        ? new T.Vector3(790, -950, 495)
-                        : v === 'profile'
-                          ? new T.Vector3(-950, -69, 77)
-                          : v === 'gather'
-                            ? new T.Vector3(-980, -570, 510)
-                            : v === 'leaf'
-                              ? new T.Vector3(-675, -1050, 555)
-                              : v === 'nib'
-                                ? new T.Vector3(250, -580, 620)
-                                : v === 'press'
-                                  ? new T.Vector3(350, -510, 1180)
-                                  : v === 'top'
-                                    ? new T.Vector3(0, -0.01, 1450)
-                                    : v === 'shoe'
-                                      ? new T.Vector3(395, -820, 245)
-                                      : new T.Vector3(493, -1290, 750),
+                    : v === 'take'
+                      ? new T.Vector3(670, -1020, 740)
+                      : v === 'edge'
+                        ? new T.Vector3(99, -1180, 560)
+                        : v === 'form'
+                          ? new T.Vector3(790, -950, 495)
+                          : v === 'profile'
+                            ? new T.Vector3(-950, -69, 77)
+                            : v === 'gather'
+                              ? new T.Vector3(-980, -570, 510)
+                              : v === 'leaf'
+                                ? new T.Vector3(-675, -1050, 555)
+                                : v === 'nib'
+                                  ? new T.Vector3(250, -580, 620)
+                                  : v === 'press'
+                                    ? new T.Vector3(350, -510, 1180)
+                                    : v === 'top'
+                                      ? new T.Vector3(0, -0.01, 1450)
+                                      : v === 'shoe'
+                                        ? new T.Vector3(395, -820, 245)
+                                        : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()

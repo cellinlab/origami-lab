@@ -1,3 +1,6 @@
+import { machine } from '../src/line/machine.ts'
+import { takeStart, takeReady, takeLift, takeEnd, cradle } from '../src/line/preform.ts'
+import { takeRig, carried } from '../src/line/take.ts'
 import { probeForce } from '../src/line/probe.ts'
 import { support, survey } from '../src/line/transit.ts'
 import { test } from 'node:test'
@@ -377,4 +380,72 @@ test('B10 contact force follows the reverse leaf and stays compressive', () => {
   assert.ok(end.lateral > 6 * probeForce(1, s[backHold].tilt).lateral)
   assert.throws(() => probeForce(-1, 0))
   assert.throws(() => probeForce(1, 60.01))
+})
+
+test('C12 uses both B10 material faces continuously through lift, pull and empty return', () => {
+  const before = tool
+    .parts(landedAt)
+    .filter((p) => p.shape === 'ball')
+    .map((p) => new Vector3(...installedWorld(p, s[landedAt]).center))
+  assert.equal(before.length, 8)
+  for (let i = 0; i <= 100; i++) {
+    const time = unloadAt + ((formLast - unloadAt) * i) / 100
+    const pose = formAt(time)
+    assert.ok(pose.takeHold && pose.k === sheet.last && !pose.curlK && !pose.reverseK)
+    const points = takeRig(tool, pose).filter((p) => p.shape === 'ball')
+    assert.equal(points.length, 8)
+    const shift = new Vector3(...carried(pose)).sub(new Vector3(0, 0, station.land))
+    for (const [j, p] of points.entries())
+      assert.ok(new Vector3(...p.center).sub(shift).distanceTo(before[j]) < 1e-8)
+    if (time >= takeEnd) assert.deepEqual(carried(pose), [d.pitch, -250, 170])
+    if (time >= takeLift) assert.equal(pose.takeZ, cradle.clearance)
+  }
+  assert.ok(s[takeReady].takeGap === 1 && !s[takeReady].takeOut)
+  assert.equal(s[takeStart].cy, 105)
+  assert.equal(s[takeEnd].cart, d.pitch)
+  assert.equal(s[formLast].cart, 0)
+})
+
+test('C12 interlocks block premature vent, short lift, early withdrawal and unconfirmed clearance', () => {
+  const bad = (i: number, patch: Partial<(typeof s)[number]>) => () =>
+    checkTransfer(s[i - 1], { ...s[i], ...patch }, i)
+  assert.throws(bad(unloadAt, { front: false }), /vacuum/)
+  assert.throws(bad(unloadAt + 1, { takeHold: false }), /C12/)
+  assert.throws(bad(takeLift, { takeZ: 20 }), /C12/)
+  assert.throws(bad(takeLift, { takeY: -80 }), /C12/)
+  assert.throws(bad(takeEnd, { cart: 0 }), /dock/)
+  assert.throws(() => interlocks({ ...s[takeLift], cy: 0 }), /C12/)
+  const fail = (i: number) => formAt(i, s[i].gate)
+  assert.ok(fail(unloadAt).landed && fail(unloadAt).front && !fail(unloadAt).takeHold)
+  assert.ok(fail(unloadAt + 1).takeHold && fail(unloadAt + 1).front && fail(unloadAt + 1).landed)
+  assert.ok(fail(takeEnd).takeHold)
+  for (let i = takeStart; i <= takeEnd + 1; i++) {
+    const at = formStart + i
+    assert.deepEqual(advance(at - 0.05, 3, 9), { time: at, halt: true })
+  }
+})
+
+test('Leaving the C probe centred puts paper inside the mounting plate at the top of the lift', () => {
+  const v = sheet.skin(sheet.last)
+  const pose = frame(formStart + takeLift)
+  const [x, y, z] = carried(s[takeLift])
+  function intrusion(row: number) {
+    const plate = machine({ ...pose, y: row }).find((p) => p.id === 'tool2-shoe')!
+    assert.equal(plate.shape, 'box')
+    let count = 0,
+      depth = 0
+    for (let i = 0; i < v.length; i += 3) {
+      const at = [x - v[i], y + v[i + 1], z - v[i + 2]]
+      const margin = Math.min(
+        ...at.map((c, k) => plate.size[k] / 2 - Math.abs(c - plate.center[k])),
+      )
+      if (margin > 0) count++
+      depth = Math.max(depth, margin)
+    }
+    return { count, depth }
+  }
+  const blocked = intrusion(0)
+  assert.equal(blocked.count, 422)
+  assert.ok(blocked.depth > 2.35)
+  assert.deepEqual(intrusion(pose.y), { count: 0, depth: 0 })
 })

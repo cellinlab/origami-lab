@@ -305,6 +305,8 @@ export function previewDelta(t: number, ms: number) {
       b = formSteps[i]
     if (i > heldAt) {
       if (a.cart !== b.cart) return ms / (b.paper ? 4600 : 2900)
+      if (a.takeY !== b.takeY) return ms / 3400
+      if (a.takeZ !== b.takeZ) return ms / 1950
       if (a.cz !== b.cz) return ms / 1800
       if (a.curlK !== b.curlK) return ms / 68
       if (a.reverseK !== b.reverseK) return ms / 110

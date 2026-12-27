@@ -17,6 +17,8 @@ files = [
     "B10-sleeve-fit.stl",
     "B11-bore-fit.stl",
     "B10-bushing.stl",
+    "C12-riser.stl",
+    "C12-loads.json",
 ]
 
 
@@ -38,14 +40,56 @@ def spine(length, bore):
     )
 
 
+def riser():
+    return (
+        cq.Workplane("XY")
+        .box(14, 14, 62)
+        .edges("|Z")
+        .fillet(1.5)
+        .faces(">Z")
+        .workplane()
+        .hole(4.4)
+    )
+
+
+def take_parts(parts):
+    # Keep the B10 bushing and offset guide geometry, with a separate
+    # name space in the combined machine. Bores run along world Z.
+    bodies = mounted([{**p, "id": p["id"].removeprefix("take-")} for p in parts])
+    for name, body, color in bodies:
+        yield "take-" + name, body, color
+
+
 def mounted(parts):
     group = {}
     colors = {}
     for p in parts:
+        y = p["center"][1]
         name = p["id"]
         w, l, h = p["size"]
         if name.startswith("turn-") and "bearing" in name:
             shape = bushing()
+        elif name.startswith("leg"):
+            assert (w, l, h) == (14, 14, 62)
+            shape = riser()
+        elif name == "apron":
+            shape = (
+                cq.Workplane("XY")
+                .box(w, l, h)
+                .faces(">Z")
+                .workplane()
+                .pushPoints([(a * 132, b - y) for a in [-1, 1] for b in [-159, -362]])
+                .hole(4.4)
+            )
+        elif name.startswith("way"):
+            shape = (
+                cq.Workplane("XY")
+                .box(w, l, h)
+                .faces(">Z")
+                .workplane()
+                .pushPoints([(0, b - y) for b in [-159, -362]])
+                .cboreHole(4.4, 8, 5)
+            )
         elif name == "fork-cassette":
             shape = spine(l, 4.1)
         elif name == "fork-stem0":
@@ -95,6 +139,14 @@ def mounted(parts):
 
 
 def package(palette):
+    stand = riser().translate((0, 0, 31)).val()
+    stand.exportStl(str(out / "C12-riser.stl"), tolerance=0.01, angularTolerance=0.06)
+    stl = trimesh.load_mesh(out / "C12-riser.stl")
+    assert stl.is_volume and stl.body_count == 1
+    assert abs(stl.volume / stand.Volume() - 1) < 0.001
+    assert not stand.isInside((2.1, 0, 31)) and stand.isInside((2.3, 0, 31))
+    assert not stand.isInside((0, 0, 1)) and not stand.isInside((0, 0, 61))
+
     coupon = spine(22, 4.4).rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 11)).val()
     coupon.exportStl(
         str(out / "B11-bore-fit.stl"), tolerance=0.01, angularTolerance=0.07
@@ -120,8 +172,8 @@ def package(palette):
     guide = bushing().val()
     assert not guide.isInside((0, 0.5, 0)) and guide.isInside((0, -4, 0))
     guide = guide.rotate((0, 0, 0), (0, 1, 0), 90).translate((0, 0, 4))
-    guide.exportStl(str(out / files[-1]), tolerance=0.01, angularTolerance=0.07)
-    stl = trimesh.load_mesh(out / files[-1])
+    guide.exportStl(str(out / "B10-bushing.stl"), tolerance=0.01, angularTolerance=0.07)
+    stl = trimesh.load_mesh(out / "B10-bushing.stl")
     assert (
         stl.is_volume
         and stl.body_count == 1
@@ -148,6 +200,8 @@ def package(palette):
         shaft = shapes["fork-piston"].val().BoundingBox()
         assert abs(stem.zmax - shaft.zmin - 3.7 - float(row["drop"])) < 1e-6
         assert shaft.zmin > stem.zmin and shaft.zmax > stem.zmax
+        if "take" in q and "carrier" in q:
+            group.extend(take_parts(q["take"]))
         if "sideTools" in q:
             group.extend(preform.mounted(q["sideTools"]))
         if "tools" in q:
@@ -175,7 +229,12 @@ def package(palette):
         bundle.append(path)
         print(path.name, len(solids))
     bundle.extend(
-        [root / "fixtures/parts.csv", root / "specs/BRIDGE.md", root / "LICENSE"]
+        [
+            root / "fixtures/parts.csv",
+            root / "specs/BRIDGE.md",
+            root / "specs/TAKE.md",
+            root / "LICENSE",
+        ]
     )
     with ZipFile(root / "public/line/B10-installed.zip", "w", ZIP_DEFLATED) as target:
         for p in bundle:
