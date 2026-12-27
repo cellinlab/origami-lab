@@ -24,6 +24,24 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
         </p>,
       ),
     )
+} else if (mode === 'line' && new URLSearchParams(location.search).get('station') === 'C') {
+  root.render(
+    <p className="tray-loading" role="status">
+      正在装入 C 站和 72 微米颈部裁片…
+    </p>,
+  )
+  import('./line/Beak.tsx')
+    .then(async ({ Beak, loadBeak }) => {
+      const sheet = await loadBeak()
+      root.render(<Beak sheet={sheet} />)
+    })
+    .catch(() =>
+      root.render(
+        <p role="alert">
+          颈部轨迹校验失败，请使用本机地址或 HTTPS。<a href="?mode=line">返回整线</a>
+        </p>,
+      ),
+    )
 } else if (mode === 'line') {
   import('./line/Line.tsx').then(({ Line }) => root.render(<Line />))
 } else if (mode === 'feed' || mode === 'sequence') {

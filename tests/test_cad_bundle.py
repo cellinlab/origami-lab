@@ -32,3 +32,25 @@ class EngineeringDownload(unittest.TestCase):
             for row, pose in zip(rows, plan["nodes"]):
                 self.assertEqual(float(row["ball Z"]), pose["ballZ"])
                 self.assertEqual(float(row["ball Y"]), pose["ballY"])
+
+    def test_neck_stand_matches_the_72_micron_motion(self):
+        import csv
+        import json
+
+        root = Path(__file__).resolve().parents[1]
+        with zipfile.ZipFile(root / "public/line/C17.zip") as bundle:
+            self.assertIsNone(bundle.testzip())
+            self.assertEqual(bundle.read("C17.md"), (root / "specs/C17.md").read_bytes())
+            for part in ["C17.step", "C17-open.step", "C17-sled.stl", "C17-end-lo.stl", "C17-chuck.stl"]:
+                self.assertGreater(bundle.getinfo(part).file_size, 0)
+            motion = json.loads(bundle.read("motion.json"))
+            poses = motion["nodes"]
+            rows = list(csv.DictReader(bundle.read("travel.csv").decode().splitlines()))
+            self.assertEqual(len(rows), 212)
+            self.assertEqual(len(poses), len(rows))
+            self.assertEqual(motion["headroom"], 24)
+            for i, (row, pose) in enumerate(zip(rows, poses)):
+                self.assertEqual(int(row["node"]), i)
+                self.assertEqual(int(row["sheet"]), pose["k"])
+                for axis in "XYZ":
+                    self.assertEqual(float(row["ball " + axis]), pose["ball"][axis.lower()])

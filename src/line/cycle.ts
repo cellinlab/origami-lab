@@ -29,7 +29,7 @@ export function pickPoint(fraction: number) {
 // This is a clearance pass for the rounded probe, not a force command.
 const neck = simulate(16)
 export const tip = neck.indexOf(neck.reduce((a, b) => (a.x < b.x ? a : b)))
-export const headroom = 5
+export const headroom = 24
 export function beakPoint(paper: number) {
   const { x, y } = simulate(paper)[tip]
   return { x, y }
@@ -102,7 +102,7 @@ export const operations = [
     tool: '圆头推杆 · 侧视测量',
     gate: '喙尖进入夹层',
     detail:
-      '保持颈根，先预折再展开，沿喙尖轨迹内翻。推杆在上方试走。下层需向台面张开，预留 5 mm 架空，托座、开缝楔和颈夹待配。',
+      '保持颈根，先预折再展开，沿喙尖轨迹内翻。推杆在上方试走。下层需向台面张开，架空 24 mm。进入 C 站试台看双吸头开缝与侧推。',
     risk: '喙尖带出',
     link: '?mode=warp&space=1&stack=1',
   },
