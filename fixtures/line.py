@@ -7,6 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import cadquery as cq
 from bench import export_bench
 from stylus import export_press
+from leaf import read_inputs, mounted
 from pickup import assemble, components, d, out, root, verify
 
 palette = {
@@ -78,6 +79,10 @@ def layout():
         else:
             body = cq.Workplane("XY").box(w, l, h)
         insert(p["id"].replace(",", "_"), body.translate((x, y, z)), p["paint"])
+    poses, leaf = read_inputs()
+    for name, body, color in mounted(poses[0]["parts"], leaf):
+        shade = next(key for key, value in palette.items() if value == color)
+        insert(name, body, shade)
     dst = out / "Line-01.step"
     machine.export(str(dst))
     back = cq.importers.importStep(str(dst))
@@ -100,6 +105,10 @@ def package():
         out / name
         for name in [
             "Line-01.step",
+            "A03-cycle.json",
+            "A03-travel.csv",
+            "A03-report.json",
+            "A03-layout.json",
             "A02.step",
             "A02-shoe.stl",
             "A02-map.svg",
@@ -123,6 +132,7 @@ def package():
             "fixtures/parts.csv",
             "specs/LINE.md",
             "specs/SCORE.md",
+            "specs/FOLDING.md",
             "src/line/dimensions.json",
             "LICENSE",
         ]

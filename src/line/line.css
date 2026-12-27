@@ -454,3 +454,63 @@
   background: #e7f2ed;
   border-radius: 8px;
 }
+.leaf-run,
+.leaf-holds {
+  display: flex;
+  gap: 5px;
+  margin-top: 12px;
+}
+.leaf-run button {
+  border-radius: 6px;
+  padding: 8px 7px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #e7f2ed;
+  color: #125850;
+  flex: auto;
+}
+.leaf-run button:first-child {
+  background: #14675f;
+  color: white;
+  gap: 4px;
+}
+.leaf-holds {
+  gap: 14px;
+  font-size: 13px;
+  color: #617673;
+}
+.leaf-holds span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: #d4ddda;
+}
+.leaf-holds span[data-on='true'] {
+  color: #126659;
+  font-weight: 650;
+}
+.leaf-holds span[data-on='true']::before {
+  background: #138477;
+}
+.leaf-section svg {
+  width: 100%;
+  background: #f6f7f3;
+  border-radius: 8px;
+}
+.line-page .leaf-link {
+  width: 100%;
+  margin-bottom: 12px;
+}
+@media (max-width: 575px) {
+  .line-page .line-views button {
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .line-page .line-top label {
+    font-size: 10px;
+    padding: 0 3px;
+  }
+}

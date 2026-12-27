@@ -5,6 +5,7 @@ import d from './dimensions.json' with { type: 'json' }
 import { simulate } from '../models/crane/fold.ts'
 import { H, mm } from '../models/crane/pattern.ts'
 import { guides, stages, stylus as tool, contactZ } from './score.ts'
+import { program as leafNodes } from './leaf.ts'
 export { d }
 // Trace the centre of the top flap about the transverse crease. The slide
 // follows short linear chords. The nozzle remains above the ideal surface.
@@ -117,7 +118,18 @@ export const operations = [
     detail: '双指外移预留空间。展翼需要先提起纸身。夹爪和下料器待配，确认托盘清空后才能回程。',
     risk: '成品未移出',
   },
+  {
+    bay: 0,
+    name: '双向折边',
+    steps: '02–05',
+    tool: 'A03 双吸板 · 转位吸盘',
+    gate: '吸附与退让',
+    risk: '交接失压',
+    detail:
+      '吸盘把同一张纸送到左侧折边台。先从下方托起两条对角，再退出纸边、翻转吸板，从上方折两条中线。每次都重新展开。',
+  },
 ]
+export const order = [0, 1, 8, 2, 3, 4, 5, 6, 7]
 export type Pose = { tray: number; x: number; y: number; z: number; jaw: number }
 export type Stop = Pose & {
   op: number
@@ -125,6 +137,7 @@ export type Stop = Pose & {
   gate: boolean
   paper: number
   score?: Score
+  leaf?: number
 }
 type Score = {
   index: number
@@ -163,6 +176,12 @@ guides.forEach(({ start, end, stage }, index) => {
 })
 at(1, 1, '压笔退回', { z: d.park }, true, { index: guides.length, phase: 'done' })
 at(1, 1, '压头复位', park, false, { index: guides.length, phase: 'done' })
+export const leafStart = route.length
+for (const [i, node] of leafNodes.entries()) {
+  at(8, 1, node.action, { jaw: tool.jaw, x: 96, y: 94 }, !!node.gate)
+  route.at(-1)!.leaf = i
+}
+export const leafEnd = route.length - 1
 at(2, 5, '对中', park)
 at(2, 5, '两侧收拢', { jaw: 44 })
 at(2, 5, '导指退回', park, true)
@@ -222,6 +241,7 @@ export function frame(time: number) {
   return {
     ...(t ? b : a),
     paper,
+    leaf: a.leaf !== undefined && b.leaf !== undefined ? a.leaf + u : (t ? b : a).leaf,
     tray: lerp('tray'),
     x: lerp('x'),
     y: lerp('y'),
@@ -231,7 +251,21 @@ export function frame(time: number) {
 }
 // Compressed preview time. Never used for actuator timing.
 export function previewDelta(t: number, ms: number) {
-  const next = path[Math.floor(t) + 1]?.score
+  const target = path[Math.floor(t) + 1]
+  if (target?.leaf !== undefined) {
+    const node = leafNodes[target.leaf],
+      prev = leafNodes[Math.max(0, target.leaf - 1)]
+    const moving = node.angle !== prev.angle || node.turn !== prev.turn || node.yaw !== prev.yaw
+    return (
+      ms /
+      (moving
+        ? 1030
+        : node.gate || node.cup !== prev.cup || node.leaves !== prev.leaves
+          ? 460
+          : 730)
+    )
+  }
+  const next = target?.score
   if (next?.phase === 'done') return ms / 600
   return (
     ms /
