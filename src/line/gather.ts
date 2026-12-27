@@ -20,6 +20,9 @@ export const travel = {
   datum: 36,
   inc: 0.0125,
   spans: 125,
+  lowerY: -32,
+  lowerSeat: 24.5,
+  receiverPark: 136,
 }
 const f = travel,
   h = kamiGauge / 2,
@@ -45,15 +48,16 @@ export const gatherTimeline = [
   ['后排复位', '后排未退净'],
   ['前排带纸翻转', ''],
   ['校准开口方向', '纸层错位'],
-  ['压笔和导指复位', ''],
-  ['带纸移至 B 站', ''],
-  ['落至下吸座基准', ''],
-  ['等待独立接纸确认', '接纸未确认'],
-  ['外部接手后抬起前排', ''],
+  ['清空接纸区域', '下吸座未退净'],
+  ['带纸移至 B 站', '托盘未到位'],
+  ['下吸座伸入，纸张下降', '下吸座定位偏差'],
+  ['下吸座接触并保持', '下吸座失压'],
+  ['下吸座接手，前排抬起', ''],
   ['前排退到盘外', ''],
   ['翻回前排', ''],
   ['空载返回 A 站', ''],
-  ['收角机构复位', '滑座未复位'],
+  ['前排复位，下吸座持纸', '滑座未复位'],
+  ['试台切换，空座退回', '退座未确认'],
 ] as const
 export const gatherLabels = [
   ['取纸', 0],
@@ -61,7 +65,8 @@ export const gatherLabels = [
   ['换手', 11],
   ['翻转', 16],
   ['送至 B', 19],
-  ['空返', 22],
+  ['接纸', 21],
+  ['空返', 23],
 ] as const
 export const dockAt = 22
 export function decodeGather(bytes: ArrayBuffer) {
@@ -86,7 +91,7 @@ export function gatherAt(t: number, spline: GatherSpline) {
       h +
       5 * phase(t, 5) +
       (f.lift - 5 - h) * Math.sin(Math.min(right, a * 3.6)) -
-      (f.lift - f.datum) * phase(t, 20)
+      (f.lift - f.datum) * phase(t, 20.5, 21)
   const rx = -tilt
   const point = (u: number, v: number) => {
     const { center, normal } = chart.frame(new V(u, v, 0))
@@ -118,8 +123,8 @@ export function gatherAt(t: number, spline: GatherSpline) {
       pivot.z = z0 + (f.high - z0) * phase(t, 13) + (f.home - f.high) * phase(t, 15)
     } else if (!rear && t > first) {
       pivot.z += 22 * phase(t, 22)
-      pivot.y += (s * f.park - pivot.y) * phase(t, 23)
-      pivot.z += (f.high - pivot.z) * phase(t, 23)
+      pivot.y += (s * f.park - pivot.y) * phase(t, 23, 23.5)
+      pivot.z += (f.high - pivot.z) * phase(t, 23.5, 24)
       pivot.z += (f.home - f.high) * phase(t, 26)
     }
     const swing = s * right
@@ -131,7 +136,11 @@ export function gatherAt(t: number, spline: GatherSpline) {
           : roll + swing * phase(t, 24)
     return { s, x: tx, y: pivot.y, z: pivot.z, angle, hold: t >= 5 && t <= first }
   }
-  return { x, z, k, rx, t, chart, point, front: side(-1), rear: side(1) }
+  const receiver = {
+    y: f.receiverPark + (f.lowerY - f.receiverPark) * (phase(t, 20, 20.5) - phase(t, 27)),
+    hold: t >= 22 && t <= 27,
+  }
+  return { receiver, x, z, k, rx, t, chart, point, front: side(-1), rear: side(1) }
 }
 export type Gather = ReturnType<typeof gatherAt>
 export function gatherRig(q: Gather) {
@@ -156,6 +165,22 @@ export function gatherRig(q: Gather) {
       shape,
     })
   }
+  // The sliding arm stays above the 44 mm deck. Its post occupies
+  // B09's surveyed centre. The compliant cup above it is drawn separately.
+  const sy = q.receiver.y
+  add('seat', 'cap', [0, 157, 53], [20, 18, 4], 'charcoal')
+  add('seat', 'base', [0, 157, 30.5], [36, 18, 29], 'teal')
+  for (const i of [-1, 1]) add('seat', 'bearing' + i, [13 * i, 157, 50], [6, 18, 10], 'charcoal')
+  add('tongue', 'slide', [0, sy + 96, 48], [20, 220, 6], 'steel')
+  add(
+    'tongue',
+    'post',
+    [0, sy, 51 + (d.deck + f.lowerSeat - 51) / 2],
+    [12, 12, d.deck + f.lowerSeat - 51],
+    'teal',
+    0,
+    'round',
+  )
   add('track', 'X', [-54, -157, 22], [326, 16, 12], 'steel')
   add('track', 'rear', [-210, 157, 22], [26, 16, 12], 'steel')
   for (const arm of [q.front, q.rear]) {
@@ -188,7 +213,7 @@ export function gatherRig(q: Gather) {
 // Uniform material-area integration of the final cubic chart. The
 // integral of the four basis functions over one cell is [1,11,11,1]/24.
 export function handover(q: Gather, mu = 0.3, grammage = 65) {
-  if (q.t < 11 || q.t > 22 || !(mu > 0 && grammage > 0)) throw RangeError('handover')
+  if (q.t < 11 || q.t > 27 || !(mu > 0 && grammage > 0)) throw RangeError('handover')
   const w = new Float64Array(115)
   for (let i = 0; i < 112; i++)
     for (const [j, x] of [1, 11, 11, 1].entries()) w[i + j] += x / (24 * 112)
@@ -217,4 +242,28 @@ export function handover(q: Gather, mu = 0.3, grammage = 65) {
   const lever = Math.hypot(arm, cy * Math.sin(q.rx) + cz * Math.cos(q.rx) + q.z - pad.z)
   const threshold = (weight * (1 + Math.max(1 / mu, lever / radius))) / (2 * Math.PI * radius ** 2)
   return { mass, moment, arm, need, threshold }
+}
+
+// Rectangular cantilever. Assume full restraint at the leading edge
+// of the guide. A point load at the free end bounds a load at the cup.
+export function receiverLoad(q: Gather, E = 69000, density = 2.7e-6, toolMass = 20) {
+  if (!q.receiver.hold || !(E > 0 && density > 0 && toolMass >= 0)) throw Error('receiver load')
+  const g = 9.80665,
+    span = 148 - (q.receiver.y - 14),
+    I = (20 * 6 ** 3) / 12
+  const w = density * 20 * 6 * g
+  const mass = 65 * 0.15 ** 2
+  const sag = ((w * span ** 4) / 8 + ((((toolMass + mass) * g) / 1000) * span ** 3) / 3) / (E * I)
+  // Weight sits above the seat. Available normal compression is
+  // cup preload plus weight, with no credit for paper stiffness.
+  const centre = handover(q).arm + q.point(f.x, -f.y).y
+  const moment = mass * g * Math.abs(centre - q.receiver.y),
+    r = 3
+  return {
+    sag,
+    span,
+    clearance: 1 - sag,
+    moment,
+    need: Math.max(0, moment / r - mass * g) / (Math.PI * r * r),
+  }
 }

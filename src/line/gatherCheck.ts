@@ -28,6 +28,9 @@ function box(p: Block, pad = 0): Part {
 function hold(q: Gather) {
   if (q.t > 5 && q.t <= 22 && (!q.front.hold || (q.t <= 12 && !q.rear.hold)))
     throw Error('A04 support')
+  if (q.t > 22 && q.t <= 27 && !q.receiver.hold) throw Error('B09 support')
+  if (q.receiver.hold && (q.receiver.y !== f.lowerY || q.z !== d.deck + f.datum || q.x !== 0))
+    throw Error('B09 misaligned')
   if (q.t >= 16 && q.rear.hold) throw Error('rear release')
   if (q.t >= 19 && Math.abs(q.front.angle) > 1e-7 && q.t <= 22) throw Error('opening alignment')
   for (const arm of [q.front, q.rear]) {
@@ -135,13 +138,13 @@ export function checkGather(spline: GatherSpline) {
       flip = step === 16 || step === 17
     const swing = [1, 14, 24].includes(step)
     const nonlinear = fold || flip || swing
-    const n = fold ? 25 * 4 : flip ? 100 : swing ? 56 : 1
+    const n = fold ? 25 * 4 : flip ? 100 : swing ? 56 : step === 20 || step === 23 ? 2 : 1
     const line = route(step),
       next = route(step + 1)
     for (let j = 0; j < n; j++) {
       intervals++
-      const q = gatherAt(step + (nonlinear ? (j + 0.5) / n : 0), spline)
-      const e = nonlinear ? q : gatherAt(step + 1, spline)
+      const q = gatherAt(step + (nonlinear ? (j + 0.5) / n : j / n), spline)
+      const e = nonlinear ? q : gatherAt(step + (j + 1) / n, spline)
       hold(q)
       hold(e)
       // A derivative of a uniform cubic spline is a convex combination
@@ -166,7 +169,8 @@ export function checkGather(spline: GatherSpline) {
       // Rigid movement of the tool includes the pivot and lever radius.
       // During a fold the normal offset at the grip may vary by 2h.
       const pad = rr + (fold ? 2 * h : 0) + angle * (swing ? 46 : 91)
-      const swept = (p: Block) => box(p, /guide|carriage|track/.test(p.id) ? 0 : pad)
+      const swept = (p: Block) =>
+        box(p, /guide|carriage|track|A04-seat|A04-tongue/.test(p.id) ? 0 : pad)
       const first = gatherRig(q).map(swept),
         second = nonlinear ? first : gatherRig(e).map(swept)
       const a = first.concat(line),
@@ -179,7 +183,7 @@ export function checkGather(spline: GatherSpline) {
           reject(p, a[k], second[i], b[k], q.t)
         }
       }
-      if (step >= 6 && step < 22) checkSkin(q, a, b, rr, e.x - q.x, e.z - q.z)
+      if (step >= 6 && step < 27) checkSkin(q, a, b, rr, e.x - q.x, e.z - q.z)
       // Flat, unrotated lift: intended contact with the tray. The
       // complete YZ interval of the rigid wands stays above both skins.
       if (step < 6) {

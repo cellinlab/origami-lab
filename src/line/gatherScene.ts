@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { gatherRig, travel as f, gatherAt, type GatherSpline, type Gather } from './gather.ts'
+import { fixture } from './handoff.ts'
+import { d } from './cycle.ts'
 import { vertices, indices } from './skins.ts'
 import type { Part } from './machine.ts'
 
-// The rigid tubes end 5 mm short of the sheet. Draw the compliant span
+// The rigid tubes end 7 mm short of the sheet. Draw the compliant span
 // explicitly between its two rims. Neither suction nor seal is inferred.
 export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline: GatherSpline) {
   const idle = gatherAt(0, spline),
@@ -26,8 +28,8 @@ export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline:
   sheet.frustumCulled = false
   sheet.castShadow = sheet.receiveShadow = true
   scene.add(sheet)
-  const count = 32
-  const cups = Array.from({ length: 4 }, () => {
+  const count = 48
+  const cups = Array.from({ length: 5 }, () => {
     const g = new T.BufferGeometry(),
       p = new T.BufferAttribute(new Float32Array(6 * count), 3)
     g.setAttribute('position', p)
@@ -45,7 +47,7 @@ export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline:
   })
   let last = -1
   const axis = new T.Vector3(1, 0, 0)
-  function update(active: Gather | null, show: boolean) {
+  function update(active: Gather | null, show: boolean, fault: boolean) {
     const q = active ?? idle
     const layout = gatherRig(q)
     parts.forEach((o, i) => {
@@ -53,6 +55,24 @@ export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline:
       o.rotation.x = layout[i].roll
     })
     cups.forEach(({ p, mesh }, i) => {
+      if (i === 4) {
+        const seat = q.receiver
+        const reach = q.t <= 27 ? Math.min(1, Math.max(0, q.t - 21)) : 0
+        const v = (0.5 - fixture.uv / fixture.samples) * 150 * Math.SQRT2
+        for (let j = 0; j < count; j++) {
+          const angle = (2 * Math.PI * j) / count,
+            dx = 4 * Math.cos(angle),
+            dy = 4 * Math.sin(angle)
+          const tip = new T.Vector3(dx, seat.y - dy, d.deck + f.lowerSeat + 6.5)
+          if (reach) tip.lerp(q.point(dx, v + dy), reach)
+          p.setXYZ(2 * j, dx, seat.y - dy, d.deck + f.lowerSeat)
+          p.setXYZ(2 * j + 1, tip.x, tip.y, tip.z)
+        }
+        mesh.material.color.set(seat.hold ? (fault && q.t === 22 ? 0xbf4024 : 0x009571) : 0x203739)
+        p.needsUpdate = true
+        mesh.geometry.computeVertexNormals()
+        return
+      }
       const arm = i < 2 ? q.front : q.rear
       const origin = new T.Vector3(arm.x, arm.y, arm.z)
       mesh.material.color.set(arm.hold ? 0x009571 : 0x203739)
@@ -76,7 +96,7 @@ export function gatherScene(scene: T.Scene, create: (p: Part) => T.Mesh, spline:
       p.needsUpdate = true
       mesh.geometry.computeVertexNormals()
     })
-    sheet.visible = !!active && show && q.t <= 22
+    sheet.visible = !!active && show && q.t <= 27
     if (!sheet.visible) return
     sheet.position.set(q.x, 0, q.z)
     sheet.rotation.x = q.rx

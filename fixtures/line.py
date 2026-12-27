@@ -114,6 +114,7 @@ def package():
             "A04-report.json",
             "A04-skin.json",
             "A04-bridge.stl",
+            "A04-seat.stl",
             "A03-cycle.json",
             "A03-travel.csv",
             "A03-report.json",

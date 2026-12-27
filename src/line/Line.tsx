@@ -1,5 +1,6 @@
 import {
   handover,
+  receiverLoad,
   gatherAt,
   gatherTimeline,
   gatherLabels,
@@ -82,7 +83,11 @@ export function Line({ spline }: { spline: GatherSpline }) {
   const [pressure, change] = useState(1)
   const [vacuum, adjust] = useState(10)
   const limit = useMemo(() => handover(gatherAt(12, spline)).threshold, [spline])
+  const seat = useMemo(() => receiverLoad(gatherAt(22, spline)), [spline])
+  const [support, setSupport] = useState(8)
+  const seatLow = !!g && g.t >= 22 && g.t <= 27 && support < seat.need
   const low =
+    seatLow ||
     (!!leaf?.leaves && pressure < holdingThreshold()) ||
     (!!g && g.t >= 12 && g.t <= 22 && vacuum < limit)
   const failure = leaf
@@ -95,7 +100,7 @@ export function Line({ spline }: { spline: GatherSpline }) {
     renderer.current = scene
     return () => scene.dispose()
   }, [])
-  useEffect(() => renderer.current?.update(q, paper), [t, paper])
+  useEffect(() => renderer.current?.update(q, paper, seatLow || alarm), [t, paper, seatLow, alarm])
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
     if (g && (view === 'leaf' || (view === 'work' && g.t === 0))) select('gather')
@@ -126,18 +131,26 @@ export function Line({ spline }: { spline: GatherSpline }) {
       start = now
       const stop = gatherStart + 12
       const dock = gatherStart + 22
-      const waitForB = view === 'gather' && pos < dock && res.time >= dock
-      pos = vacuum < limit && pos < stop && res.time >= stop ? stop : waitForB ? dock : res.time
+      const waitForB = (view === 'gather' || support < seat.need) && pos < dock && res.time >= dock
+      const landed = view === 'gather' && pos < dock + 5 && res.time >= dock + 5
+      pos =
+        vacuum < limit && pos < stop && res.time >= stop
+          ? stop
+          : waitForB
+            ? dock
+            : landed
+              ? dock + 5
+              : res.time
       set(pos)
 
-      if (waitForB || res.halt || pos >= last) {
+      if (landed || waitForB || res.halt || pos >= last) {
         trip(res.halt)
         run(false)
       } else id = requestAnimationFrame(tick)
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, fault, replay, low, vacuum, view])
+  }, [playing, fault, replay, low, vacuum, support, view])
   function toLeaf(at: number, play = false) {
     jump(leafStart + at)
     select('leaf')
@@ -276,9 +289,11 @@ export function Line({ spline }: { spline: GatherSpline }) {
                 : leaf
                   ? '72 μm 整纸 · 绿点表示保持吸附，未模拟下垂或回弹'
                   : g
-                    ? g.t > 22
-                      ? '接纸后空返 · 接手与第 7、8 步另行验证'
-                      : '72 μm 整纸 · 绿吸头表示保持，未求解纸张受力'
+                    ? g.t > 27
+                      ? '试台切换 · 假定已经移走纸张'
+                      : g.t > 22
+                        ? 'B 站接纸 · 下吸座承载为假设，未验证剥离'
+                        : '72 μm 整纸 · 绿吸头表示保持，未求解纸张受力'
                     : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
             </p>
           </div>
@@ -324,12 +339,15 @@ export function Line({ spline }: { spline: GatherSpline }) {
                 <div className="leaf-holds">
                   <span data-on={g.front.hold}>前排吸附</span>
                   <span data-on={g.rear.hold}>后排吸附</span>
+                  <span data-on={g.receiver.hold && !(seatLow || (alarm && g.t === 22))}>
+                    下吸座
+                  </span>
                 </div>
                 <div className="line-list">
                   {gatherLabels.map(([name, i], j) => (
                     <button
                       key={i}
-                      aria-pressed={g.t >= i && g.t < (gatherLabels[j + 1]?.[1] ?? 28)}
+                      aria-pressed={g.t >= i && g.t < (gatherLabels[j + 1]?.[1] ?? 29)}
                       onClick={() => goGather(i)}
                     >
                       {name}
@@ -368,15 +386,48 @@ export function Line({ spline }: { spline: GatherSpline }) {
                     kPa。未计漏气、折力与局部剥离。
                   </p>
                 </div>
+                {g.t >= 19 && g.t <= 27 && (
+                  <div className="cell-load">
+                    <label>
+                      下吸座假设压差　<b>{support.toFixed(1)} kPa</b>
+                      <input
+                        aria-label="下吸座假设压差"
+                        type="range"
+                        min="0"
+                        max="15"
+                        step="0.1"
+                        value={support}
+                        onChange={(e) => setSupport(+e.target.value)}
+                      />
+                    </label>
+                    <strong>
+                      {support < seat.need
+                        ? '下吸座压差不足'
+                        : g.t === 22
+                          ? '确认接纸后，播放查看前排退出'
+                          : g.t === 27
+                            ? '下吸座保持 · 可比对第 9 步'
+                            : '下吸座自重静力初筛通过'}
+                    </strong>
+                  </div>
+                )}
                 <p>
-                  收角按给定轨迹演示。送到 B 站时仍由前排持纸，外部接手待验证。收拢后纸层仍有拱高。
+                  {g.t >= 19 ? (
+                    <span>
+                      下吸座 Y = {g.receiver.y.toFixed(1)} mm。按自重估算，接手至少需{' '}
+                      {seat.need.toFixed(2)} kPa，悬臂挠度约 {seat.sag.toFixed(3)}{' '}
+                      mm。实际密封待测。
+                    </span>
+                  ) : (
+                    '收角按给定轨迹演示。下吸座接触后前排才松开，收拢后纸层仍有拱高。'
+                  )}
                 </p>
                 <a className="bench-link" href="?mode=line&station=B&fromA=1">
                   比对 B 站第 9 步入口 ↗
                 </a>
                 <a className="line-download" href="./line/A04.zip" download>
                   <ArrowDownToLine size={18} />
-                  收角机构 STEP、横梁 STL 与轴表
+                  收角与接纸 STEP、试件 STL 与轴表
                 </a>
               </>
             )}

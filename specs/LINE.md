@@ -51,7 +51,7 @@
 
 ## 打开图纸和复现
 
-压缩包中 Line-01.step 是 168 个实体的布局，含停放的折边台和收角机构。B09.step 是 15 个实体的吸头。B09-bench.step 含独立试台和吸头。A02.step 是 8 个实体的压笔装配体，A02-shoe.stl 为压笔座，A02-map.svg 与 A02-paths.csv 供核对平纸路径，A02-report.json 记录假设和遮挡案例。B09 的四个 STL 为底板、配合试片、下腔和盖板。B09-gasket.dxf 为密封垫名义轮廓。parts.csv 区分打印件、采购件和未设计项。envelopes-mm.csv 记录整线静态包围盒。cycle.json 记录演示节点，无速度指令。layout.json 和 dimensions.json 对应简化实体与尺寸。
+压缩包中 Line-01.step 是 174 个实体的布局，含停放的折边台和收角机构。B09.step 是 15 个实体的吸头。B09-bench.step 含独立试台和吸头。A02.step 是 8 个实体的压笔装配体，A02-shoe.stl 为压笔座，A02-map.svg 与 A02-paths.csv 供核对平纸路径，A02-report.json 记录假设和遮挡案例。B09 的四个 STL 为底板、配合试片、下腔和盖板。B09-gasket.dxf 为密封垫名义轮廓。parts.csv 区分打印件、采购件和未设计项。envelopes-mm.csv 记录整线静态包围盒。cycle.json 记录演示节点，无速度指令。layout.json 和 dimensions.json 对应简化实体与尺寸。
 
 在工程根目录安装 Node 24 依赖并准备 C++20 编译器后运行下列命令。CAD 导出使用 Python 3.13。
 
@@ -61,4 +61,4 @@ node --test tests/line.test.ts tests/score.test.ts tests/leaf.test.ts
 uv run --python 3.13 --with cadquery==2.8.0 --with trimesh==5.2.6 python fixtures/line.py
 ```
 
-输出在 .work/line 和 public/line/Line-01.zip。每段用同一单调参数 3t²−2t³ 插值。对主线 101 个简化机构包围盒逐对求三个方向上同时重叠的时间区间，484 段共 2444200 对次。新增组件另外检查，详见 [A03](FOLDING.md) 和 [A04](COLLAPSE.md)。允许贴合，舍入容差为十亿分之一毫米。此检查不涵盖详细紧固件、软管、纸面接触或装配误差。另检查吸头在长槽中点和两端的实体相交、试台连通、STEP 回读和 STL 闭合性。尚未制造或实测。
+输出在 .work/line 和 public/line/Line-01.zip。每段用同一单调参数 3t²−2t³ 插值。对主线 101 个简化机构包围盒逐对求三个方向上同时重叠的时间区间，485 段共 2449250 对次。新增组件另外检查，详见 [A03](FOLDING.md) 和 [A04](COLLAPSE.md)。允许贴合，舍入容差为十亿分之一毫米。此检查不涵盖详细紧固件、软管、纸面接触或装配误差。另检查吸头在长槽中点和两端的实体相交、试台连通、STEP 回读和 STL 闭合性。尚未制造或实测。

@@ -7,6 +7,7 @@ import {
   gatherAt,
   decodeGather,
   handover,
+  receiverLoad,
   travel,
   gatherTimeline,
   gatherRig,
@@ -45,10 +46,10 @@ test('A04 72 µm path starts on A03 tray, terminates at all B09 poles after tilt
     '39a6a3b09b12ef85f3c8d4ee540c9688c6f4227c142fcd971b7b1eebb6f92f18',
   )
   assert.throws(() => read(-1))
-  assert.throws(() => read(28))
+  assert.throws(() => read(29))
 })
 test('A04 travels with its tray, stops before releasing supports and returns empty', () => {
-  assert.equal(gatherEnd - gatherStart, 27)
+  assert.equal(gatherEnd - gatherStart, 28)
   for (const [k, [, gate]] of gatherTimeline.entries()) {
     const j = gatherStart + k
     assert.equal(path[j].gate, !!gate)
@@ -63,11 +64,11 @@ test('A04 travels with its tray, stops before releasing supports and returns emp
     if (p.t >= 5) assert.ok(p.front.hold)
     if (p.t > 12) assert.ok(!p.rear.hold)
   }
-  assert.deepEqual(gatherRig(read(27)), gatherRig(read(0)))
+  assert.deepEqual(gatherRig(read(28)), gatherRig(read(0)))
 })
 test('A04 full rigid sweep and material-cell envelope, including empty return collision regression', () => {
   const results = checkGather(s)
-  assert.ok(results.minZ > 3.5 && results.cells === 9583616 && results.seal < 0.22)
+  assert.ok(results.minZ > 3.5 && results.cells === 10361344 && results.seal < 0.22)
   const park = travel.park
   try {
     travel.park = 138
@@ -85,4 +86,25 @@ test('A04 holding screen includes the eccentric gravity moment during the entire
     assert.ok(Math.abs(p.threshold - q.threshold) < 1e-10)
   }
   assert.throws(() => handover(read(1)))
+})
+
+test('B09 lower support enters only after the trolley has docked, then retains its load', () => {
+  const a = read(20),
+    b = read(20.5),
+    c = read(21),
+    d = read(22),
+    e = read(27)
+  assert.equal(a.x, 0)
+  assert.equal(a.receiver.y, 136)
+  assert.equal(b.z, a.z)
+  assert.equal(b.receiver.y, fixture.lowerY)
+  assert.equal(c.receiver.hold, false)
+  assert.ok(d.front.hold && d.receiver.hold)
+  assert.ok(!e.front.hold && e.receiver.hold)
+  assert.ok(read(23.5).front.z === read(23).front.z)
+  assert.equal(read(23.5).front.y, -travel.park)
+  const p = receiverLoad(e)
+  assert.ok(p.clearance > 0.95 && p.need > 4.9 && p.need < 5)
+  assert.ok(receiverLoad(e, 2000).clearance < 0)
+  assert.throws(() => receiverLoad(a))
 })

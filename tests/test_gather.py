@@ -20,6 +20,7 @@ class GatherKit(unittest.TestCase):
                 "A04-layout.json",
                 "A04-skin.json",
                 "A04-bridge.stl",
+                "A04-seat.stl",
                 "COLLAPSE.md",
                 "parts.csv",
             ]:
@@ -38,7 +39,7 @@ class GatherKit(unittest.TestCase):
                 self.assertGreaterEqual(q["lower"], 0.98)
                 self.assertLessEqual(q["upper"], 1.02)
             for q in json.loads(kit.read("A04-layout.json")):
-                self.assertEqual(len(q["parts"]), 20)
+                self.assertEqual(len(q["parts"]), 26)
                 self.assertGreater(
                     kit.getinfo("A04-%02d.step" % q["t"]).file_size, 10000
                 )
@@ -46,8 +47,8 @@ class GatherKit(unittest.TestCase):
             rows = list(
                 csv.DictReader(kit.read("A04-travel.csv").decode().splitlines())
             )
-            self.assertEqual(len(rows), 246)
-            self.assertEqual(len(nodes), 28)
+            self.assertEqual(len(rows), 249)
+            self.assertEqual(len(nodes), 29)
             for r in rows:
                 t = float(r["node"])
                 if t.is_integer():

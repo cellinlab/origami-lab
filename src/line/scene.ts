@@ -241,7 +241,9 @@ export function drawLine(
     cam.position.add(v)
     orbit.target.add(v)
   }
-  function update(next: Stop, reference: boolean) {
+  let holdFault = false
+  function update(next: Stop, reference: boolean, fault = false) {
+    holdFault = fault
     q = next
     show = reference
     const now = turning ? turnParts(turning) : live ? cell(live) : machine(q)
@@ -268,7 +270,7 @@ export function drawLine(
       }
     score?.update(q, flat && show, mode === 'nib')
     bay?.update(q.leaf, show)
-    gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show)
+    gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
     holes.visible = !!trial
     paper.mesh.visible =
       !live && !flat && q.leaf === undefined && q.gather === undefined && show && q.paper > 0
@@ -320,7 +322,7 @@ export function drawLine(
   }
   function view(v: View) {
     mode = v
-    if (!trial) update(q, show)
+    if (!trial) update(q, show, holdFault)
     else sheetUpdate()
     focus()
     orbit.target.copy(target)

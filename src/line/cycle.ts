@@ -189,7 +189,7 @@ export const gatherStart = route.length
 for (const [i, [action, gate]] of gatherTimeline.entries()) {
   at(
     2,
-    i < 6 ? 5 : i <= 22 ? 6 : 0,
+    i < 6 ? 5 : i <= 27 ? 6 : 0,
     action,
     i < 19 ? { jaw: tool.jaw, x: 96, y: 94 } : { ...park, tray: i < 20 ? -d.pitch : 0 },
     !!gate,

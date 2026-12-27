@@ -1,4 +1,4 @@
-"""A04 rigid envelopes. The two pressure circuits and soft boots are external."""
+"""A04 rigid envelopes. The pressure circuits and soft boots are external."""
 
 import json
 import math
@@ -18,11 +18,37 @@ def bridge():
     return body.cut(cq.Workplane("YZ", origin=(12, 0, 0)).circle(2.1).extrude(8))
 
 
+def receiver():
+    # Side entry to the top face, two blind pilot holes on the bearing side.
+    body = cq.Workplane("XY").circle(6).extrude(8.75, both=True)
+    body = body.cut(cq.Workplane("XY").circle(1.5).extrude(10))
+    body = body.cut(cq.Workplane("XZ").circle(1.5).extrude(-7))
+    for x in (-3.5, 3.5):
+        body = body.cut(cq.Workplane("XY", origin=(x, 0, -9)).circle(0.8).extrude(5.75))
+    check = body.val()
+    assert not check.isInside((0, 0, 7)) and not check.isInside((0, 4, 0))
+    assert check.isInside((0, 0, -2)) and check.isInside((0, -3, 0))
+    return body
+
+
 def mounted(parts):
     for p in parts:
         w, l, h = p["size"]
         if p["id"].endswith("bridge"):
             solid = bridge()
+        elif p["id"].endswith("tongue-post"):
+            solid = receiver()
+        elif p["id"].endswith("tongue-slide"):
+            solid = cq.Workplane("XY").box(w, l, h)
+            for x in [-3.5, 3.5]:
+                solid = solid.cut(
+                    cq.Workplane("XY", origin=(x, -96, 0))
+                    .circle(1.1)
+                    .extrude(4, both=True)
+                )
+                solid = solid.cut(
+                    cq.Workplane("XY", origin=(x, -96, -3)).circle(2).extrude(2.3)
+                )
         elif p["shape"] == "round":
             solid = cq.Workplane("XY").circle(w / 2).circle(1).extrude(h / 2, both=True)
         elif p["shape"] == "bolt":
@@ -46,7 +72,14 @@ def package():
     )
     obj = trimesh.load_mesh(stl)
     assert obj.is_volume and abs(obj.volume - bridge().val().Volume()) < 1
+    seat = out / "A04-seat.stl"
+    receiver().translate((0, 0, 8.75)).val().exportStl(
+        str(seat), tolerance=0.01, angularTolerance=0.08
+    )
+    mesh = trimesh.load_mesh(seat)
+    assert mesh.is_volume and abs(mesh.volume - receiver().val().Volume()) < 1
     files = [
+        seat,
         stl,
         out / "A04-layout.json",
         out / "A04-travel.csv",
@@ -71,7 +104,7 @@ def package():
             )
         assembly.export(str(pose))
         check = cq.importers.importStep(str(pose)).solids().vals()
-        assert len(check) == 20 and all(p.isValid() for p in check)
+        assert len(check) == 26 and all(p.isValid() for p in check)
         files.append(pose)
     dest = root / "public/line/A04.zip"
     with ZipFile(dest, "w", ZIP_DEFLATED) as archive:

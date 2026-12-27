@@ -9,6 +9,7 @@ import {
   travel,
   gatherTimeline,
   handover,
+  receiverLoad,
 } from '../src/line/gather.ts'
 import { checkGather } from '../src/line/gatherCheck.ts'
 import { collapseBytes, expandSquare } from '../src/physics/square.ts'
@@ -64,17 +65,23 @@ export function exportGather() {
         .applyAxisAngle(axis, q.rx)
         .distanceTo(new Vector3().fromArray(target, i)),
     )
-  if (seam > 1e-9 || travel.datum !== fixture.datum) throw Error('B09 mismatch')
-  const stations = [0, 5, 9, 11, 17, 20, 22]
+  if (
+    seam > 1e-9 ||
+    travel.datum !== fixture.datum ||
+    travel.lowerSeat !== fixture.lowerSeat ||
+    travel.lowerY !== fixture.lowerY
+  )
+    throw Error('B09 mismatch')
+  const stations = [0, 5, 9, 11, 17, 20, 22, 27]
   save(
     'layout.json',
     stations.map((t) => ({ t, parts: gatherRig(gatherAt(t, s)) })),
   )
   const columns = [
-    'node,action,gate,frontX,frontY,frontZ,frontRx,frontHold,rearY,rearZ,rearRx,rearHold,paperX,paperZ,paperRx,k',
+    'node,action,gate,frontX,frontY,frontZ,frontRx,frontHold,rearY,rearZ,rearRx,rearHold,seatY,seatHold,paperX,paperZ,paperRx,k',
   ]
-  for (let t = 0; t <= 27; t++) {
-    const count = t >= 6 && t < 11 ? 25 : t === 16 || t === 17 ? 50 : 1
+  for (let t = 0; t <= 28; t++) {
+    const count = t >= 6 && t < 11 ? 25 : t === 16 || t === 17 ? 50 : t === 20 || t === 23 ? 2 : 1
     for (let j = 0; j < count; j++) {
       const q = gatherAt(t + j / count, s),
         a = q.front,
@@ -93,7 +100,9 @@ export function exportGather() {
           b.z,
           b.angle,
           +b.hold,
-          ...(t <= 22 ? [q.x, q.z, q.rx, q.k] : ['', '', '', '']),
+          q.receiver.y,
+          +q.receiver.hold,
+          ...(q.t <= 27 ? [q.x, q.z, q.rx, q.k] : ['', '', '', '']),
         ].join(','),
       )
     }
@@ -101,7 +110,7 @@ export function exportGather() {
   save('travel.csv', columns.join('\n') + '\n')
   const loads = Array.from({ length: 181 }, (_, i) => handover(gatherAt(16 + i / 90, s)))
   const peak = loads.reduce((a, b) => (a.need > b.need ? a : b))
-  const audit = { sha256: sha(buf), results, seam, peak, travel }
+  const audit = { receiver: receiverLoad(q), sha256: sha(buf), results, seam, peak, travel }
   save('report.json', audit)
   console.log(audit)
 }

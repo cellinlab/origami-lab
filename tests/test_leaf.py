@@ -57,5 +57,5 @@ class FoldingBundle(unittest.TestCase):
             self.assertEqual(result["weak"], 0)
             self.assertLess(result["needed"], result["allAngles"])
             self.assertEqual(
-                len(line.read("envelopes-mm.csv").decode().splitlines()), 169
+                len(line.read("envelopes-mm.csv").decode().splitlines()), 175
             )
