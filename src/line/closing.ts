@@ -1,5 +1,5 @@
 // Optional B09 branch. The B10 shaft stays at Z=120 and never rotates.
-// The eight files are the same material nets used in the section viewer.
+// Eight material paths lead into the force-driven probe.
 import { Vector3 } from 'three'
 import { closureNets, scanColumns } from '../physics/closure.ts'
 import first from '../physics/kami.json' with { type: 'json' }
@@ -11,6 +11,7 @@ import squeeze from '../physics/squeeze.json' with { type: 'json' }
 import settle from '../physics/settle.json' with { type: 'json' }
 import nest from '../physics/nest.json' with { type: 'json' }
 import recover from '../physics/recover.json' with { type: 'json' }
+import deflection from './deflection.json' with { type: 'json' }
 import { vertices } from './skins.ts'
 import { edgeX, type FormSheet } from './preformSheet.ts'
 import { closingStop } from './bridge.ts'
@@ -24,6 +25,7 @@ export const blocks = Object.entries({
   settle,
   nest,
   recover,
+  deflection,
 })
 export const strokes = recover.count - first.count
 export const screenMM = 1
@@ -55,7 +57,8 @@ export function extendForm(base: FormSheet, bytes: ArrayBuffer[]) {
   return { ...base, skin }
 }
 export function inspect(sheet: FormSheet, i: number) {
-  if (!Number.isFinite(i) || i < 0 || i > strokes) throw RangeError('B09 inspection interval')
+  if (!Number.isFinite(i) || i < 0 || i > strokes + deflection.spans)
+    throw RangeError('B09 inspection interval')
   const k = sheet.last + i
   const a = sheet.skin(Math.floor(k)),
     b = sheet.skin(Math.ceil(k))

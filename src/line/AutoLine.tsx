@@ -1,5 +1,5 @@
-import { nipAt, dock, touch, pressed, clear, punch } from './nip.ts'
-import { inspect, screenMM } from './closing.ts'
+import { nipAt, dock, touch, pressed, clear, punch, probeAt, peak, released } from './nip.ts'
+import { inspect, screenMM, strokes } from './closing.ts'
 import { inspectedFrame, branch, inspectionCourse, prime } from './inspection.ts'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { ArrowDownToLine, Pause, Play, RotateCcw } from 'lucide-react'
@@ -71,9 +71,10 @@ export function AutoLine({
   sheet: FormSheet
   quality?: boolean
 }) {
+  const [limit, setLimit] = useState(3)
   const course = useMemo(
-    () => (quality ? inspectionCourse(sheet) : commissioning),
-    [sheet, quality],
+    () => (quality ? inspectionCourse(sheet, limit) : commissioning),
+    [sheet, quality, limit],
   )
   const requests = course.gates
   const last = requests.at(-1)!.at
@@ -81,9 +82,11 @@ export function AutoLine({
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
   const [state, set] = useState(() =>
-    quality && new URLSearchParams(location.search).get('press') === '1'
-      ? prime(course, '', 'clamped')
-      : initial(),
+    quality && new URLSearchParams(location.search).get('probe') === '1'
+      ? prime(course, '', 'peak')
+      : quality && new URLSearchParams(location.search).get('press') === '1'
+        ? prime(course, '', 'clamped')
+        : initial(),
   )
   const [playing, play] = useState(false)
   const [speed, rate] = useState(8)
@@ -95,7 +98,10 @@ export function AutoLine({
   const gate = currentRequest(state, course)
   const tools =
     q.pressStroke !== undefined && q.pressStroke >= dock ? nipAt(q.pressStroke) : undefined
-  const failedShape = state.log.at(-1)?.result === 'reject'
+  const failureEntry = alarm ? state.log.at(-1) : undefined
+  const failedShape = failureEntry?.id === 'B09-Q'
+  const limited = !failedShape && failureEntry?.result === 'reject'
+  const reason = failureEntry?.fault ?? gate?.fault
   const reading = q.closing === undefined ? undefined : inspect(sheet, q.closing)
   const material = quality
     ? 'sheet'
@@ -153,8 +159,18 @@ export function AutoLine({
     inject('')
   }
   const pose = q.pressStroke ?? 0
-  const pressLabel =
-    pose === clear || pose === dock
+  const probing = quality && pose >= pressed && pose <= released
+  const sensor = probeAt(pose)
+  const baseline = useMemo(() => (quality ? inspect(sheet, strokes).gap! : 0), [sheet, quality])
+  const maximum = useMemo(
+    () => (quality ? inspect(sheet, strokes + peak - pressed).gap! : 0),
+    [sheet, quality],
+  )
+  const pressLabel = probing
+    ? pose <= peak
+      ? '上叉试压'
+      : '回到预压'
+    : pose === clear || pose === dock
       ? '压叉停放'
       : pose >= touch && pose <= pressed
         ? '四点压合'
@@ -162,7 +178,7 @@ export function AutoLine({
           ? '卸载退叉'
           : '压叉进场'
   const msg = alarm
-    ? gate.fault
+    ? reason
     : done
       ? quality
         ? '保持夹持 · 等待下一工序验证'
@@ -258,13 +274,21 @@ export function AutoLine({
               {failedShape
                 ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
                 : alarm
-                  ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
+                  ? limited
+                    ? '夹指保持。下一档预计增加 ' +
+                      failureEntry!.probe!.next.toFixed(2) +
+                      ' mN，超过设定的 ' +
+                      limit +
+                      ' mN。'
+                    : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
                   : quality
-                    ? tools && pose !== clear
-                      ? '下叉先托，上叉再压。球头间距包含纸厚和层间空气，撤叉时夹指继续保持。'
-                      : reading
-                        ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
-                        : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
+                    ? probing
+                      ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
+                      : tools && pose !== clear
+                        ? '下叉先托，上叉再压。球头间距包含纸厚和层间空气，撤叉时夹指继续保持。'
+                        : reading
+                          ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
+                          : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
                     : done
                       ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
                       : loaded
@@ -275,6 +299,23 @@ export function AutoLine({
                             ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
                             : '试件由前方夹架保持。后续为空载行程。'}
             </p>
+            {quality && !state.pos && (
+              <label className="probe-limit">
+                单球增力上限
+                <select
+                  aria-label="单球增力上限"
+                  disabled={playing}
+                  value={limit}
+                  onChange={(e) => setLimit(+e.target.value)}
+                >
+                  {[1, 2, 3].map((n) => (
+                    <option key={n} value={n}>
+                      {n} mN
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {quality && !state.pos && (
               <div className="jump-row">
                 <button
@@ -297,6 +338,16 @@ export function AutoLine({
                 >
                   直达压合
                 </button>
+                <button
+                  disabled={playing}
+                  className="jump-close"
+                  onClick={() => {
+                    set(prime(course, fault, 'clamped'))
+                    play(false)
+                  }}
+                >
+                  直达试压
+                </button>
               </div>
             )}
             {quality && reading && (
@@ -307,6 +358,42 @@ export function AutoLine({
                     <b>球面间距 {(tools.hi - tools.lo - 2 * punch.r).toFixed(2)} mm</b>
                   </div>
                 )}
+                {probing && (
+                  <section className="probe-display" aria-label="弹性试压">
+                    <div>
+                      上叉追加行程 <b>{sensor.um.toFixed(1)} μm</b>
+                    </div>
+                    <div>
+                      上球增力{' '}
+                      <b>
+                        {sensor.upper.toFixed(2)} / {limit} mN
+                      </b>
+                    </div>
+                    <meter value={sensor.upper} min={0} max={limit} aria-label="上球增力占比" />
+                    <div>
+                      下球增力 <b>{sensor.lower.toFixed(2)} mN</b>
+                    </div>
+                    <div>
+                      间隙缩小{' '}
+                      <b>
+                        {reading.gap === null
+                          ? '未测得'
+                          : ((baseline - reading.gap) * 1000).toFixed(1) + ' μm'}
+                      </b>
+                    </div>
+                    <small>线弹性估算 · 单球相对预压的增量</small>
+                  </section>
+                )}
+                {quality && pose > released && (
+                  <section className="probe-display">
+                    <div>试压前 → 峰值 → 回程</div>
+                    <b>
+                      {baseline.toFixed(3)} → {maximum.toFixed(3)} →{' '}
+                      {inspect(sheet, strokes).gap!.toFixed(3)} mm
+                    </b>
+                    <small>弹性模型回到预压位置，未计永久折痕。</small>
+                  </section>
+                )}
                 <div>
                   侧边距中线 <b>{reading.offset.toFixed(2)} mm</b>
                 </div>
@@ -316,7 +403,11 @@ export function AutoLine({
                 </div>
                 <div>
                   最大间隙总和{' '}
-                  <b>{reading.gap === null ? '纸层未齐' : reading.gap.toFixed(2) + ' mm'}</b>
+                  <b>
+                    {reading.gap === null
+                      ? '纸层未齐'
+                      : reading.gap.toFixed(probing ? 3 : 2) + ' mm'}
+                  </b>
                 </div>
                 <small>试用筛查线 · 边距与间隙总和各 ≤ {screenMM} mm</small>
               </div>
@@ -324,7 +415,7 @@ export function AutoLine({
             <div className={'line-gate' + (alarm ? ' tripped' : '')}>
               <b>
                 {alarm
-                  ? '停机 · ' + gate.fault
+                  ? '停机 · ' + reason
                   : done
                     ? '全部虚拟确认已收到'
                     : '待确认 · ' + gate.signal}
@@ -375,6 +466,9 @@ export function AutoLine({
               <ArrowDownToLine size={17} />
               导出本轮确认记录
             </a>
+            <a className="bench-link" href="?mode=line&inspect=1&probe=1">
+              看上叉试压与回弹 ↗
+            </a>
             <a className="bench-link" href="?mode=line&inspect=1&press=1">
               看第 9 步压合终点 ↗
             </a>
@@ -409,8 +503,10 @@ export function AutoLine({
               ))}
             </div>
             <p>
-              {quality ? '收边按给定位移演示，未求解夹力和回弹。' : '本轮只检查动作顺序与交接。'}第
-              7 步纸边离中线仍有 22.18 mm。第 17 步只在独立试台上模拟颈部裁片。
+              {quality
+                ? '收边沿用原轨迹。仅末尾 40 μm 试压计算弹性响应，完全松夹后的纸形未知。'
+                : '本轮只检查动作顺序与交接。'}
+              第 7 步纸边离中线仍有 22.18 mm。第 17 步只在独立试台上模拟颈部裁片。
             </p>
             <a href="?mode=line&relay=1">第 9 步半剖 ↗</a>　
             <a href="?mode=line&station=C">第 17 步试台 ↗</a>

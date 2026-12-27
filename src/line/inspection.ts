@@ -1,18 +1,42 @@
 import { type Course, advanceRun, commissioning, initial, virtualInput } from './controller.ts'
-import { nipFrame, clear, gates as pressGates, nipDuration, dock, pressed } from './nip.ts'
+import {
+  nipFrame,
+  clear,
+  gates as pressGates,
+  nipDuration,
+  dock,
+  pressed,
+  peak,
+  released,
+  probeAt,
+} from './nip.ts'
 import { frame, formStart, type Stop } from './cycle.ts'
 import { foldedAt } from './preform.ts'
 import { strokes, inspect } from './closing.ts'
 import type { FormSheet } from './preformSheet.ts'
 
 export const branch = formStart + foldedAt
-export function inspectionCourse(sheet: FormSheet): Course {
+export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
+  if (!(limit > 0 && limit <= 3)) throw RangeError('invalid incremental force limit')
   const gates = commissioning.gates.filter((g) => g.at <= branch)
   if (gates.at(-1)?.at !== branch) throw Error('missing clamp feedback')
   return {
     gates: [
       ...gates,
-      ...pressGates.map(([i, signal, fault]) => ({ id: 'P-' + i, at: branch + i, signal, fault })),
+      ...pressGates.map(([i, signal, fault]) => ({
+        id: 'P-' + i,
+        at: branch + i,
+        signal,
+        fault,
+        probe:
+          i >= pressed && i <= released
+            ? {
+                ...probeAt(i),
+                next: i < peak ? Math.max(probeAt(i + 1).upper, probeAt(i + 1).lower) : 0,
+                limit,
+              }
+            : undefined,
+      })),
       {
         id: 'B09-Q',
         at: branch + clear + 1,
@@ -29,11 +53,24 @@ export function inspectionCourse(sheet: FormSheet): Course {
 }
 // Run all upstream checks on fast-forward. A suppressed signal still stops
 // the machine at the original checkpoint and prevents the shortcut.
-export function prime(course: Course, fault = '', target: 'edge' | 'press' | 'clamped' = 'edge') {
+export function prime(
+  course: Course,
+  fault = '',
+  target: 'edge' | 'press' | 'clamped' | 'peak' = 'edge',
+) {
   if (!course.finish) throw Error('inspection only')
   const prior = advanceRun(initial(), 1e6, virtualInput(fault, course), {
     gates: course.gates.filter(
-      (g) => g.at <= branch + (target === 'clamped' ? pressed : target === 'press' ? dock : 0),
+      (g) =>
+        g.at <=
+        branch +
+          (target === 'peak'
+            ? peak
+            : target === 'clamped'
+              ? pressed
+              : target === 'press'
+                ? dock
+                : 0),
     ),
     times: course.times,
   })

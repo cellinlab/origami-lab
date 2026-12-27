@@ -27,6 +27,7 @@ export type Request = {
   at: number
   signal: string
   fault: string
+  probe?: { um: number; upper: number; lower: number; next: number; limit: number }
 }
 function compile() {
   const list: Request[] = []
@@ -135,7 +136,12 @@ export function advanceRun(
     const ok = s.stable >= 3
     if (!ok && s.wait < timeoutMs) continue
     s.log = [...s.log, { ...gate, result: ok ? 'ack' : 'timeout', ms: s.wait }]
-    if (!ok) s.phase = 'tripped'
+    // Check the predicted load of the *next* advance before enabling it.
+    // A positive simulated acknowledgement cannot override this guard.
+    if (ok && gate.probe && gate.probe.next > gate.probe.limit) {
+      s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '下一档将超过限力' }
+      s.phase = 'tripped'
+    } else if (!ok) s.phase = 'tripped'
     else {
       s.wait = s.stable = 0
       s.phase = s.pos === end ? 'done' : gates[s.log.length].at === s.pos ? 'waiting' : 'moving'
@@ -156,7 +162,9 @@ export function logCSV(run: Run, course: Course = commissioning) {
   return (
     [
       'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms' +
-        (course.finish ? ',edge_mm,air_mm' : ''),
+        (course.finish
+          ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN'
+          : ''),
       ...run.log.map((e) =>
         [
           e.id,
@@ -166,7 +174,17 @@ export function logCSV(run: Run, course: Course = commissioning) {
           e.fault,
           e.result,
           e.ms,
-          ...(course.finish ? [e.offset, e.gap] : []),
+          ...(course.finish
+            ? [
+                e.offset,
+                e.gap,
+                e.probe?.um,
+                e.probe?.upper,
+                e.probe?.lower,
+                e.probe?.next,
+                e.probe?.limit,
+              ]
+            : []),
         ].join(','),
       ),
     ].join('\r\n') + '\r\n'

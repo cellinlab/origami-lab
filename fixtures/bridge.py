@@ -244,6 +244,7 @@ def package(palette):
             root / "specs/TAKE.md",
             root / "specs/CLOSING.md",
             root / "specs/NIP.md",
+            root / "src/line/deflection.json",
             root / "LICENSE",
         ]
     )

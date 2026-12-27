@@ -18,7 +18,8 @@ struct Pair {
 };
 int main(int argc, char **argv) {
   const string mode = argc == 3 ? argv[2] : "";
-  const bool nip = mode == "nip" || mode == "nip-f32";
+  const bool probe = mode == "probe" || mode == "probe-f32";
+  const bool nip = probe || mode == "nip" || mode == "nip-f32";
   const bool closeFold = nip || mode == "close" || mode == "close-f32";
   const bool take = mode == "take" || mode == "take-f32";
   const bool carry = mode == "carry" || mode == "carry-f32";
@@ -26,7 +27,7 @@ int main(int argc, char **argv) {
   const bool curl = mode == "curl" || mode == "curl-f32";
   const bool reverse = take || curl || carry || back || mode == "reverse";
   const bool installed = argc == 3 && (string(argv[2]) == "installed" || string(argv[2]) == "installed-f32");
-  const bool gpu = mode == "nip-f32" || mode == "close-f32" || mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
+  const bool gpu = mode == "probe-f32" || mode == "nip-f32" || mode == "close-f32" || mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
   if (argc != 2 && !reverse && !installed && !closeFold)
     return 2;
   ifstream f(argv[1], ios::binary);
@@ -37,7 +38,7 @@ int main(int argc, char **argv) {
   array<unsigned, 3> dims;
   read(dims);
   auto [n, m, last] = dims;
-  if (n != 101250 || m != 202496 || last != (closeFold ? 382 : curl ? 123 : reverse ? 20 : installed ? 362 : 510))
+  if (n != 101250 || m != 202496 || last != (probe ? 4 : closeFold ? 382 : curl ? 123 : reverse ? 20 : installed ? 362 : 510))
     throw runtime_error("wrong skin");
   vector<Face> tri(m);
   read(tri);
@@ -45,7 +46,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (closeFold ? (frames != (nip ? 391 : 383) || hold || count<190) : take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (closeFold ? (frames != (probe ? 9 : nip ? 391 : 383) || hold || count<190) : take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -104,11 +105,13 @@ int main(int argc, char **argv) {
       throw runtime_error("wrong reverse motion");
     if (installed && (b.k != 384 + clamp(t - 10, 0, 126) || b.flipped != int(t >= 138)))
       throw runtime_error("wrong installed motion");
-    if (closeFold && (b.flipped || b.z != 120 || b.k != 510+(nip ? min(t,219)+clamp(t-223,0,163) : t)))
+    if (probe && (b.flipped || b.z != 120 || b.k != 892+distance))
+      throw runtime_error("wrong load or rebound");
+    if (!probe && closeFold && (b.flipped || b.z != 120 || b.k != 510+(nip ? min(t,219)+clamp(t-223,0,163) : t)))
       throw runtime_error("wrong closing stroke");
-    if (b.k > (closeFold ? 892 : curl ? 530+int(last) : reverse ? 530 : 510) || (t && (b.k < a.k - int(back||curl) || b.k > a.k + 1)))
+    if (b.k > (probe ? 896 : closeFold ? 892 : curl ? 530+int(last) : reverse ? 530 : 510) || (t && (b.k < a.k - int(back||curl||probe) || b.k > a.k + 1)))
       throw runtime_error("frame jump");
-    f.seekg(start + streamoff(n * (b.k - (closeFold ? 510 : curl ? 530 : reverse ? 510 : installed ? 148 : 0)) * sizeof(V)));
+    f.seekg(start + streamoff(n * (b.k - (probe ? 892 : closeFold ? 510 : curl ? 530 : reverse ? 510 : installed ? 148 : 0)) * sizeof(V)));
     read(r);
     if(gpu)
       for (auto &v:r)

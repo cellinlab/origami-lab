@@ -7,12 +7,15 @@ import type { Part, XYZ } from './machine.ts'
 import { type Form, sequence, lastKnot, station, foldedAt } from './preform.ts'
 import type { FormSheet } from './preformSheet.ts'
 
+import response from './deflection.json' with { type: 'json' }
+import first from '../physics/kami.json' with { type: 'json' }
+const fixedAt = response.count - response.spans - first.count
 export const frontGuide = 60.5
 export const frontRod = 37
 export const relief = 0.005
 export function closingStop(i: number) {
   const q = sequence[foldedAt]
-  return { ...q, k: q.k + i, jawK: q.jawK + i }
+  return { ...q, k: q.k + i, jawK: q.jawK + Math.min(i, fixedAt) }
 }
 const n = 225,
   N = n * n

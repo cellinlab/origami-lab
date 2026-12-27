@@ -1,17 +1,29 @@
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, appendFileSync } from 'node:fs'
 import { type checkBridge } from '../src/line/bridgeCheck.ts'
 import { crossing } from '../src/line/check.ts'
 import { gatherAt, gatherRig, type GatherSpline } from '../src/line/gather.ts'
 import { path, formStart, formEnd } from '../src/line/cycle.ts'
 import { machine, type Part } from '../src/line/machine.ts'
-import { nipRig, nipAt, clear, touch, dock, pressed, punch } from '../src/line/nip.ts'
+import {
+  nipRig,
+  nipAt,
+  clear,
+  touch,
+  dock,
+  pressed,
+  released,
+  probeAt,
+  peak,
+  punch,
+} from '../src/line/nip.ts'
 import { takeRig } from '../src/line/take.ts'
 import { rig, program } from '../src/line/leaf.ts'
 import { bridge, installedWorld, closingStop } from '../src/line/bridge.ts'
 import { foldedAt } from '../src/line/preform.ts'
 import { rotating } from '../src/line/turnover.ts'
 import { type FormSheet } from '../src/line/preformSheet.ts'
-import { extendForm, strokes } from '../src/line/closing.ts'
+import { indices } from '../src/line/skins.ts'
+import { extendForm, strokes, inspect } from '../src/line/closing.ts'
 import { closingFiles } from './closing.ts'
 
 type Trial = ReturnType<typeof checkBridge>
@@ -63,7 +75,14 @@ export function exportNip(
   const drive = bridge(sheet)
   const origin = trial.poses[foldedAt],
     fixed = origin.rest.concat(takeRig(drive, origin.q))
-  const rows = [[clear + 1, nipRig().length + origin.local.length + fixed.length, 0].join(' ')]
+  const header = (n: number) =>
+    [n, nipRig().length + origin.local.length + fixed.length, 0].join(' ')
+  const rows = [header(clear + 1 - (released - pressed))]
+  const extra = [header(released - pressed + 1)]
+  const grid = '.work/line/B09-deflection.grid'
+  writeFileSync(grid, new Uint32Array([101250, 202496, peak - pressed]))
+  appendFileSync(grid, Buffer.from(indices().all.array.buffer))
+  const readings = ['index,upperTravel_um,upperDelta_mN,lowerDelta_mN,air_mm,edge_mm']
   const trace = ['index,stroke,y,lowerZ,upperZ,nominalGap']
   const layouts = []
   let pairs = 0,
@@ -88,19 +107,32 @@ export function exportNip(
         pairs++
       }
     }
-    if ([0, dock + 2, touch, pressed].includes(i)) layouts.push({ i, tool: p, parts })
+    if ([0, dock + 2, touch, pressed, peak].includes(i)) layouts.push({ i, tool: p, parts })
     trace.push([i, k, y, lo, hi, hi - lo - 2 * punch.r].join(','))
-    rows.push(
+    const record = [
       [510 + k, q.sheetZ, 0].join(' '),
       ...p.concat(local, fixed).map((v) => [v.id, +rotating(v), ...v.center, ...v.size].join(' ')),
-    )
+    ]
+    if (i <= pressed || i > released) rows.push(...record)
+    if (i >= pressed && i <= released) {
+      if (i <= peak) appendFileSync(grid, sheet.skin(q.k))
+      if (JSON.stringify(local) !== JSON.stringify(drive.parts(foldedAt, strokes)))
+        throw Error('grips moved during probe')
+      const r = inspect(sheet, k),
+        m = probeAt(i)
+      if (r.gap === null || m.upper > 3 || m.lower > 3) throw Error('B09 probe out of range')
+      readings.push([i, m.um, m.upper, m.lower, r.gap, r.offset].join(','))
+      extra.push(...record)
+    }
     a = b
   }
+  writeFileSync('.work/line/B09-deflection.csv', readings.join('\n') + '\n')
   writeFileSync('.work/line/B09-press.csv', trace.join('\n') + '\n')
   writeFileSync('.work/line/B09-press-layout.json', JSON.stringify(layouts))
   return {
     pairs,
     parkedChecks,
+    deflection: check(grid, 'probe', extra.join('\n') + '\n'),
     sweeps: check('.work/line/B09-close.grid', 'nip', rows.join('\n') + '\n'),
   }
 }

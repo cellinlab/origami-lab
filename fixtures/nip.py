@@ -10,6 +10,7 @@ files = [
     "B09-press.csv",
     "B09-press-layout.json",
     "B09-balance.json",
+    "B09-deflection.csv",
     "B09-force.csv",
     "B09-cross.stl",
 ]

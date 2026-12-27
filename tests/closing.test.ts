@@ -64,9 +64,9 @@ test('All four ordered stacks are still far from flat', () => {
 test('Good feedback cannot authorize a flip and fast-forward cannot bypass a missing input', () => {
   const run = advanceRun(initial(), 1e6, virtualInput(), course)
   assert.equal(run.phase, 'tripped')
-  assert.equal(run.pos, 1528)
+  assert.equal(run.pos, 1536)
   assert.equal(run.log.at(-1)?.result, 'reject')
-  assert.match(logCSV(run, course), /B09-Q,1528,sheet,.*reject,0,12\.339\d+,6\.164/)
+  assert.match(logCSV(run, course), /B09-Q,1536,sheet,.*reject,0,12\.339\d+,6\.164/)
   assert.deepEqual(advanceRun(run, 1e6, virtualInput(), course), run)
   assert.deepEqual(advanceRun(prime(course), 1e6, virtualInput(), course), run)
   for (const g of course.gates.slice(0, -1)) {
@@ -77,7 +77,18 @@ test('Good feedback cannot authorize a flip and fast-forward cannot bypass a mis
   }
 })
 
-import { nipAt, nipRig, pressed, touch, clear, dock, punch } from '../src/line/nip.ts'
+import {
+  nipAt,
+  nipRig,
+  pressed,
+  touch,
+  clear,
+  dock,
+  punch,
+  released,
+  peak,
+  probeAt,
+} from '../src/line/nip.ts'
 test('Independent Z slides support first and unload before the forward stroke reverses', () => {
   assert.deepEqual(nipRig(0), nipRig(clear))
   assert.equal(prime(course, '', 'press').pos, branch + dock)
@@ -85,11 +96,11 @@ test('Independent Z slides support first and unload before the forward stroke re
   assert.equal(nipAt(touch - 1).hi, 138)
   assert.equal(nipAt(touch - 1).lo, nipAt(touch).lo)
   assert.ok(nipAt(touch + 1).lo < nipAt(touch).lo - 0.044)
-  assert.equal(nipAt(pressed + 1).lo, nipAt(pressed).lo)
-  assert.equal(nipAt(pressed + 1).hi, 138)
-  assert.equal(nipAt(pressed + 2).lo, 102.5)
-  assert.equal(nipAt(pressed + 2).y, punch.y)
-  assert.equal(nipAt(pressed + 3).y, punch.park)
+  assert.equal(nipAt(released + 1).lo, nipAt(pressed).lo)
+  assert.equal(nipAt(released + 1).hi, 138)
+  assert.equal(nipAt(released + 2).lo, 102.5)
+  assert.equal(nipAt(released + 2).y, punch.y)
+  assert.equal(nipAt(released + 3).y, punch.park)
   assert.throws(() => nipAt(clear + 0.1), /travel/)
   for (let t = 1; t <= clear; t++) {
     const q = nipAt(t),
@@ -123,4 +134,48 @@ test('Simulated loss of support must also stop the direct press shortcut', () =>
   assert.equal(nipAt(v.pressStroke!).hi, 138)
   assert.equal(v.closing, dock)
   assert.throws(() => virtualInput('B09-Q', course), /unknown/)
+})
+
+test('The upper tips alone advance, the clamps stay fixed and the same elastic branch unloads', () => {
+  const preload = nipAt(pressed),
+    jaws = arm.parts(foldedAt, strokes)
+  const air = [6.164419827, 6.155230108, 6.146035267, 6.136835586, 6.127631017]
+  for (let t = pressed; t <= peak; t += 0.25) {
+    const q = nipAt(t),
+      sensor = probeAt(t)
+    assert.deepEqual(q, nipAt(2 * peak - t))
+    assert.deepEqual(arm.parts(foldedAt, q.k), jaws)
+    assert.equal(q.lo, preload.lo)
+    assert.ok(Math.abs(1000 * (preload.hi - q.hi) - sensor.um) < 1e-9)
+    assert.ok(Math.abs(sensor.upper - 0.06936272 * sensor.um) < 1e-6)
+    assert.ok(sensor.lower >= 0 && sensor.lower <= sensor.upper)
+    const reading = inspect(sheet, q.k)
+    assert.equal(reading.rows.filter((r) => r.gaps.length === 3).length, 4)
+    if (Number.isInteger(t)) assert.ok(Math.abs(reading.gap! - air[t - pressed]) < 1e-8)
+    assert.equal(reading.pass, false)
+  }
+  assert.deepEqual(nipAt(released), preload)
+  assert.equal(prime(course, '', 'peak').pos, branch + peak)
+  assert.throws(() => inspect(sheet, strokes + 4.0001), /interval/)
+})
+test('Force prediction inhibits the next step independently of simulated sensor acknowledgement', () => {
+  for (const [limit, step] of [
+    [0.5, 0],
+    [1, 1],
+    [2, 2],
+    [2.5, 3],
+  ]) {
+    const profile = inspectionCourse(sheet, limit)
+    const run = advanceRun(initial(), 1e6, virtualInput(), profile)
+    assert.equal(run.pos, branch + pressed + step)
+    assert.equal(run.phase, 'tripped')
+    const entry = run.log.at(-1)!
+    assert.equal(entry.result, 'reject')
+    assert.ok(entry.probe!.upper <= limit && entry.probe!.next > limit)
+    assert.equal(entry.fault, '下一档将超过限力')
+    assert.deepEqual(prime(profile, '', 'peak'), run)
+    assert.match(logCSV(run, profile), /下一档将超过限力,reject/)
+  }
+  for (const bad of [NaN, -1, 0, 3.01])
+    assert.throws(() => inspectionCourse(sheet, bad), /force limit/)
 })

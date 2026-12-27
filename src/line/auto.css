@@ -171,3 +171,30 @@
   padding: 7px;
   border-radius: 6px;
 }
+.auto .probe-limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.auto .probe-display {
+  padding: 10px;
+  margin: 10px 0 14px;
+  background: #edf6f3;
+  color: #184641;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.auto .probe-display div {
+  margin: 0 0 5px;
+}
+.auto .probe-display small {
+  display: block;
+  margin-top: 6px;
+}
+.auto .probe-display meter {
+  width: 100%;
+  display: block;
+  margin: 0 0 8px;
+  height: 9px;
+}

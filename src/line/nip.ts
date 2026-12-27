@@ -1,13 +1,31 @@
 // B09-P. A front slide carries two independently driven Z beams. The
 // existing support rod passes under the parked beams. All units in mm.
 import contact from './nip.json' with { type: 'json' }
+import response from './deflection.json' with { type: 'json' }
 import type { Part, XYZ } from './machine.ts'
 
 export const punch = { x: 8.5, y: -10.15, r: 2.5, core: 2.4, park: -195, span: 210, offset: 7.5 }
 export const dock = 219,
   touch = dock + 4,
   pressed = touch + contact.length - 1,
-  clear = pressed + 4
+  peak = pressed + response.spans,
+  released = peak + response.spans,
+  clear = released + 4
+
+// The jaw marks stay fixed while the tips move. Only this short excursion
+// has a solved elastic response. Reuse each exact knot on the return.
+export function probeAt(t: number) {
+  const level = Math.max(0, response.spans - Math.abs(t - peak))
+  const a = response.levels[Math.floor(level)]
+  const b = response.levels[Math.ceil(level)]
+  const lerp = (x: number, y: number) => x + (level % 1) * (y - x)
+  return {
+    level,
+    um: lerp(a.um, b.um),
+    upper: lerp(a.upper, b.upper),
+    lower: lerp(a.lower, b.lower),
+  }
+}
 const gap = [102.5, 138]
 type Position = { k: number; y: number; lo: number; hi: number }
 export const gates = [
@@ -17,21 +35,27 @@ export const gates = [
   [dock + 3, '下叉先托住底层', '底托未承载'],
   [touch, '上叉轻压，确认接触', '压头未贴合'],
   [pressed, '四点压合到位', '压合超限'],
-  [pressed + 1, '松开上叉，确认纸形保持', '上叉卸载回弹'],
-  [pressed + 2, '放低底托，检查夹持', '底托撤离滑移'],
-  [pressed + 3, '压叉退出纸外', '压叉未退清'],
+  [pressed + 1, '确认 10 μm 的压头载荷', '首段刚度异常'],
+  [pressed + 2, '确认 20 μm 的压头载荷', '底层失去支撑'],
+  [pressed + 3, '确认 30 μm 的压头载荷', '载荷上升过快'],
+  [peak, '上叉停止，核对载荷峰值', '峰值载荷超限'],
+  [released, '恢复到初始预压，核对回弹', '纸面未回到预压位置'],
+  [released + 1, '松开上叉，确认纸形保持', '上叉卸载回弹'],
+  [released + 2, '放低底托，检查夹持', '底托撤离滑移'],
+  [released + 3, '压叉退出纸外', '压叉未退清'],
   [clear, '压叉抬至停放位', '压叉未归位'],
 ] as const
 function node(t: number): Position {
   const k = Math.min(t, dock) + Math.min(contact.length - 1, Math.max(0, t - touch))
-  const inside = t >= dock + 2 && t <= pressed + 2
+  const inside = t >= dock + 2 && t <= released + 2
   if (t <= dock || t === clear) return { k, y: punch.park, lo: 184, hi: 210 }
   const [bottom, top] = contact[k - dock]
+  const probe = probeAt(t)
   return {
-    k,
+    k: k + probe.level,
     y: inside ? punch.y : punch.park,
-    lo: t >= touch - 1 && t <= pressed + 1 ? bottom : gap[0],
-    hi: t >= touch && t <= pressed ? top : gap[1],
+    lo: t >= touch - 1 && t <= released + 1 ? bottom : gap[0],
+    hi: t >= touch && t <= released ? top - probe.um / 1000 : gap[1],
   }
 }
 export function nipAt(t: number) {
@@ -50,11 +74,16 @@ export function nipFrame(t: number) {
       ? '四对夹指保持 · 对称收边'
       : t > touch && t <= pressed
         ? '上下压叉与四对夹指同步收拢'
-        : step![1]
+        : t > pressed && t <= peak
+          ? '锁定下叉 · 上叉分级加压'
+          : t > peak && t <= released
+            ? '减载 · 测量纸面回弹'
+            : step![1]
   return { closing: q.k, pressStroke: t, action }
 }
 export function nipDuration(i: number) {
-  if (i === dock + 2 || i === pressed + 3) return 7400
+  if (i > pressed && i <= released) return 5600
+  if (i === dock + 2 || i === released + 3) return 7400
   return i <= dock ? 100 : i > touch && i <= pressed ? 162 : 3700
 }
 

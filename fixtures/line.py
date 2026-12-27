@@ -179,6 +179,7 @@ def package():
             "specs/FOLDING.md",
             "specs/COLLAPSE.md",
             "src/line/dimensions.json",
+            "src/line/deflection.json",
             "LICENSE",
         ]
     )
