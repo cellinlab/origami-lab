@@ -466,6 +466,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             ))}
           </div>
           <div className="line-card">
+            <a className="line-download" href="?mode=line&auto=1">整线自动试运行 ↗</a>
             <small>
               {'ABC'[op.bay]} 站　/　教程 {op.steps}
             </small>

@@ -1,0 +1,125 @@
+.auto header a + a {
+  margin-left: 0;
+}
+.auto .stock {
+  background: #fff;
+  padding: 7px 12px;
+  border: 1px solid #c3dcd1;
+  color: var(--accent);
+  font-weight: 650;
+  border-radius: 8px;
+}
+.auto .stock[data-empty='true'],
+.auto .attention {
+  color: #a9491c;
+}
+.auto .line-controls .line-play {
+  width: auto;
+  padding: 0 18px;
+  border-radius: 8px;
+  color: white;
+}
+.auto .line-controls label {
+  margin-left: auto;
+  font-size: 13px;
+}
+.auto select {
+  background: white;
+  border: 1px solid #bccac5;
+  border-radius: 7px;
+  padding: 6px 8px;
+  color: #244842;
+  font: inherit;
+}
+.auto progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 10px;
+}
+.auto .receipts {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #556864;
+  font-variant-numeric: tabular-nums;
+}
+.auto ol {
+  list-style: none;
+  margin: 14px 0 18px;
+  padding: 0;
+}
+.auto li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 2.45;
+  color: #677570;
+  padding: 0 8px;
+}
+.auto li b {
+  color: inherit;
+  width: 20px;
+  text-align: center;
+  font-size: 12px;
+}
+.auto li span {
+  margin-left: auto;
+  font-size: 12px;
+}
+.auto li[data-phase='current'] {
+  color: var(--accent);
+  font-weight: 650;
+  background: #e7f2ed;
+  border-radius: 7px;
+}
+.auto li[data-phase='past'] {
+  color: #2f544e;
+}
+.auto .sim-fault {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.auto .sim-fault select {
+  width: 100%;
+  font-weight: 400;
+}
+.auto .kits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 0;
+}
+.auto .kits a {
+  justify-content: flex-start;
+  border: 1px solid #ddd;
+  padding: 8px;
+  border-radius: 7px;
+}
+.auto .line-card a:not(.bench-link) {
+  color: var(--accent);
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  .auto header span {
+    display: none;
+  }
+  .auto .line-status b {
+    max-width: 76%;
+    line-height: 1.35;
+  }
+  .auto h1 {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .auto .line-controls label {
+    font-size: 12px;
+  }
+  .auto .stock {
+    padding: 5px 8px;
+  }
+  .auto .line-status span {
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,283 @@
+import { useState, useEffect, useRef } from 'react'
+import { ArrowDownToLine, Pause, Play, RotateCcw } from 'lucide-react'
+import { type GatherSpline } from './gather.ts'
+import { type FormSheet } from './preformSheet.ts'
+import { drawLine, type View } from './scene.ts'
+import { frame, path, last, formStart, type Stop } from './cycle.ts'
+import { landedAt, heldAt, liftAt, turnedAt, reseatAt } from './preform.ts'
+import {
+  advanceRun,
+  initial,
+  requests,
+  virtualInput,
+  unload,
+  stock,
+  currentRequest,
+  logCSV,
+} from './controller.ts'
+import './auto.css'
+
+function follow(q: Stop): View {
+  if (q.form !== undefined)
+    return (q.form >= landedAt && q.form <= reseatAt) || (q.form >= liftAt && q.form < heldAt)
+      ? 'profile'
+      : 'form'
+  if (q.gather !== undefined) return 'gather'
+  if (q.leaf !== undefined) return 'leaf'
+  if (q.op === 1) return 'press'
+  return q.paper ? 'work' : 'all'
+}
+const stages = [
+  [0, 'A', '方纸定位与压痕'],
+  [path.findIndex((q) => q.leaf === 0), 'A', '双向折边与收角'],
+  [formStart, 'B', '侧折与顶折'],
+  [formStart + liftAt, 'B', '提层与托杆接力'],
+  [formStart + turnedAt - 1, 'B', '翻面与背面试提'],
+  [unload, 'B', '外部取件与复位'],
+  [path.findIndex((q) => q.op === 3), 'B', '吸头与导指空跑'],
+  [path.findIndex((q) => q.op === 5), 'C', '颈喙空跑与回盘'],
+] as const
+export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    renderer = useRef<ReturnType<typeof drawLine> | null>(null)
+  const [state, set] = useState(initial)
+  const [playing, play] = useState(false)
+  const [speed, rate] = useState(8)
+  const [fault, inject] = useState('')
+  const [camera, select] = useState<'all' | 'top' | 'auto'>('auto')
+  const q = frame(state.pos),
+    done = state.phase === 'done',
+    alarm = state.phase === 'tripped'
+  const gate = currentRequest(state)
+  const material = stock(
+    state.pos,
+    state.phase === 'waiting' || alarm || !Number.isInteger(state.pos),
+  )
+  const loaded = material === 'sheet'
+  const focus = camera === 'auto' ? (state.pos === 0 || done ? 'all' : follow(q)) : camera
+  const active = stages.findLastIndex(([start]) => state.pos >= start)
+  const sample = state.log.filter((e) => e.result === 'ack').length
+  const stage = done ? '已回到 A 站' : stages[active][2]
+  const status = alarm
+    ? '联锁停机'
+    : done
+      ? '试运行结束'
+      : !playing
+        ? state.pos === 0
+          ? '准备就绪'
+          : '已暂停'
+        : state.phase === 'waiting'
+          ? '等待反馈'
+          : '自动运行'
+  useEffect(() => {
+    const line = drawLine(canvas.current!, path[0], undefined, spline, sheet)
+    renderer.current = line
+    return () => line.dispose()
+  }, [spline, sheet])
+  useEffect(() => {
+    const failure = alarm ? gate.fault : undefined
+    renderer.current?.update(
+      q,
+      loaded,
+      failure === '下吸座失压' || failure === '底层失压',
+      failure === '一侧未吸住',
+      failure,
+    )
+  }, [state.pos, alarm])
+  useEffect(() => renderer.current?.view(focus), [focus])
+  useEffect(() => {
+    if (!playing || done || alarm) return
+    let lastTime = performance.now(),
+      id = 0
+    const read = virtualInput(fault)
+    const tick = (now: number) => {
+      const delta = Math.max(0, Math.min(100, now - lastTime)) * speed
+      lastTime = now
+      set((prev) => advanceRun(prev, delta, read))
+      id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [playing, done, alarm, speed, fault])
+  function reset() {
+    play(false)
+    set(initial())
+    inject('')
+  }
+  const msg = alarm
+    ? gate.fault
+    : done
+      ? '空托盘归位 · 无成品'
+      : state.phase === 'waiting'
+        ? gate.signal
+        : q.action
+  return (
+    <main className="line-page auto">
+      <header>
+        <h1>
+          <img src="./crane.svg" alt="" />
+          折纸实验室
+        </h1>
+        <span>整线试运行</span>
+        <a href="?mode=line">分站调试</a>
+        <a href="./">返回教程</a>
+      </header>
+      <div className="line-layout">
+        <section className="line-canvas">
+          <canvas ref={canvas} aria-label="折鹤线自动试运行，拖动旋转，滚轮缩放" />
+          <div className="line-top">
+            <div className="line-views">
+              {(
+                [
+                  ['auto', '跟随工序'],
+                  ['all', '整线'],
+                  ['top', '俯视'],
+                ] as const
+              ).map(([key, title]) => (
+                <button key={key} aria-pressed={camera === key} onClick={() => select(key)}>
+                  {title}
+                </button>
+              ))}
+            </div>
+            <span className="stock" data-empty={!loaded}>
+              {loaded
+                ? focus === 'profile'
+                  ? '带纸 · 半剖'
+                  : '带纸试折'
+                : material === 'unknown'
+                  ? '取件待确认'
+                  : '空载 · 无纸'}
+            </span>
+          </div>
+          <div className="line-bottom">
+            <div className="line-status">
+              <b>{msg}</b>
+              <span>
+                {Math.floor(state.pos)} / {last}
+              </span>
+            </div>
+            <progress value={state.pos} max={last} aria-label="已走动作段" />
+            <div className="line-controls">
+              <button className="line-play" disabled={done || alarm} onClick={() => play(!playing)}>
+                {playing && !done && !alarm ? <Pause /> : <Play />}
+                {alarm
+                  ? '已锁定'
+                  : done
+                    ? '已结束'
+                    : playing
+                      ? '暂停'
+                      : state.pos
+                        ? '继续'
+                        : '启动整线'}
+              </button>
+              <button title="复位演练" aria-label="复位演练" onClick={reset}>
+                <RotateCcw />
+              </button>
+              <label>
+                预览速度{' '}
+                <select value={speed} onChange={(e) => rate(+e.target.value)}>
+                  {[1, 4, 8, 16].map((n) => (
+                    <option value={n} key={n}>
+                      {n}×
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
+        <section className="line-info">
+          <div className="line-card">
+            <small className={alarm ? 'attention' : ''}>{status}　/　虚拟信号 · 未连接硬件</small>
+            <h2>{stage}</h2>
+            <p>
+              {alarm
+                ? '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
+                : done
+                  ? '试件已在 B 站取走。C 站完成空行程，没有产出纸鹤。'
+                  : loaded
+                    ? 'A 站折边后送往 B 站。试提结束后模拟外部取件，C 站只走空行程。'
+                    : material === 'unknown'
+                      ? '等待取件区清空确认。'
+                      : '试件已取走。后续检查机构退让和托盘回程。'}
+            </p>
+            <div className={'line-gate' + (alarm ? ' tripped' : '')}>
+              <b>
+                {alarm
+                  ? '停机 · ' + gate.fault
+                  : done
+                    ? '全部虚拟确认已收到'
+                    : '待确认 · ' + gate.signal}
+              </b>
+              <div className="receipts">
+                <span>{done ? '空盘已归位' : gate.id}</span>
+                <span>
+                  {sample} / {requests.length} 项确认
+                </span>
+              </div>
+            </div>
+            <ol>
+              {stages.map(([k, bay, name], i) => (
+                <li
+                  key={k}
+                  data-phase={done || i < active ? 'past' : active === i ? 'current' : 'later'}
+                >
+                  <b>{bay}</b>
+                  {name}
+                  <span>{done || i < active ? '已走完' : i === active ? status : ''}</span>
+                </li>
+              ))}
+            </ol>
+            <label className="sim-fault">
+              模拟信号丢失
+              <select
+                disabled={playing || state.pos !== 0}
+                value={fault}
+                onChange={(e) => inject(e.target.value)}
+              >
+                <option value="">全部模拟正常</option>
+                {requests.map((g) => (
+                  <option value={g.id} key={g.id}>
+                    {g.id} · {g.fault}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <a
+              className="bench-link"
+              download="line-virtual-io.csv"
+              href={'data:text/csv;charset=utf-8,%EF%BB%BF' + encodeURIComponent(logCSV(state))}
+            >
+              <ArrowDownToLine size={17} />
+              导出本轮确认记录
+            </a>
+            <h3>机构与打印件</h3>
+            <div className="kits">
+              {(
+                [
+                  ['A03', 'A · 折边'],
+                  ['A04', 'A · 收角'],
+                  ['B07', 'B · 预折'],
+                  ['B10-installed', 'B · 翻面'],
+                  ['C17', 'C · 折喙台'],
+                  ['Line-01', '整线装配'],
+                ] as const
+              ).map(([id, title]) => (
+                <a download key={id} href={'./line/' + id + '.zip'}>
+                  <ArrowDownToLine size={14} />
+                  {title}
+                </a>
+              ))}
+            </div>
+            <p>
+              本轮只检查动作顺序与交接。第 7 步纸边离中线仍有 22.18 mm。第 17
+              步只在独立试台上模拟颈部裁片。
+            </p>
+            <a href="?mode=line&relay=1">第 9 步半剖 ↗</a>　
+            <a href="?mode=line&station=C">第 17 步试台 ↗</a>
+          </div>
+        </section>
+      </div>
+    </main>
+  )
+}

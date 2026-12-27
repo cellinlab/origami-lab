@@ -52,7 +52,10 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
   import('./line/Line.tsx')
     .then(async ({ Line, loadGather, loadForm }) => {
       const [spline, sheet] = await Promise.all([loadGather(), loadForm()])
-      root.render(<Line spline={spline} sheet={sheet} />)
+      if (new URLSearchParams(location.search).get('auto') === '1') {
+        const { AutoLine } = await import('./line/AutoLine.tsx')
+        root.render(<AutoLine spline={spline} sheet={sheet} />)
+      } else root.render(<Line spline={spline} sheet={sheet} />)
     })
     .catch(() =>
       root.render(

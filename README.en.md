@@ -7,7 +7,9 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
-Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
+Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A to B. After simulated removal at B, the line runs empty through C and returns the carrier. Suppress any of 93 virtual inputs to test where the sequence stops. Export the event log as CSV.
+
+Open `?mode=line` for manual inspection. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
 
 Open `?mode=line&preform=1` for side pulls, a supported top bend, reopening and an 11.77 mm proof lift. Continue directly into the installed B09 rod motion. For a cutaway, open `?mode=line&relay=1` and play from the lift. Four pairs of fingers grip the sheet before the rod withdraws. The extended slides and revised path reduce the step 7 edge offset from 32.22 to 22.18 mm. The top crease is incomplete. [Preforming and handoff layouts with clamp STLs](public/line/B07.zip) · [Checks](specs/PREFORM.md).
 

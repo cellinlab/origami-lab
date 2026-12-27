@@ -1,0 +1,145 @@
+// Offline sequencer. Preview time is a dimensionless playback clock scaled
+// in ms. No pin numbers, actuator timing or motion commands are generated.
+import { path, last, previewDelta, formStart, gatherStart, d, type Stop } from './cycle.ts'
+import { sequence, withdrawAt } from './preform.ts'
+import { program } from './leaf.ts'
+import { gatherTimeline } from './gather.ts'
+
+export const unload = formStart + withdrawAt
+export const clearance = unload + 1
+const routeCheck: Record<number, [string, string]> = {
+  0: ['单张与四角定位', '双张或偏斜'],
+  1: ['压痕路径复核', '折线偏移'],
+  3: ['空载吸头到位', '空载试提不到位'],
+  4: ['导指退回', '导指未退清'],
+  5: ['颈尾探杆退回', '探杆未退清'],
+  6: ['喙部推杆退回', '喙部推杆未退清'],
+  7: ['托盘清空', '回程区未清空'],
+}
+function check(q: Stop): [string, string] {
+  if (q.form !== undefined) return [q.action, sequence[q.form].gate]
+  if (q.leaf !== undefined) return [q.action, program[q.leaf].gate]
+  if (q.gather !== undefined) return [q.action, gatherTimeline[q.gather][1]]
+  return routeCheck[q.op]
+}
+export type Request = {
+  id: string
+  at: number
+  signal: string
+  fault: string
+}
+function compile() {
+  const list: Request[] = []
+  function add(at: number, signal: string, fault: string) {
+    if (!fault || !signal) throw Error('missing virtual input at ' + at)
+    // The A04 shuttle arrives at B before its program changes to B07.
+    const bay = 1 + path[at].tray / d.pitch
+    if (!Number.isInteger(bay) || bay < 0 || bay > 2) throw Error('gate between stations')
+    list.push({
+      at,
+      signal,
+      fault,
+      id: 'ABC'[bay] + '-' + at + '-' + (list.at(-1)?.at === at ? 2 : 1),
+    })
+  }
+  path.forEach((q, at) => {
+    // Verify the front row BEFORE rear vacuum is lost. The next pose
+    // already commands release, so its feedback would arrive too late.
+    if (at === gatherStart + 12) add(at - 1, '前排独立承载', '前排承载不足')
+    else if (at === clearance) {
+      add(unload, '外部取件端已接手', '取件未确认')
+      add(clearance, '双座与托盘已清空', '取件区仍占用')
+    } else if (q.gate) add(at, ...check(q))
+  })
+  add(last, '空托盘回到 A 站', '托盘未归位')
+  return list
+}
+export const requests = compile()
+export const scanMs = 20,
+  timeoutMs = 1000
+const duration = path.map((_, i) => (i === last ? 0 : 1 / previewDelta(i, 1)))
+export type Entry = Request & { result: 'ack' | 'timeout'; ms: number }
+export type Run = {
+  pos: number
+  elapsed: number
+  phase: 'moving' | 'waiting' | 'tripped' | 'done'
+  wait: number
+  stable: number
+  clock: number
+  log: Entry[]
+}
+export function initial(): Run {
+  return { pos: 0, elapsed: 0, phase: 'moving', wait: 0, stable: 0, clock: 0, log: [] }
+}
+export type Read = (gate: Request, age: number) => { id: string; ok: boolean } | undefined
+export function virtualInput(missing?: string): Read {
+  if (missing && !requests.some((g) => g.id === missing))
+    throw RangeError('unknown simulated input')
+  return (g, age) => ({
+    id: g.id,
+    ok: g.id !== missing && age >= (g.fault === '取件未确认' ? 600 : 100),
+  })
+}
+// Scan the feedback at fixed boundaries, even if a single render frame
+// advances past multiple moves. No read is carried across a handoff.
+export function advanceRun(state: Run, ms: number, read: Read): Run {
+  if (!Number.isFinite(ms) || ms < 0) throw RangeError('invalid preview time')
+  const s = { ...state }
+  while (ms > 0 && (s.phase === 'moving' || s.phase === 'waiting')) {
+    const gate = requests[s.log.length]
+    if (s.phase === 'moving') {
+      const i = Math.floor(s.pos)
+      const left = duration[i] - s.elapsed
+      const dt = Math.min(ms, left)
+      s.clock += dt
+      ms -= dt
+      if (dt < left) {
+        s.elapsed += dt
+        s.pos = i + Math.min(1 - 1e-12, s.elapsed / duration[i])
+        break
+      }
+      s.pos = i + 1
+      s.elapsed = 0
+      if (s.pos === gate.at) s.phase = 'waiting'
+      continue
+    }
+    const dt = Math.min(ms, scanMs - s.elapsed)
+    s.elapsed += dt
+    s.clock += dt
+    ms -= dt
+    if (s.elapsed < scanMs) break
+    s.elapsed = 0
+    s.wait += scanMs
+    const input = read(gate, s.wait)
+    s.stable = input?.id === gate.id && input.ok === true ? s.stable + 1 : 0
+    const ok = s.stable >= 3
+    if (!ok && s.wait < timeoutMs) continue
+    s.log = [...s.log, { ...gate, result: ok ? 'ack' : 'timeout', ms: s.wait }]
+    if (!ok) s.phase = 'tripped'
+    else {
+      s.wait = s.stable = 0
+      s.phase = s.pos === last ? 'done' : requests[s.log.length].at === s.pos ? 'waiting' : 'moving'
+    }
+  }
+  return s
+}
+export function currentRequest(s: Run) {
+  return s.phase === 'tripped' ? requests[s.log.length - 1] : requests[s.log.length]
+}
+export function stock(pos: number, occupied = false) {
+  if (pos <= unload) return 'sheet'
+  if (pos < clearance || (pos === clearance && occupied)) return 'unknown'
+  return 'empty'
+}
+export function logCSV(run: Run) {
+  return (
+    [
+      'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms',
+      ...run.log.map((e) =>
+        [e.id, e.at, stock(e.at, e.result === 'timeout'), e.signal, e.fault, e.result, e.ms].join(
+          ',',
+        ),
+      ),
+    ].join('\r\n') + '\r\n'
+  )
+}
