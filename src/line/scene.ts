@@ -1,3 +1,5 @@
+import { feederScene } from './feederScene.ts'
+import type { Pick } from './feeder.ts'
 import { nipRig, nipAt, rollAt } from './nip.ts'
 import { liftAt, heldAt, formAt, landedAt, withdrawAt } from './preform.ts'
 import { formScene } from './preformScene.ts'
@@ -32,6 +34,7 @@ const colors: Record<string, number> = {
   steel: 0x9babb6,
 }
 export type View =
+  | 'feed'
   | 'all'
   | 'work'
   | 'top'
@@ -56,6 +59,7 @@ export function drawLine(
   trial?: { sheet: Kami; plan: Program; turn?: ReturnType<typeof reversePlan> },
   gather?: GatherSpline,
   formSheet?: FormSheet,
+  magazine?: Pick,
 ) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
@@ -236,6 +240,7 @@ export function drawLine(
   const pre = formSheet && formScene(scene, node, formSheet)
   const parked = gather && gatherAt(27, gather)
   const gripper = gather && gatherScene(scene, node, gather)
+  const infeed = magazine && feederScene(scene, node, magazine)
   const bay = trial ? null : foldingBay(scene, node)
   const score = trial ? null : scoreScene(scene)
   const paper = makePaper(crane)
@@ -347,6 +352,8 @@ export function drawLine(
                               : mode === 'work'
                                 ? new T.Vector3(b, 0, 110)
                                 : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
+    if (infeed && (mode === 'all' || mode === 'top')) target.set(-365, -35, 148)
+    if (mode === 'feed' && q.feed) target.set(q.feed.arm.x - 18, 0, q.feed.arm.z + 24)
     if (mode === 'nip' && q.pressStroke !== undefined) {
       const wheel = nipAt(q.pressStroke)
       target.set(4, wheel.y, (wheel.lo + wheel.hi) / 2)
@@ -400,10 +407,11 @@ export function drawLine(
           ) &&
           !(cut && o.name.startsWith('finger-1')) &&
           !(q.form !== undefined && o.name === 'tool1-cup') &&
-          !(flat && show && o.name === 'tray-backing')
+          !(flat && !q.feed && show && o.name === 'tray-backing')
       }
-    score?.update(q, flat && show, mode === 'nib')
-    bay?.update(q.leaf, show)
+    score?.update(q, flat && !q.feed && show, mode === 'nib')
+    infeed?.update(q.feed)
+    bay?.update(q.leaf, show, q.feed?.arm)
     if (q.form !== undefined) {
       const lower = formAt(q.form).tongue
       gripper?.update(lower ? gatherAt(27 + lower, gather!) : parked!, false, holdFault, true)
@@ -494,6 +502,9 @@ export function drawLine(
                                   : mode === 'top'
                                     ? [1370, 980]
                                     : [1490, 1000]
+    if (mode === 'feed') range.splice(0, 2, 470, 420)
+    if (infeed && (mode === 'all' || mode === 'top'))
+      range.splice(0, 2, mode === 'top' ? 1670 : 1790, 1050)
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -520,31 +531,33 @@ export function drawLine(
                   ? new T.Vector3(950, -570, 175)
                   : live && v === 'work'
                     ? new T.Vector3(975, -780, 477)
-                    : v === 'take'
-                      ? new T.Vector3(670, -1020, 740)
-                      : v === 'nip'
-                        ? new T.Vector3(760, -1020, 335)
-                        : v === 'seal'
-                          ? new T.Vector3(-1020, -360, 385)
-                          : v === 'edge'
-                            ? new T.Vector3(99, -1180, 560)
-                            : v === 'form'
-                              ? new T.Vector3(790, -950, 495)
-                              : v === 'profile'
-                                ? new T.Vector3(-950, -69, 77)
-                                : v === 'gather'
-                                  ? new T.Vector3(-980, -570, 510)
-                                  : v === 'leaf'
-                                    ? new T.Vector3(-675, -1050, 555)
-                                    : v === 'nib'
-                                      ? new T.Vector3(250, -580, 620)
-                                      : v === 'press'
-                                        ? new T.Vector3(350, -510, 1180)
-                                        : v === 'top'
-                                          ? new T.Vector3(0, -0.01, 1450)
-                                          : v === 'shoe'
-                                            ? new T.Vector3(395, -820, 245)
-                                            : new T.Vector3(493, -1290, 750),
+                    : v === 'feed'
+                      ? new T.Vector3(-540, -1020, 870)
+                      : v === 'take'
+                        ? new T.Vector3(670, -1020, 740)
+                        : v === 'nip'
+                          ? new T.Vector3(760, -1020, 335)
+                          : v === 'seal'
+                            ? new T.Vector3(-1020, -360, 385)
+                            : v === 'edge'
+                              ? new T.Vector3(99, -1180, 560)
+                              : v === 'form'
+                                ? new T.Vector3(790, -950, 495)
+                                : v === 'profile'
+                                  ? new T.Vector3(-950, -69, 77)
+                                  : v === 'gather'
+                                    ? new T.Vector3(-980, -570, 510)
+                                    : v === 'leaf'
+                                      ? new T.Vector3(-675, -1050, 555)
+                                      : v === 'nib'
+                                        ? new T.Vector3(250, -580, 620)
+                                        : v === 'press'
+                                          ? new T.Vector3(350, -510, 1180)
+                                          : v === 'top'
+                                            ? new T.Vector3(0, -0.01, 1450)
+                                            : v === 'shoe'
+                                              ? new T.Vector3(395, -820, 245)
+                                              : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()
@@ -571,6 +584,7 @@ export function drawLine(
       pressNodes.forEach((o) => o.geometry.dispose())
       pre?.dispose()
       gripper?.dispose()
+      infeed?.dispose()
       bay?.dispose()
       score?.dispose()
       paper.dispose()

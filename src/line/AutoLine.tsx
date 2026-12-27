@@ -1,3 +1,5 @@
+import { feedEnd, feedFrame, withFeeder, type Pick } from './feeder.ts'
+import { FeedPanel } from './FeedPanel.tsx'
 import { boot, contactRing, squeezeRange } from './sideSeal.ts'
 import seal from './sideSeal.json' with { type: 'json' }
 import { formAt, open } from './preform.ts'
@@ -37,6 +39,7 @@ import {
 } from './preform.ts'
 import {
   advanceRun,
+  toStation,
   initial,
   atLip,
   setLipTravel,
@@ -49,6 +52,7 @@ import {
 import './auto.css'
 
 function follow(q: Stop): View {
+  if (q.feed) return 'feed'
   if (q.form !== undefined && q.form >= takeStart && q.form <= takeEnd + 1) return 'take'
   if (q.form !== undefined && q.form > crestAt && q.form < edgeClear) return 'edge'
   if (q.form !== undefined)
@@ -61,6 +65,7 @@ function follow(q: Stop): View {
   return q.paper ? 'work' : 'all'
 }
 const route = [
+  [-feedEnd, 'A', '纸仓取纸与单张检测'],
   [0, 'A', '方纸定位与压痕'],
   [path.findIndex((q) => q.leaf === 0), 'A', '双向折边与收角'],
   [formStart, 'B', '侧折与顶折'],
@@ -116,11 +121,18 @@ export function AutoLine({
   sheet: FormSheet
   quality?: boolean
 }) {
+  const [pick, choose] = useState<Pick>(() =>
+    new URLSearchParams(location.search).get('double') === '1' ? 2 : 1,
+  )
   const [limit, setLimit] = useState(3)
   const [travel, setTravel] = useState(boot.travel)
   const course = useMemo(
-    () => setLipTravel(quality ? inspectionCourse(sheet, limit) : commissioning, travel),
-    [sheet, quality, limit, travel],
+    () =>
+      withFeeder(
+        setLipTravel(quality ? inspectionCourse(sheet, limit) : commissioning, travel),
+        pick,
+      ),
+    [sheet, quality, limit, travel, pick],
   )
   const requests = course.gates
   const last = requests.at(-1)!.at
@@ -140,18 +152,25 @@ export function AutoLine({
               ? atLip(course)
               : initial(),
   )
-  const [playing, play] = useState(false)
+  const [playing, play] = useState(() => new URLSearchParams(location.search).get('run') === '1')
   const [speed, rate] = useState(new URLSearchParams(location.search).has('roll') ? 4 : 8)
   const [fault, inject] = useState('')
   const [camera, select] = useState<'all' | 'top' | 'auto'>('auto')
   const [closeUp, zoomLip] = useState(new URLSearchParams(location.search).has('seal'))
-  const q = quality ? inspectedFrame(state.pos) : frame(state.pos),
+  const position = state.pos - feedEnd
+  const q =
+      position <= 0
+        ? feedFrame(state.pos, pick)
+        : quality
+          ? inspectedFrame(position)
+          : frame(position),
     done = state.phase === 'done',
     alarm = state.phase === 'tripped'
   const gate = currentRequest(state, course)
   const tools =
     q.pressStroke !== undefined && q.pressStroke >= dock ? nipAt(q.pressStroke) : undefined
   const failureEntry = alarm ? state.log.at(-1) : undefined
+  const double = !!failureEntry?.caliper && failureEntry.result === 'reject'
   const failedShape = failureEntry?.id === 'B09-Q'
   const shortLip = failureEntry?.lip && failureEntry.result === 'reject'
   const showLip = q.form !== undefined && q.form >= 5 && q.form <= open + 7
@@ -173,7 +192,7 @@ export function AutoLine({
   const reading = q.closing === undefined ? undefined : inspect(sheet, q.closing)
   const material = quality
     ? 'sheet'
-    : stock(state.pos, state.phase === 'waiting' || alarm || !Number.isInteger(state.pos))
+    : stock(position, state.phase === 'waiting' || alarm || !Number.isInteger(state.pos))
   const loaded = material === 'sheet'
   const [trackWheel, followWheel] = useState(true)
   const rolling =
@@ -190,9 +209,15 @@ export function AutoLine({
             ? 'nip'
             : follow(q)
       : camera
-  const active = stages.findLastIndex(([start]) => state.pos >= start)
+  const active = stages.findLastIndex(([start]) => position >= start)
   const sample = state.log.filter((e) => e.result === 'ack').length
-  const stage = done ? (quality ? '验收结束' : '已回到 A 站') : stages[active][2]
+  const stage = done
+    ? quality
+      ? '验收结束'
+      : '已回到 A 站'
+    : q.feed
+      ? stages[0][2]
+      : stages[active][2]
   const status = alarm
     ? '联锁停机'
     : done
@@ -205,10 +230,10 @@ export function AutoLine({
           ? '等待反馈'
           : '自动运行'
   useEffect(() => {
-    const line = drawLine(canvas.current!, path[0], undefined, spline, sheet)
+    const line = drawLine(canvas.current!, path[0], undefined, spline, sheet, pick)
     renderer.current = line
     return () => line.dispose()
-  }, [spline, sheet])
+  }, [spline, sheet, pick])
   useEffect(() => {
     const failure = alarm ? failureEntry?.fault : undefined
     renderer.current?.update(
@@ -219,7 +244,7 @@ export function AutoLine({
       failure,
       true,
     )
-  }, [state.pos, alarm, loaded])
+  }, [state.pos, alarm, loaded, pick])
   useEffect(() => renderer.current?.view(focus), [focus])
   useEffect(() => {
     if (!playing || done || alarm) return
@@ -238,6 +263,7 @@ export function AutoLine({
   function reset() {
     play(false)
     set(initial())
+    select('auto')
     inject('')
     zoomLip(false)
     followWheel(true)
@@ -302,15 +328,23 @@ export function AutoLine({
               ))}
             </div>
             <span className="stock" data-empty={!loaded}>
-              {loaded
-                ? focus === 'profile'
-                  ? '带纸 · 半剖'
-                  : '带纸试折'
-                : material === 'unknown'
-                  ? '取件待确认'
-                  : material === 'gripped'
-                    ? '夹指带纸'
-                    : '空盘 · 试件待检'}
+              {q.feed
+                ? double
+                  ? '双张 · 禁止横移'
+                  : q.feed.arm.tray
+                    ? '托盘接纸'
+                    : q.feed.arm.cup
+                      ? '吸盘取纸'
+                      : '空盘待料'
+                : loaded
+                  ? focus === 'profile'
+                    ? '带纸 · 半剖'
+                    : '带纸试折'
+                  : material === 'unknown'
+                    ? '取件待确认'
+                    : material === 'gripped'
+                      ? '夹指带纸'
+                      : '空盘 · 试件待检'}
             </span>
           </div>
           <div className="line-bottom">
@@ -355,50 +389,92 @@ export function AutoLine({
             <small className={alarm ? 'attention' : ''}>{status}　/　虚拟信号 · 未连接硬件</small>
             <h2>{stage}</h2>
             <p>
-              {rollReject
-                ? '保持夹指，压叉留在停车位。预计单轮峰值 ' +
-                  rollReject.peak +
-                  ' mN，超过 ' +
-                  rollReject.limit +
-                  ' mN 上限。'
-                : shortLip
-                  ? '先保持顶角和下吸座。预计软唇最多需压缩 ' +
-                    seal.max.toFixed(3) +
-                    ' mm，超过所选的 ' +
-                    travel.toFixed(1) +
-                    ' mm。侧吸头还未下降。'
-                  : compression && !alarm
-                    ? '右侧吸头沿纸面起伏压缩。切换特写，拖动查看软唇与纸边的接触位置。'
-                    : failedShape
-                      ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
-                      : rolling && !alarm
-                        ? '四对夹指保持，滚轮向纸拱推进。橙色轮上的浅线标示转角。'
-                        : alarm
-                          ? limited
-                            ? '夹指保持。下一档预计增加 ' +
-                              failureEntry!.probe!.next.toFixed(2) +
-                              ' mN，超过设定的 ' +
-                              limit +
-                              ' mN。'
-                            : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
-                          : quality
-                            ? probing
-                              ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
-                              : tools && pose !== clear
-                                ? '下叉先托，上叉再压。轮面间距包含纸厚和层间空气，撤叉时夹指继续保持。'
-                                : reading
-                                  ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
-                                  : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
-                            : done
-                              ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
-                              : loaded
-                                ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
-                                : material === 'unknown'
-                                  ? '等待取件区清空确认。'
-                                  : material === 'gripped'
-                                    ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
-                                    : '试件由前方夹架保持。后续为空载行程。'}
+              {double
+                ? '测得 144 μm，超过单张上限 90 μm。测厚叉留在纸角，吸盘保持，禁止向压痕台送纸。'
+                : q.feed && !alarm
+                  ? state.pos
+                    ? '抬起纸角后先测厚，再退出测厚叉。确认托盘吸附后才松开中央吸盘。'
+                    : quality
+                      ? '从纸仓取一张方纸，预折后送到 B 站检查第 9 步。边距或间隙不合格时保持夹持，禁止翻面。'
+                      : '从左侧纸仓取纸，送到 A 站预折。B 站试折、翻面，C 站取走试件。折喙段空跑。'
+                  : rollReject
+                    ? '保持夹指，压叉留在停车位。预计单轮峰值 ' +
+                      rollReject.peak +
+                      ' mN，超过 ' +
+                      rollReject.limit +
+                      ' mN 上限。'
+                    : shortLip
+                      ? '先保持顶角和下吸座。预计软唇最多需压缩 ' +
+                        seal.max.toFixed(3) +
+                        ' mm，超过所选的 ' +
+                        travel.toFixed(1) +
+                        ' mm。侧吸头还未下降。'
+                      : compression && !alarm
+                        ? '右侧吸头沿纸面起伏压缩。切换特写，拖动查看软唇与纸边的接触位置。'
+                        : failedShape
+                          ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
+                          : rolling && !alarm
+                            ? '四对夹指保持，滚轮向纸拱推进。橙色轮上的浅线标示转角。'
+                            : alarm
+                              ? limited
+                                ? '夹指保持。下一档预计增加 ' +
+                                  failureEntry!.probe!.next.toFixed(2) +
+                                  ' mN，超过设定的 ' +
+                                  limit +
+                                  ' mN。'
+                                : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
+                              : quality
+                                ? probing
+                                  ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
+                                  : tools && pose !== clear
+                                    ? '下叉先托，上叉再压。轮面间距包含纸厚和层间空气，撤叉时夹指继续保持。'
+                                    : reading
+                                      ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
+                                      : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
+                                : done
+                                  ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
+                                  : loaded
+                                    ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
+                                    : material === 'unknown'
+                                      ? '等待取件区清空确认。'
+                                      : material === 'gripped'
+                                        ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
+                                        : '试件由前方夹架保持。后续为空载行程。'}
             </p>
+            {q.feed && (
+              <FeedPanel
+                feed={q.feed}
+                state={state}
+                playing={playing}
+                pick={pick}
+                choose={choose}
+              />
+            )}
+            {!quality && !alarm && !done && (
+              <div className="jump-row" aria-label="快进至工位">
+                {(
+                  [
+                    [formStart, 'B 站试折'],
+                    [formStart + withdrawAt, '移载到 C'],
+                    [formStart + takeStart, 'C 站取件'],
+                  ] as const
+                ).map(([at, label]) => (
+                  <button
+                    className="jump-close"
+                    key={at}
+                    disabled={position >= at}
+                    onClick={() => {
+                      select('auto')
+                      zoomLip(false)
+                      set(toStation(course, at + feedEnd, fault))
+                      play(true)
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {!state.pos && !playing && (
               <>
                 <label className="probe-limit">
@@ -720,6 +796,7 @@ export function AutoLine({
             <div className="kits">
               {(
                 [
+                  ['A01', 'A · 纸仓与测厚叉'],
                   ['A03', 'A · 折边'],
                   ['A04', 'A · 收角'],
                   ['B07', 'B · 预折'],

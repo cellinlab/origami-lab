@@ -151,6 +151,7 @@ export type Stop = Pose & {
   score?: Score
   form?: number
   closing?: number
+  feed?: import('./feeder.ts').Feed
   pressStroke?: number
   gather?: number
   leaf?: number

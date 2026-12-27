@@ -31,6 +31,7 @@ export type Request = {
   at: number
   signal: string
   fault: string
+  caliper?: { um: number; min: number; max: number }
   lip?: { min: number; max: number; travel: number }
   roll?: ReturnType<typeof rollAt>
   rollingLimit?: { peak: number; limit: number }
@@ -67,6 +68,7 @@ export const scanMs = 20,
   timeoutMs = 1000
 const duration = path.map((_, i) => (i === last ? 0 : 1 / previewDelta(i, 1)))
 export type Course = {
+  prefix?: number
   gates: Request[]
   times: number[]
   finish?: () => { pass: boolean; offset: number; gap: number | null }
@@ -156,7 +158,14 @@ export function advanceRun(
     s.log = [...s.log, { ...gate, result: ok ? 'ack' : 'timeout', ms: s.wait }]
     // Check the predicted load of the *next* advance before enabling it.
     // A positive simulated acknowledgement cannot override this guard.
-    if (ok && gate.lip && (!(gate.lip.min > 0) || !(gate.lip.max <= gate.lip.travel))) {
+    if (
+      ok &&
+      gate.caliper &&
+      !(gate.caliper.um >= gate.caliper.min && gate.caliper.um <= gate.caliper.max)
+    ) {
+      s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '超出单张厚度范围' }
+      s.phase = 'tripped'
+    } else if (ok && gate.lip && (!(gate.lip.min > 0) || !(gate.lip.max <= gate.lip.travel))) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '侧吸唇行程不足' }
       s.phase = 'tripped'
     } else if (ok && gate.rollingLimit && gate.rollingLimit.peak > gate.rollingLimit.limit) {
@@ -177,14 +186,15 @@ export function advanceRun(
 // selected lip pose. No shortcut can override a timeout or local reject.
 export function atLip(course: Course, missing = '', k = seal.high) {
   if (!Number.isInteger(k) || k < 0 || k > data.peak) throw RangeError('lip pose')
-  const gates = course.gates.filter((g) => g.at <= formStart + 6 + k)
+  const target = (course.prefix ?? 0) + formStart + 6 + k
+  const gates = course.gates.filter((g) => g.at <= target)
   const run = advanceRun(initial(), 1e6, virtualInput(missing, course), {
     times: course.times,
     gates,
   })
   if (run.phase !== 'done') return run
   run.phase = 'moving'
-  const dt = course.times.slice(run.pos, formStart + 6 + k).reduce((sum, t) => sum + t, 0)
+  const dt = course.times.slice(run.pos, target).reduce((sum, t) => sum + t, 0)
   return advanceRun(run, dt, virtualInput(missing, course), course)
 }
 export function currentRequest(s: Run, { gates }: Course = commissioning) {
@@ -203,12 +213,23 @@ export function logCSV(run: Run, course: Course = commissioning) {
         (course.finish
           ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN,feed_mm,rolling_air_mm,lower_rad,upper_rad,lower_slip_mm,upper_slip_mm,roll_upper_mN,roll_lower_mN,roll_reduction_um,roll_peak_mN,roll_limit_mN'
           : '') +
-        ',lip_min_mm,lip_max_mm,lip_travel_mm',
+        ',lip_min_mm,lip_max_mm,lip_travel_mm' +
+        (course.prefix ? ',sample_um,min_um,max_um' : ''),
       ...run.log.map((e) =>
         [
           e.id,
           e.at,
-          course.finish ? 'sheet' : stock(e.at, e.result === 'timeout'),
+          course.prefix && e.at <= course.prefix
+            ? e.result === 'timeout'
+              ? 'unknown'
+              : e.at < 5
+                ? 'magazine'
+                : e.at < 13
+                  ? 'cup'
+                  : 'sheet'
+            : course.finish
+              ? 'sheet'
+              : stock(e.at - (course.prefix ?? 0), e.result === 'timeout'),
           e.signal,
           e.fault,
           e.result,
@@ -238,8 +259,28 @@ export function logCSV(run: Run, course: Course = commissioning) {
           e.lip?.min,
           e.lip?.max,
           e.lip?.travel,
+          ...(course.prefix
+            ? [e.result === 'timeout' ? undefined : e.caliper?.um, e.caliper?.min, e.caliper?.max]
+            : []),
         ].join(','),
       ),
     ].join('\r\n') + '\r\n'
   )
+}
+// Run the same inputs up to a station boundary. A timeout, a failed local
+// check or a double pick always wins over the requested preview position.
+export function toStation(course: Course, target: number, missing = '') {
+  if (!Number.isInteger(target) || target < 1 || target >= course.gates.at(-1)!.at)
+    throw RangeError('preview station')
+  const gates = course.gates.filter((g) => g.at <= target)
+  const read = virtualInput(missing, course)
+  if (!gates.length) throw RangeError('station before first check')
+  let run = advanceRun(initial(), 1e6, read, { gates, times: course.times })
+  if (run.phase !== 'done') return run
+  run.phase = 'moving'
+  for (let i = run.pos; i < target; i++) {
+    run = advanceRun(run, course.times[i], read, course)
+    if (run.phase !== 'moving') break
+  }
+  return run
 }

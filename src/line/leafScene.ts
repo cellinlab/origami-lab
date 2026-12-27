@@ -30,8 +30,12 @@ export function foldingBay(scene: T.Scene, create: (p: Part) => T.Mesh) {
     const a = (Math.PI * i) / 2
     return { disc, p: new T.Vector3(97 * Math.cos(a), 97 * Math.sin(a), f.gauge / 2 + 0.015) }
   })
-  function update(time: number | undefined, show: boolean) {
-    const q = time === undefined ? idle : leafAt(time)
+  function update(
+    time: number | undefined,
+    show: boolean,
+    incoming?: import('./leaf.ts').LeafPose,
+  ) {
+    const q = incoming ?? (time === undefined ? idle : leafAt(time))
     const current = rig(q)
     parts.forEach((part, i) => {
       const { center, roll, spin } = current[i]

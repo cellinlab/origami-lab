@@ -73,7 +73,8 @@ export function prime(
     gates: course.gates.filter(
       (g) =>
         g.at <=
-        branch +
+        (course.prefix ?? 0) +
+          branch +
           (target === 'peak'
             ? peak
             : target === 'loaded'
