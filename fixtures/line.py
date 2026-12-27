@@ -6,6 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import cadquery as cq
 from bench import export_bench
+from stylus import export_press
 from pickup import assemble, components, d, out, root, verify
 
 palette = {
@@ -21,6 +22,7 @@ palette = {
 
 
 def layout():
+    press = export_press()
     parts = json.loads((out / "layout.json").read_text())
     machine = cq.Assembly(name="OrigamiLab")
     rows = []
@@ -43,6 +45,19 @@ def layout():
         x, y, z = p["center"]
         w, l, h = p["size"]
         kind = p["shape"]
+        if p["group"] == "tool0" and not p["id"].endswith("quill"):
+            if kind == "stylus":
+                for name, body in press.items():
+                    insert(
+                        "A02-" + name,
+                        body.translate((x, y, z - h / 2)),
+                        "orange"
+                        if name == "shoe"
+                        else "teal"
+                        if name in ("cap", "stop")
+                        else "steel",
+                    )
+            continue
         if p["group"] == "tool1" and not p["id"].endswith("quill"):
             if kind == "plate":
                 for name, body in components(0).items():
@@ -85,6 +100,11 @@ def package():
         out / name
         for name in [
             "Line-01.step",
+            "A02.step",
+            "A02-shoe.stl",
+            "A02-map.svg",
+            "A02-paths.csv",
+            "A02-report.json",
             "B09.step",
             "B09-bench.step",
             "B09-fit.stl",
@@ -102,6 +122,7 @@ def package():
         for name in [
             "fixtures/parts.csv",
             "specs/LINE.md",
+            "specs/SCORE.md",
             "src/line/dimensions.json",
             "LICENSE",
         ]

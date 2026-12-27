@@ -22,9 +22,12 @@ test('Line layout passes whole-segment sweep and parks before every transfer', (
   assert.equal(transfers, 3)
   assert.equal(pairs, (last * parts * (parts - 1)) / 2)
   const bad = path.map((q) => ({ ...q }))
-  bad[8].z = 3
+  const before = bad.findIndex((q) => q.tray === 0) - 1
+  bad[before].z = 3
+  assert.throws(() => check(bad), /press interlock/)
+  bad[before].z = d.park - 1
   assert.throws(() => check(bad), /transfer interlock/)
-  assert.throws(() => check([{ ...path[0], x: -100 }]), /overhang/)
+  assert.throws(() => check([{ ...path[pickup], x: -100 }]), /overhang/)
   assert.throws(() => check([{ ...path[0], x: NaN }]), /invalid pose/)
   assert.throws(() => check([{ ...path[0], z: -1 }]), /travel limit/)
 })

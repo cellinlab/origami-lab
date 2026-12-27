@@ -129,7 +129,7 @@ export function dock(q: Drive): Stop {
   return { ...path[pickup], y: q.y, z: q.z }
 }
 export function cell(q: Drive) {
-  const parts: Part[] = machine(dock(q))
+  const parts: Part[] = machine(dock(q),true) // Independent B bench retains its original frame.
   function add(
     id: string,
     x: number,

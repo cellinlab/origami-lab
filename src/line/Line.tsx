@@ -8,24 +8,45 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react'
-import { advance, d, frame, last, path, pickup, pickPlan, operations, stations } from './cycle.ts'
+import { guides, stages, stylus, totalLength } from './score.ts'
+import {
+  draws,
+  previewDelta,
+  advance,
+  d,
+  frame,
+  last,
+  path,
+  pickup,
+  pickPlan,
+  operations,
+  stations,
+} from './cycle.ts'
 import { drawLine, type View } from './scene.ts'
 import './line.css'
+function locateStroke(i: number) {
+  return draws[i] - 0.43
+}
+const rear = guides.findIndex((g) => g.stage === 2)
 export function Line() {
+  const station = new URLSearchParams(location.search).get('station')
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
   const [t, set] = useState(() => {
-      const station = new URLSearchParams(location.search).get('station')
+      if (station === 'A') return locateStroke(rear)
       return station === 'overview-C' ? path.findIndex((p) => p.op === 6) : 0
     }),
     [playing, run] = useState(false),
-    [view, select] = useState<View>('all')
+    [view, select] = useState<View>(station === 'A' ? 'press' : 'all')
   const [fault, inject] = useState(-1),
     [alarm, trip] = useState(false),
     [paper, show] = useState(true)
   const [replay, restart] = useState(0)
   const q = frame(t),
     op = operations[q.op]
+  const guide = Math.min(guides.length - 1, q.score?.index ?? 0)
+  const stroke = guides[guide]
+  const detail = q.op === 1
   useEffect(() => {
     const scene = drawLine(canvas.current!, path[pickup])
     renderer.current = scene
@@ -34,8 +55,10 @@ export function Line() {
   useEffect(() => renderer.current?.update(q, paper), [t, paper])
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
-    if (view === 'shoe' && q.op !== 3) select('work')
-  }, [q.op, view])
+    if ((view === 'shoe' && q.op !== 3) || ((view === 'press' || view === 'nib') && q.op > 1))
+      select('work')
+    else if (view === 'nib' && (!q.score || q.score.phase === 'done')) select('press')
+  }, [q.op, view, q.score])
   function jump(s: number) {
     run(false)
     set(s)
@@ -48,7 +71,7 @@ export function Line() {
       id = 0,
       pos = t
     function tick(now: number) {
-      const res = advance(pos, Math.max(0, Math.min(100, now - start)) / 800, fault)
+      const res = advance(pos, previewDelta(pos, Math.max(0, Math.min(100, now - start))), fault)
       start = now
       pos = res.time
       set(pos)
@@ -62,6 +85,7 @@ export function Line() {
     return () => cancelAnimationFrame(id)
   }, [playing, fault, replay])
   function move(v: View) {
+    if (v === 'press' && !detail) jump(locateStroke(rear))
     if (v === 'shoe') jump(pickup)
     if (v === view) renderer.current?.view(v)
     select(v)
@@ -72,7 +96,8 @@ export function Line() {
       return
     }
     if (t === last) set(0)
-    if (view === 'shoe' && q.op !== 3) select('work')
+    if ((view === 'shoe' && q.op !== 3) || ((view === 'press' || view === 'nib') && q.op > 1))
+      select('work')
     run(true)
   }
   return (
@@ -98,6 +123,7 @@ export function Line() {
                   ['all', '整线'],
                   ['top', '俯视'],
                   ['work', '跟随托盘'],
+                  ['press', '压痕'],
                   ['shoe', '吸头特写'],
                 ] as const
               ).map(([v, title]) => (
@@ -115,7 +141,9 @@ export function Line() {
             <div className="line-status">
               <b>{alarm ? '暂停 · ' + op.risk : q.action}</b>
               <span>
-                {t.toFixed(1)} / {last}
+                {detail && q.score && q.score.phase !== 'done'
+                  ? '第 ' + (guide + 1) + ' / ' + guides.length + ' 段'
+                  : t.toFixed(1) + ' / ' + last}
               </span>
             </div>
             <div className="line-controls">
@@ -167,7 +195,12 @@ export function Line() {
                 onChange={(e) => jump(+e.target.value)}
               />
             </div>
-            <p>机构空行程 · 参考纸形来自教程，未计算工具与纸的接触</p>
+            <p>
+              {detail
+                ? (view === 'press' || view === 'nib' ? '隐藏上部支架 · ' : '') +
+                  '橙色为当前笔迹，绿色为已走路径，未模拟残留压痕'
+                : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
+            </p>
           </div>
         </section>
         <section className="line-info">
@@ -193,12 +226,72 @@ export function Line() {
             <h2>{op.name}</h2>
             <strong>{op.tool}</strong>
             <p>{op.detail}</p>
+            {detail && (
+              <div className="line-scoring">
+                <div className="line-list">
+                  {stages.map((stage, i) => (
+                    <button
+                      key={stage.name}
+                      aria-pressed={i === stroke.stage}
+                      onClick={() => {
+                        jump(locateStroke(guides.findIndex((g) => g.stage === i)))
+                        select(i === 5 ? 'nib' : 'press')
+                      }}
+                    >
+                      {stage.name}
+                      <small>{stage.steps}</small>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="line-nib"
+                  aria-pressed={view === 'nib'}
+                  onClick={() => move(view === 'nib' ? 'press' : 'nib')}
+                >
+                  {view === 'nib' ? '查看整张纸' : '放大笔尖'}
+                </button>
+                <div className="line-stroke">
+                  <button
+                    aria-label="上一条压痕"
+                    disabled={!guide}
+                    onClick={() => jump(locateStroke(guide - 1))}
+                  >
+                    <ChevronLeft size={17} />
+                  </button>
+                  <b>
+                    第 {guide + 1} 段　{stroke.length.toFixed(2)} mm
+                  </b>
+                  <button
+                    aria-label="下一条压痕"
+                    disabled={guide === guides.length - 1}
+                    onClick={() => jump(locateStroke(guide + 1))}
+                  >
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+                <p>
+                  {guides.length} 段共 {(totalLength / 1000).toFixed(2)} 米。纸厚{' '}
+                  {stylus.gauge * 1000} μm，设定压入 {stylus.depth * 1000} μm。尚未标定压力与回弹。
+                </p>
+              </div>
+            )}
+            {q.op === 0 && (
+              <button className="bench-link" onClick={() => move('press')}>
+                A 站 · 检查平纸压痕 ↗
+              </button>
+            )}
             <dl>
-              {['托盘 X', '工具离台', '双指中心距'].map((label, i) => (
+              {(detail
+                ? ['笔尖 X', '笔尖 Y', '压入深度']
+                : ['托盘 X', '工具离台', '双指中心距']
+              ).map((label, i) => (
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd>
-                    {[q.tray, q.z, 2 * q.jaw][i].toFixed(1)} <small>mm</small>
+                    {(detail
+                      ? [q.x, q.y, Math.max(0, stylus.gauge - q.z) * 1000]
+                      : [q.tray, q.z, 2 * q.jaw])[i].toFixed(1)}{' '}
+                    <small>{detail && i === 2 ? 'μm' : 'mm'}</small>
                   </dd>
                 </div>
               ))}
@@ -225,7 +318,7 @@ export function Line() {
                     return
                   }
                   inject(q.op)
-                  set(path.findIndex((a) => a.op === q.op))
+                  set(detail ? draws.at(-1)! - 1 : path.findIndex((a) => a.op === q.op))
                   run(true)
                 }}
               >
@@ -249,8 +342,12 @@ export function Line() {
                   key={item.name}
                   aria-pressed={q.op === i}
                   onClick={() => {
-                    jump(path.findIndex((v) => v.op === i && (i === 3 ? v.gate : true)))
-                    select('work')
+                    jump(
+                      i === 1
+                        ? draws[0] - 4
+                        : path.findIndex((v) => v.op === i && (i === 3 ? v.gate : true)),
+                    )
+                    select(i === 1 ? 'press' : 'work')
                   }}
                 >
                   <span>
@@ -263,8 +360,8 @@ export function Line() {
             </div>
             <h3>结构与打印</h3>
             <p>
-              底板 {d.bed[0]} × {d.bed[1]} mm，单托盘行程 {d.travel} mm。另附独立 B09
-              试台、密封垫轮廓及四件试制 STL。整线 STEP 用于核对布局。
+              底板 {d.bed[0]} × {d.bed[1]} mm，单托盘行程 {d.travel} mm。附 A02 压笔座、路径图、独立
+              B09 试台和试制 STL。整线 STEP 用于核对布局。
             </p>
             <a className="line-download" href="./line/Line-01.zip" download>
               <ArrowDownToLine size={18} />

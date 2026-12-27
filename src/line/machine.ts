@@ -1,5 +1,6 @@
 // Shared bill of volumes for the browser, swept box test and STEP layout.
 import { d, head, type Stop } from './cycle.ts'
+import { stylus as tool } from './score.ts'
 export type XYZ = [number, number, number]
 export type Part = {
   id: string
@@ -7,9 +8,9 @@ export type Part = {
   size: XYZ
   center: XYZ
   paint: string
-  shape: 'box' | 'round' | 'wheel' | 'plate' | 'ball' | 'bolt'
+  shape: 'box' | 'round' | 'wheel' | 'plate' | 'ball' | 'bolt' | 'stylus'
 }
-export function machine(q: Stop) {
+export function machine(q: Stop, legacyBench = false) {
   const parts: Part[] = []
   let group = 'bed'
   function part(
@@ -38,8 +39,10 @@ export function machine(q: Stop) {
   for (const j of [-1, 1])
     for (const i of [-1, 1]) part('runner' + [j, i], tx + i * 75, j * d.rail, 30, 40, 22, 8, 'teal')
   part('link', tx, 0, 31, 42, 22, 6, 'steel')
-  part('chuck', tx, 0, 39, d.tray, d.tray, 10, 'light')
-  part('cross', tx, -130, 36, 234, 26, 16, 'teal')
+  const pad = legacyBench ? 0 : tool.pad
+  part('chuck', tx, 0, 39 - pad / 2, d.tray, d.tray, 10 - pad, 'light')
+  if (pad) part('backing', tx, 0, d.deck - pad / 2, d.tray, d.tray, pad, 'slate')
+  part('cross', tx, -130, 36, legacyBench ? 234 : 248, 26, 16, 'teal')
   for (const j of [-1, 1]) {
     group = 'finger' + j
     const x = tx + j * q.jaw
@@ -59,7 +62,8 @@ export function machine(q: Stop) {
       part('column' + j, b + j * 108, d.railY, 142, 28, 28, 232, 'ivory')
       part('groove' + j, b + j * 108, 130, 142, 7, 2, 224, 'steel')
     }
-    part('rail', b, d.railY, X, d.beamWidth, 24, 24)
+    const press = i === 0 && !legacyBench
+    part('rail', b + (press ? tool.offset : 0), d.railY, X, press ? tool.beam : d.beamWidth, 24, 24)
     part('stripe', b - 20, 145, 284, 210, 8, 4, 'steel')
     part('motor', b + 112, 145, 302, 34, 24, 40, 'charcoal')
     group = 'x' + i
@@ -75,9 +79,24 @@ export function machine(q: Stop) {
     group = 'tool' + i
     part('quill', x, y, (z + 61 + 246) / 2, 12, 12, 246 - z - 61, 'steel', 'round')
     part('cap', x, y, z + 58, 42, 28, 6, 'teal')
-    for (const j of [-1, 1]) part('spacer' + j, x + j * 15, y, z + 43, 8, 8, 24, 'steel', 'round')
-    part('shoe', x, y, z + 28, 42, 28, 6, 'orange', i === 1 ? 'plate' : 'box')
-    if (i === 0) {
+    const rise = press ? tool.shoe - d.plateZ : 0
+    for (const j of [-1, 1])
+      part('spacer' + j, x + j * 15, y, z + 43 + rise / 2, 8, 8, 24 - rise, 'steel', 'round')
+    part('shoe', x, y, z + 28 + rise, 42, 28, 6, 'orange', i === 1 ? 'plate' : 'box')
+    if (press) {
+      part('stop', x, y, z + 46.5, 10, 10, 17, 'teal', 'round')
+      part(
+        'stylus',
+        x,
+        y,
+        z + tool.shoe / 2,
+        tool.radius * 2,
+        tool.radius * 2,
+        tool.shoe,
+        'steel',
+        'stylus',
+      )
+    } else if (i === 0) {
       part('hub', x, y, z + 21.5, 12, 18, 7, 'charcoal')
       part('roller', x, y, z + 9, 18, 12, 18, 'teal', 'wheel')
     } else if (i === 1) {

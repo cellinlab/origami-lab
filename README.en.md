@@ -9,6 +9,8 @@ Track the four corners of a square through a complete fold. The first model is a
 
 Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
 
+Open `?mode=line&station=A` to inspect 56 guide strokes on one flat sheet. Select 鹤喙 to magnify the beak paths. The line bundle includes a stylus assembly, a printable shoe and a full-scale template. [Path derivation and contact assumptions](specs/SCORE.md). Indentation is prescribed. Force and crease retention remain unmeasured.
+
 [CAD bundle](public/line/Line-01.zip) · [Station design](specs/LINE.md) · [Parts](fixtures/parts.csv)
 
 [B09-02 STEP, STL and travel table](public/line/B09-02.zip) · [Handoff checks](specs/HANDOFF.md). The B detail view follows the 72 μm sheet through the lift and transfer to a rounded probe. Sealing, friction and passive folding remain unverified.

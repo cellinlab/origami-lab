@@ -4,6 +4,7 @@
 import d from './dimensions.json' with { type: 'json' }
 import { simulate } from '../models/crane/fold.ts'
 import { H, mm } from '../models/crane/pattern.ts'
+import { guides, stages, stylus as tool, contactZ } from './score.ts'
 export { d }
 // Trace the centre of the top flap about the transverse crease. The slide
 // follows short linear chords. The nozzle remains above the ideal surface.
@@ -50,11 +51,12 @@ export const operations = [
   },
   {
     bay: 0,
-    name: '滚压预折',
-    steps: '02–05',
-    tool: '钝边压轮 · 浮动弹簧',
+    name: '平纸预压痕',
+    steps: '02–17',
+    tool: 'A02 球头压笔 · Ø5 mm',
     gate: '折线复核',
-    detail: '滚轮往复演示一条直线段。完整压痕路径、转向和翻面机构待设计。',
+    detail:
+      '趁纸还平铺，先标出以后会被纸层盖住的折线。每次换线都先卸压、抬笔。山谷方向由后续折叠决定。',
     risk: '折线偏移',
   },
   {
@@ -117,21 +119,50 @@ export const operations = [
   },
 ]
 export type Pose = { tray: number; x: number; y: number; z: number; jaw: number }
-export type Stop = Pose & { op: number; action: string; gate: boolean; paper: number }
+export type Stop = Pose & {
+  op: number
+  action: string
+  gate: boolean
+  paper: number
+  score?: Score
+}
+type Score = {
+  index: number
+  phase: 'travel' | 'touch' | 'load' | 'draw' | 'release' | 'lift' | 'done'
+}
 const base: Pose = { tray: -d.pitch, x: 0, y: 0, z: d.park, jaw: d.jawHome }
 const route: Stop[] = []
 let pose = base
-function at(op: number, paper: number, action: string, patch: Partial<Pose> = {}, gate = false) {
+function at(
+  op: number,
+  paper: number,
+  action: string,
+  patch: Partial<Pose> = {},
+  gate = false,
+  score?: Score,
+) {
   pose = { ...pose, ...patch }
-  route.push({ ...pose, op, action, gate, paper })
+  route.push({ ...pose, op, action, gate, paper, score })
 }
 const park = { x: 0, y: 0, z: d.park, jaw: d.jawHome }
 at(0, 1, '等待单张上料')
 at(0, 1, '确认四角与单张', {}, true)
-at(1, 1, '压轮对准起点', { x: -80 })
-at(1, 1, '压轮下降', { z: 1 })
-at(1, 1, '沿对角线滚压', { x: 80 })
-at(1, 1, '压轮退回', { z: d.park }, true)
+at(1, 1, '双指让位', { jaw: tool.jaw })
+at(1, 1, '压笔进入工作高度', { z: tool.hover })
+export const draws: number[] = []
+guides.forEach(({ start, end, stage }, index) => {
+  const step = (phase: Score['phase'], label: string, patch: Partial<Pose>) =>
+    at(1, 1, stages[stage].name + ' · ' + label, patch, false, { index, phase })
+  step('travel', '移至起点', { x: start.x, y: start.y })
+  step('touch', '触纸', { z: tool.gauge })
+  step('load', '压入 40 μm', { z: contactZ })
+  draws.push(route.length)
+  step('draw', '沿线预压', { x: end.x, y: end.y })
+  step('release', '卸压', { z: tool.gauge })
+  step('lift', '抬笔', { z: tool.hover })
+})
+at(1, 1, '压笔退回', { z: d.park }, true, { index: guides.length, phase: 'done' })
+at(1, 1, '压头复位', park, false, { index: guides.length, phase: 'done' })
 at(2, 5, '对中', park)
 at(2, 5, '两侧收拢', { jaw: 44 })
 at(2, 5, '导指退回', park, true)
@@ -197,6 +228,21 @@ export function frame(time: number) {
     z: lerp('z'),
     jaw: lerp('jaw'),
   }
+}
+// Compressed preview time. Never used for actuator timing.
+export function previewDelta(t: number, ms: number) {
+  const next = path[Math.floor(t) + 1]?.score
+  if (next?.phase === 'done') return ms / 600
+  return (
+    ms /
+    (next
+      ? next.phase === 'draw'
+        ? 225 + guides[next.index].length * 3
+        : next.phase === 'travel'
+          ? 165
+          : 72
+      : 800)
+  )
 }
 export function head(q: Stop, bay: number) {
   const stationX = (bay - 1) * d.pitch

@@ -1,3 +1,4 @@
+import { stylus as tool, contactZ, guides, margin, contactBounds } from './score.ts'
 import { machine, type Part } from './machine.ts'
 import { path, d, head, type Stop } from './cycle.ts'
 // Each box plane is affine in the same monotone blend u. Intersect the
@@ -25,7 +26,11 @@ export function check(stops: Stop[] = path) {
     transfers = 0
   const all = stops.map((q) => {
     if (![q.tray, q.x, q.y, q.z, q.jaw].every(Number.isFinite)) throw Error('invalid pose')
-    if (Math.abs(q.x - d.toolOffset) + d.blockWidth / 2 > d.beamWidth / 2)
+    const press = q.tray === -d.pitch
+    if (
+      Math.abs(q.x - d.toolOffset - (press ? tool.offset : 0)) + d.blockWidth / 2 >
+      (press ? tool.beam : d.beamWidth) / 2
+    )
       throw Error('carriage overhang')
     if (![-d.pitch, 0, d.pitch].includes(q.tray)) throw Error('undocked stop')
     for (let j = 0; j < 3; j++) {
@@ -35,7 +40,7 @@ export function check(stops: Stop[] = path) {
         Math.abs(y) > d.strokeY / 2 ||
         z < d.deck ||
         z > d.deck + d.strokeZ ||
-        q.jaw > d.jawHome ||
+        q.jaw > (press ? tool.jaw : d.jawHome) ||
         q.jaw < d.jawHome - d.jawStroke ||
         Math.abs(q.tray) > d.travel / 2
       )
@@ -46,6 +51,7 @@ export function check(stops: Stop[] = path) {
     return parts
   })
   for (let j = 1; j < all.length; j++) {
+    checkPress(stops[j - 1], stops[j])
     const a = all[j - 1],
       b = all[j]
     if (stops[j - 1].tray !== stops[j].tray) {
@@ -62,4 +68,36 @@ export function check(stops: Stop[] = path) {
     }
   }
   return { parts: all[0].length, pairs, transfers, intervals: stops.length - 1 }
+}
+
+// Between stops XYZ is affine in u. The eroded diamond is convex.
+// Contact moves only on prescribed guide segments. All indexing is in air.
+export function checkPress(a: Stop, b: Stop) {
+  if (a.tray !== -d.pitch || b.tray !== a.tray) return
+  const z = Math.min(a.z, b.z)
+  if (z >= tool.hover) return
+  if (a.jaw !== tool.jaw || b.jaw !== tool.jaw || z < contactZ - 1e-10)
+    throw Error('press interlock')
+  const plan = b.score
+  if (!plan || plan.phase === 'travel' || plan.phase === 'done' || !guides[plan.index])
+    throw Error('unplanned descent')
+  const levels = {
+    touch: [tool.hover, tool.gauge],
+    load: [tool.gauge, contactZ],
+    draw: [contactZ, contactZ],
+    release: [contactZ, tool.gauge],
+    lift: [tool.gauge, tool.hover],
+  }
+  const [from, to] = levels[plan.phase]
+  if (a.z !== from || b.z !== to) throw Error('wrong pressure phase')
+  const { start, end } = guides[plan.index]
+  const point = plan.phase === 'release' || plan.phase === 'lift' ? end : start
+  for (const [q, p] of [
+    [a, point],
+    [b, plan.phase === 'draw' ? end : point],
+  ] as const) {
+    if (Math.hypot(q.x - p.x, q.y - p.y) > 1e-7 || margin(p) < tool.border - 1e-9)
+      throw Error('off guide')
+  }
+  if (z <= tool.gauge) contactBounds(tool.gauge - z)
 }

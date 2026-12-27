@@ -408,3 +408,49 @@
     font-size: 12px;
   }
 }
+.line-scoring .line-list button {
+  justify-content: space-between;
+}
+.line-scoring small {
+  color: #617673;
+}
+.line-stroke {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0;
+}
+.line-stroke button {
+  padding: 8px;
+  border-radius: 8px;
+  background: #e7f2ed;
+  color: #125850;
+}
+.line-stroke button:disabled {
+  opacity: 0.32;
+}
+.line-scoring p {
+  font-size: 13px;
+}
+@media (max-width: 510px) {
+  .line-page .line-views button {
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  .line-page .line-top {
+    gap: 4px;
+  }
+  .line-top label {
+    font-size: 11px;
+  }
+}
+.line-nib {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  font-weight: 600;
+  color: #125850;
+  background: #e7f2ed;
+  border-radius: 8px;
+}

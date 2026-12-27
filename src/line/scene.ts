@@ -3,6 +3,7 @@ import type { reversePlan } from './reverse.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { scoreScene } from './scoreScene.ts'
 import { makePaper } from '../paper.ts'
 import { crane } from '../models/crane/index.ts'
 import { machine, type Part } from './machine.ts'
@@ -22,7 +23,7 @@ const colors: Record<string, number> = {
   dark: 0x192328,
   steel: 0x9babb6,
 }
-export type View = 'all' | 'work' | 'top' | 'shoe' | 'section' | 'dock' | 'corner'
+export type View = 'all' | 'work' | 'top' | 'shoe' | 'section' | 'dock' | 'corner' | 'press' | 'nib'
 
 export function drawLine(
   el: HTMLCanvasElement,
@@ -67,7 +68,16 @@ export function drawLine(
   function node(p: Part) {
     const [w, l, h] = p.size
     let geo: T.BufferGeometry
-    if (p.shape === 'bolt') geo = new T.CylinderGeometry(h / 2, h / 2, w, 24).rotateZ(Math.PI / 2)
+    if (p.shape === 'stylus') {
+      const r = w / 2
+      const points = Array.from({ length: 25 }, (_, i) => {
+        const a = (i * Math.PI) / 48
+        return new T.Vector2(r * Math.sin(a), r * (1 - Math.cos(a)) - h / 2)
+      })
+      points.push(new T.Vector2(r, h / 2), new T.Vector2(0, h / 2))
+      geo = new T.LatheGeometry(points, 48).rotateX(Math.PI / 2)
+    } else if (p.shape === 'bolt')
+      geo = new T.CylinderGeometry(h / 2, h / 2, w, 24).rotateZ(Math.PI / 2)
     else if (p.shape === 'ball') geo = new T.SphereGeometry(w / 2, 36, 24)
     else if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
     else if (p.shape === 'plate') {
@@ -131,6 +141,7 @@ export function drawLine(
     for (let j = -8; j <= 8; j++)
       holes.setMatrixAt(n++, new T.Matrix4().makeTranslation(13 * i, 13 * j, 0.03))
   scene.add(holes)
+  const score = trial ? null : scoreScene(scene)
   const paper = makePaper(crane)
   scene.add(paper.mesh)
   const paper72 = trial && displaySheet(trial.sheet, scene, trial.turn?.path)
@@ -194,11 +205,15 @@ export function drawLine(
               : mode === 'shoe'
                 ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
                 : new T.Vector3(0, -6, 98)
-          : mode === 'shoe'
-            ? new T.Vector3(tip.x, tip.y, tip.z + 25)
-            : mode === 'work'
-              ? new T.Vector3(b, 0, 110)
-              : new T.Vector3(0, 0, 155)
+          : mode === 'nib'
+            ? new T.Vector3(-d.pitch + q.x, q.y, d.deck + 1)
+            : mode === 'press'
+              ? new T.Vector3(-d.pitch, 0, d.deck - 12)
+              : mode === 'shoe'
+                ? new T.Vector3(tip.x, tip.y, tip.z + 25)
+                : mode === 'work'
+                  ? new T.Vector3(b, 0, 110)
+                  : new T.Vector3(0, 0, 155)
     const v = target.clone().sub(prev)
     cam.position.add(v)
     orbit.target.add(v)
@@ -218,7 +233,19 @@ export function drawLine(
       if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
       if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
     })
-    paper.mesh.visible = !live && show && q.paper > 0
+    const flat = !live && q.op <= 1
+    if (!live)
+      for (const o of objects) {
+        o.visible =
+          !(
+            (mode === 'press' || mode === 'nib') &&
+            /^(tool0-|y0-|x0-)/.test(o.name) &&
+            o.name !== 'tool0-stylus'
+          ) && !(flat && show && o.name === 'tray-backing')
+      }
+    score?.update(q, flat && show, mode === 'nib')
+    holes.visible = !!trial
+    paper.mesh.visible = !live && !flat && show && q.paper > 0
     sheetUpdate()
     paper.mesh.position.set(q.tray, 0, d.deck + paperHeight(q))
     holes.position.set(q.tray, 0, d.deck)
@@ -245,13 +272,17 @@ export function drawLine(
               : mode === 'shoe'
                 ? [94, 100]
                 : [280, 250]
-          : mode === 'shoe'
-            ? [115, 125]
-            : mode === 'work'
-              ? [410, 405]
-              : mode === 'top'
-                ? [980, 445]
-                : [1020, 665]
+          : mode === 'nib'
+            ? [30, 29]
+            : mode === 'press'
+              ? [293, 316]
+              : mode === 'shoe'
+                ? [115, 125]
+                : mode === 'work'
+                  ? [410, 405]
+                  : mode === 'top'
+                    ? [980, 445]
+                    : [1020, 665]
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -259,7 +290,8 @@ export function drawLine(
   }
   function view(v: View) {
     mode = v
-    sheetUpdate()
+    if (!trial) update(q, show)
+    else sheetUpdate()
     focus()
     orbit.target.copy(target)
     cam.position
@@ -277,11 +309,15 @@ export function drawLine(
                   ? new T.Vector3(950, -570, 175)
                   : live && v === 'work'
                     ? new T.Vector3(975, -780, 477)
-                    : v === 'top'
-                      ? new T.Vector3(0, -0.01, 1450)
-                      : v === 'shoe'
-                        ? new T.Vector3(395, -820, 245)
-                        : new T.Vector3(493, -1290, 750),
+                    : v === 'nib'
+                      ? new T.Vector3(250, -580, 620)
+                      : v === 'press'
+                        ? new T.Vector3(350, -510, 1180)
+                        : v === 'top'
+                          ? new T.Vector3(0, -0.01, 1450)
+                          : v === 'shoe'
+                            ? new T.Vector3(395, -820, 245)
+                            : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()
@@ -305,6 +341,7 @@ export function drawLine(
     dispose() {
       resizeObserver.disconnect()
       orbit.dispose()
+      score?.dispose()
       paper.dispose()
       paper72?.dispose()
       objects.forEach((o) => o.geometry.dispose())
