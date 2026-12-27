@@ -1,3 +1,8 @@
+import { sweepProbe } from './probe.ts'
+import { installedProbe, probeRig } from '../src/line/probe.ts'
+import { gatherAt, gatherRig } from '../src/line/gather.ts'
+import { machine } from '../src/line/machine.ts'
+import { path, formStart } from '../src/line/cycle.ts'
 import { diskAudit } from '../src/line/contactDisk.ts'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
@@ -9,6 +14,10 @@ import {
   sequence,
   phases,
   liftAt,
+  exchangeAt,
+  insertAt,
+  releaseAt,
+  heldAt,
   formRig,
   sideAt,
   topAt,
@@ -29,7 +38,7 @@ export function exportForm() {
   if (createHash('sha256').update(file).digest('hex') !== reference.hash) throw Error('B07 data')
   const sheet = unpackForm(Uint8Array.from(gunzipSync(file)).buffer)
   const full = lineSheet()
-  for (let k = 0; k <= fixture.liftEnd; k++) {
+  for (let k = 0; k <= fixture.stop; k++) {
     if (k > 34 && k < fixture.first) continue
     const source = full.poles(k)
     if (sheet.poles(k <= 34 ? k : open + k - fixture.first).some((x, i) => x !== source[i]))
@@ -61,6 +70,18 @@ export function exportForm() {
       }
     }
   }
+  // The shared line adds a longer approach and a separate venting stop.
+  // All motion after staging at Y=-78 must agree with the proven bench.
+  for (let i = plan.marks[2]; i < plan.nodes.length; i++) {
+    const p = plan.nodes[i]
+    const index = liftAt + 1 + i - plan.marks[2] + Number(i > plan.marks[4])
+    const q = sequence[index]
+    if (p.k !== q.k - open + fixture.first) throw Error('changed sheet index ' + i)
+    deviation = Math.max(
+      deviation,
+      Math.hypot(q.y - p.y, q.z - d.deck - p.z, q.ballY - p.ballY, q.ballZ - d.deck - p.ballZ),
+    )
+  }
   const beam = propLoad()
   if (!(deviation < 1e-9 && beam.margin > 0)) throw Error('B07 transfer')
   const spline = decodeGather(Uint8Array.from(readFileSync('public/physics/square.bin')).buffer)
@@ -69,6 +90,7 @@ export function exportForm() {
     display = diskAudit(sheet, undefined, true)
   const railMargin = Math.min(...sequence.map((q) => q.sx - 5 - railMin))
   const report = {
+    probe: sweepProbe(),
     railMargin,
     contact,
     display,
@@ -84,7 +106,32 @@ export function exportForm() {
   const save = (name: string, data: unknown) =>
     writeFileSync('.work/line/B07-' + name, typeof data === 'string' ? data : JSON.stringify(data))
   save('report.json', report)
-  save('cycle.json', { phases, liftAt, sequence })
+  save('cycle.json', { phases, liftAt, exchangeAt, heldAt, sequence })
+  const stations = [liftAt, insertAt, exchangeAt, releaseAt, heldAt, heldAt + 3]
+  writeFileSync(
+    '.work/line/B09-installed.json',
+    JSON.stringify({
+      fixture: installedProbe,
+      exchangeAt,
+      heldAt,
+      receiver: gatherRig(gatherAt(27, spline)).filter(
+        (p) => p.group === 'seat' || p.group === 'tongue',
+      ),
+      stations: stations.map((i) => {
+        const pose = sequence[i]
+        const lower = readSite(sheet.skin(pose.k), 'lower')
+        return {
+          i,
+          pose,
+          lower,
+          probe: probeRig(pose),
+          support: formRig(pose),
+          tool: machine(path[formStart + i]).filter((p) => p.group === 'tool1'),
+          seated: i <= exchangeAt ? plan.nodes[plan.marks[4]] : null,
+        }
+      }),
+    }),
+  )
   save(
     'layout.json',
     [0, 6, 40, sideAt, topAt, 6 + open, liftAt].map((i) => ({ i, parts: formRig(sequence[i]) })),

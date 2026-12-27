@@ -1,4 +1,4 @@
-import { sequence as formSteps } from './preform.ts'
+import { sequence as formSteps, liftAt, releaseAt, heldAt } from './preform.ts'
 import { gatherTimeline } from './gather.ts'
 // Dry-run engineering coordinates in mm. Z up, X along the shuttle.
 // A gate describes the measurement required in a future machine.
@@ -74,12 +74,11 @@ export const operations = [
   },
   {
     bay: 1,
-    name: '单层提角',
+    name: '试提空程对照',
     steps: '09',
     tool: 'B09 吸头 · Ø8 mm',
     gate: '只提起一层',
-    detail:
-      '下层保持吸附。吸头随上层纸角沿圆弧试提，侧视确认层数后才允许导指进入。吸盘需顺应纸面倾角。',
+    detail: '已移走试件。此处仅对照初版吸头的 12 mm 圆弧与教程纸形。实际托杆方案见前一工序。',
     risk: '连带下层',
     link: '?mode=kami&layers=1',
   },
@@ -133,13 +132,12 @@ export const operations = [
   },
   {
     bay: 1,
-    name: '侧折、顶折与复展',
+    name: '预折与托杆接力',
     steps: '07–09',
-    tool: 'B07 双侧吸头 · B08 随动托臂',
+    tool: 'B07 侧折 · B08 托顶 · B09 提角',
     gate: '逐层检查',
     risk: '抓取偏移',
-    detail:
-      '下吸座保持开口。左右吸头只收正面，顶部由上吸头与下托臂一起弯起。按原路展开后，再试提最上层。',
+    detail: '预折展开后只提起最上层。球头托住纸背，上吸头释放，再由托杆把纸角送向背面。',
   },
 ]
 export const order = [0, 1, 8, 2, 9, 3, 4, 5, 6, 7]
@@ -294,6 +292,8 @@ export function previewDelta(t: number, ms: number) {
     const i = target.form,
       a = formSteps[Math.max(0, i - 1)],
       b = formSteps[i]
+    if (i > liftAt)
+      return ms / (i > releaseAt && i <= heldAt ? 48 : b.ballY !== a.ballY ? 1050 : 740)
     return ms / (a.k !== b.k ? (b.step === 9 ? 105 : 61) : b.gate ? 480 : 720)
   }
   if (target?.gather !== undefined) {

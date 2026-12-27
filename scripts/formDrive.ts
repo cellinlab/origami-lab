@@ -1,11 +1,26 @@
 import type { Kami } from '../src/physics/kami.ts'
 import { type FormSheet, readSite } from '../src/line/preformSheet.ts'
-import { fixture, contact } from '../src/line/handoff.ts'
+import { fixture, contact, program } from '../src/line/handoff.ts'
 import d from '../src/line/dimensions.json' with { type: 'json' }
 export function driveData(s: Kami, sheet: FormSheet) {
   const { peak, open, last } = sheet
+  const path = program(s)
+  if (last - open !== fixture.stop - fixture.first) throw Error('B09 length')
   return Array.from({ length: peak + 2 + last - open }, (_, i) => {
     const k = i <= peak ? i : open + i - peak - 1
+    if (k >= open + fixture.liftEnd - fixture.first) {
+      const p =
+        path.nodes[
+          path.marks[4] +
+            k -
+            open -
+            fixture.liftEnd +
+            fixture.first +
+            (k > open + fixture.liftEnd - fixture.first ? 1 : 0)
+        ]
+      if (p.k !== k - open + fixture.first) throw Error('B09 source')
+      return [p.ballY, d.deck + p.ballZ, p.y, d.deck + p.z]
+    }
     const net = sheet.skin(k),
       side = readSite(net, 'right'),
       top = readSite(net, 'crown'),

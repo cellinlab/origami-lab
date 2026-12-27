@@ -59,7 +59,9 @@ export function Handoff({
       turn
         ? closeUp
           ? stops[25]
-          : offset + 20
+          : new URLSearchParams(location.search).has('fromRod')
+            ? stops[7]
+            : offset + 20
         : new URLSearchParams(location.search).has('fromPre')
           ? beats[2]
           : new URLSearchParams(location.search).has('fromA')

@@ -4,26 +4,8 @@ import { type Kami, kamiGauge } from '../physics/kami.ts'
 import { d, path, pickup, type Stop } from './cycle.ts'
 import { machine, type Part } from './machine.ts'
 
-export const fixture = {
-  datum: 36,
-  lowerY: -32,
-  lowerSeat: 24.5,
-  length: 256,
-  nose: 3.2,
-  core: 2.65,
-  padRadius: 3.35,
-  reach: 120,
-  sleeve: 10,
-  shaft: 2,
-  parkY: -78,
-  first: 148,
-  liftEnd: 162,
-  stop: 384,
-  samples: 224,
-  uv: 18,
-  cup: 8,
-  compression: 0.55,
-}
+import { fixture, probeRig } from './probe.ts'
+export { fixture }
 const f = fixture
 export type Point = { y: number; z: number }
 export type Contact = { k: number; upper: Point; back: Point; lower: Point; ny: number; nz: number }
@@ -129,7 +111,7 @@ export function dock(q: Drive): Stop {
   return { ...path[pickup], y: q.y, z: q.z }
 }
 export function cell(q: Drive) {
-  const parts: Part[] = machine(dock(q),true) // Independent B bench retains its original frame.
+  const parts: Part[] = machine(dock(q), true) // Independent B bench retains its original frame.
   function add(
     id: string,
     x: number,
@@ -150,34 +132,7 @@ export function cell(q: Drive) {
       shape,
     })
   }
-  const cy = q.ballY - f.length,
-    Z = q.ballZ + d.deck
-  if (cy - 16 < -359 || cy + 16 > -179 || Z - 12 < 36 || Z + 12 > 160)
-    throw Error('front carriage overhang')
-  add('extension', 0, -269.5, 8, 100, 189, 16, 'slate')
-  add('track', -25, -269, 21, 20, 180, 10, 'steel')
-  add('slide', -25, cy, 31, 30, 32, 10, 'teal')
-  add('column', -25, cy, 98, 20, 26, 124, 'ivory')
-  add('motor', -25, cy, 171, 22, 24, 22, 'charcoal')
-  add('carriage', -12.5, cy, Z, 5, 24, 24, 'charcoal')
-  add('clamp', 0, cy, Z, 20, 24, 24, 'orange')
-  for (const j of [-1, 1])
-    for (const i of [-1, 1])
-      add('lock' + [i, j], 11.5, cy + 6 * i, Z + 8.6 * j, 3, 5.5, 5.5, 'steel', 'bolt')
-  // The rod is socketed into the holder and has a smaller rigid core.
-  add(
-    'sleeve',
-    0,
-    (cy + 12 + q.ballY - f.reach) / 2,
-    Z,
-    f.sleeve,
-    f.length - 12 - f.reach,
-    f.sleeve,
-    'charcoal',
-    'wheel',
-  )
-  add('shaft', 0, q.ballY - (f.reach + f.nose) / 2, Z, 4, f.reach - f.nose, 4, 'steel', 'wheel')
-  add('tip', 0, q.ballY, Z, 2 * f.nose, 2 * f.nose, 2 * f.nose, 'teal', 'ball')
+  parts.push(...probeRig({ ballY: q.ballY, ballZ: q.ballZ + d.deck }, false))
   const z = d.deck
   add('foot', 0, f.lowerY, z + 2, 30, 28, 4, 'orange')
   add('post', 0, f.lowerY, z + (4 + f.lowerSeat) / 2, 12, 12, f.lowerSeat - 4, 'teal', 'round')
@@ -257,7 +212,8 @@ export function lips(p: Kami, q: Drive) {
 }
 // At the exchange a rectangular box around a tilted cup overlaps the tip
 // box. Test the tapered wall strip by strip against the round tip instead.
-export function bellows(q: Drive, points: Vector3[], upper: boolean) {
+type CupPose = Pick<Drive, 'y' | 'z' | 'ballY' | 'ballZ'>
+export function bellows(q: CupPose, points: Vector3[], upper: boolean) {
   const end = upper ? new Vector3(0, q.y, q.z + 8) : new Vector3(0, f.lowerY, f.lowerSeat)
   const r = upper ? 2.9 : 3.8
   return points.map((point, i) => {
@@ -266,7 +222,7 @@ export function bellows(q: Drive, points: Vector3[], upper: boolean) {
     return [point, point.clone().lerp(neck, 0.38), neck]
   })
 }
-export function cupMargin(a: Drive, b: Drive, ar: Vector3[], br: Vector3[]) {
+export function cupMargin(a: CupPose, b: CupPose, ar: Vector3[], br: Vector3[]) {
   const walls = [bellows(a, ar, true), bellows(b, br, true)],
     tips = [a, b].map((q) => new Vector3(0, q.ballY, q.ballZ))
   let margin = Infinity

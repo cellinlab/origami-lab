@@ -5,11 +5,11 @@ import { Vector3 } from 'three'
 const n = 115,
   width = 3 * n * n,
   stride = (3 * n * (n + 1)) / 2
-// Unrounded entry net, forward folds and 14 lift increments. The
+// Unrounded entry net, forward folds and 236 lift increments. The
 // unfolding is an exact reversal, including the inserted half step.
 export function unpackForm(data: ArrayBuffer) {
   const [magic, turn, peak, lifts] = new Uint32Array(data, 0, 4)
-  if (magic !== 0x32463742 || turn <= 34 || peak <= turn || lifts !== 14) throw Error('B07 header')
+  if (magic !== 0x33463742 || turn <= 34 || peak <= turn || lifts !== 236) throw Error('B07 header')
   const open = 2 * peak,
     last = open + lifts
   if (data.byteLength !== 16 + width * 8 + (peak + lifts) * stride * 4) throw Error('B07 size')

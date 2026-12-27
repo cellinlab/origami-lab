@@ -71,6 +71,11 @@ test('A04 travels with its tray, stops before releasing supports and returns emp
 test('A04 full rigid sweep and material-cell envelope, including empty return collision regression', () => {
   const results = checkGather(s)
   assert.ok(results.minZ > 3.5 && results.cells === 10361344 && results.seal < 0.22)
+  // End poses alone are clear. The A04 front post crosses the old shaft during transit.
+  assert.throws(
+    () => checkGather(s, { ballY: -78, ballZ: 84 }),
+    /19 A04-front-guide handoff-sleeve/,
+  )
   const park = travel.park
   try {
     travel.park = 138
@@ -106,7 +111,9 @@ test('B09 lower support enters only after the trolley has docked, then retains i
   assert.ok(read(23.5).front.z === read(23).front.z)
   assert.equal(read(23.5).front.y, -travel.park)
   const p = receiverLoad(e)
-  assert.ok(p.clearance > 0.95 && p.need > 4.9 && p.need < 5)
+  // The installed 4 mm steel receiver has lower stiffness than the old 6 mm plate.
+  assert.ok(Math.abs(p.sag - 0.075126) < 1e-6)
+  assert.ok(p.clearance > 0.92 && p.need > 4.9 && p.need < 5)
   assert.ok(receiverLoad(e, 2000).clearance < 0)
   assert.throws(() => receiverLoad(a))
 })

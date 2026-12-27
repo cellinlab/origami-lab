@@ -23,6 +23,7 @@ export const travel = {
   lowerY: -32,
   lowerSeat: 24.5,
   receiverPark: 136,
+  thickness: 4,
 }
 const f = travel,
   h = kamiGauge / 2,
@@ -167,16 +168,18 @@ export function gatherRig(q: Gather) {
   }
   // The sliding arm stays above the 44 mm deck. Its post occupies
   // B09's surveyed centre. The compliant cup above it is drawn separately.
-  const sy = q.receiver.y
-  add('seat', 'cap', [0, 157, 53], [20, 18, 4], 'charcoal')
+  const sy = q.receiver.y,
+    top = 45 + f.thickness
+  add('seat', 'cap', [0, 157, top + 2], [20, 18, 4], 'charcoal')
   add('seat', 'base', [0, 157, 30.5], [36, 18, 29], 'teal')
-  for (const i of [-1, 1]) add('seat', 'bearing' + i, [13 * i, 157, 50], [6, 18, 10], 'charcoal')
-  add('tongue', 'slide', [0, sy + 96, 48], [20, 220, 6], 'steel')
+  for (const i of [-1, 1])
+    add('seat', 'bearing' + i, [13 * i, 157, (45 + top + 4) / 2], [6, 18, top + 4 - 45], 'charcoal')
+  add('tongue', 'slide', [0, sy + 96, (45 + top) / 2], [20, 220, f.thickness], 'steel')
   add(
     'tongue',
     'post',
-    [0, sy, 51 + (d.deck + f.lowerSeat - 51) / 2],
-    [12, 12, d.deck + f.lowerSeat - 51],
+    [0, sy, top + (d.deck + f.lowerSeat - top) / 2],
+    [12, 12, d.deck + f.lowerSeat - top],
     'teal',
     0,
     'round',
@@ -246,12 +249,12 @@ export function handover(q: Gather, mu = 0.3, grammage = 65) {
 
 // Rectangular cantilever. Assume full restraint at the leading edge
 // of the guide. A point load at the free end bounds a load at the cup.
-export function receiverLoad(q: Gather, E = 69000, density = 2.7e-6, toolMass = 20) {
+export function receiverLoad(q: Gather, E = 200000, density = 7.85e-6, toolMass = 20) {
   if (!q.receiver.hold || !(E > 0 && density > 0 && toolMass >= 0)) throw Error('receiver load')
   const g = 9.80665,
     span = 148 - (q.receiver.y - 14),
-    I = (20 * 6 ** 3) / 12
-  const w = density * 20 * 6 * g
+    I = (20 * f.thickness ** 3) / 12
+  const w = density * 20 * f.thickness * g
   const mass = 65 * 0.15 ** 2
   const sag = ((w * span ** 4) / 8 + ((((toolMass + mass) * g) / 1000) * span ** 3) / 3) / (E * I)
   // Weight sits above the seat. Available normal compression is

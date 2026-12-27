@@ -9,6 +9,7 @@ import trimesh
 from pickup import components, d, root, solid, tube, verify
 
 from line import palette
+from rod import cradle, carriage, lip
 
 out = root / ".work/handoff"
 plan = json.loads((out / "motion.json").read_text())
@@ -32,20 +33,6 @@ def export_mesh(shape, name):
     )
 
 
-def cradle():
-    blank = cq.Workplane("XY").box(20, 24, 24).edges("|X").fillet(2)
-    # Split so that both halves are printable with the outside flat.
-    bore = cq.Workplane("XZ").circle(5).extrude(14, both=True)
-    drilled = blank.cut(bore).cut(cq.Workplane("XY").box(0.5, 30, 30))
-    for y in (-6, 6):
-        for z in (-8.6, 8.6):
-            drill = cq.Workplane("YZ", origin=(-12, y, z)).circle(1.7).extrude(24)
-            drilled = drilled.cut(drill)
-    halves = sorted(drilled.solids().vals(), key=lambda p: p.Center().x)
-    assert len(halves) == 2
-    return [cq.Workplane(obj=p) for p in halves]
-
-
 def pedestal():
     # Vacuum feed through a matching removable pallet. The port must
     # not be sealed by installing this over a flat work surface.
@@ -60,56 +47,12 @@ def pedestal():
     return foot.union(post).faces(">Z").workplane().hole(3)
 
 
-def probe():
-    pin = (
-        cq.Workplane("XZ", origin=(0, -12, 0))
-        .circle(5)
-        .circle(4)
-        .extrude(-(cfg["length"] - cfg["reach"] + 12))
-    )
-    stop = cfg["length"] - cfg["reach"]
-    guide = (
-        cq.Workplane("XZ", origin=(0, stop - 18, 0))
-        .circle(4)
-        .circle(2.025)
-        .extrude(-18)
-    )
-    shaft = (
-        cq.Workplane("XZ", origin=(0, stop - 18, 0))
-        .circle(2)
-        .extrude(-(cfg["reach"] + 18 - 0.85))
-    )
-    nose = (
-        cq.Workplane("XY", origin=(0, cfg["length"], 0))
-        .sphere(cfg["nose"])
-        .cut(
-            cq.Workplane("XZ", origin=(0, cfg["length"] - 0.85, 0)).circle(2).extrude(4)
-        )
-    )
-    return {"Sleeve": pin, "Insert": guide, "Rod": shaft, "Pad": nose}
-
-
 def assembly():
     a, b = cradle()
     post = pedestal()
     export_mesh(a.rotate((0, 0, 0), (0, 1, 0), -90), "clamp")
     export_mesh(post, "pedestal")
-    local = {"JawL": a, "JawR": b, **probe()}
-    slide = cq.Workplane("XY").box(5, 24, 24).translate((-12.5, 0, 0))
-    for i in (-1, 1):
-        for j in (-1, 1):
-            bore = (
-                cq.Workplane("YZ", origin=(-16, i * 6, j * 8.6)).circle(1.5).extrude(6)
-            )
-            slide = slide.cut(bore)
-            screw = (
-                cq.Workplane("YZ", origin=(-14, i * 6, j * 8.6)).circle(1.5).extrude(24)
-            )
-            local[f"Bolt{i}_{j}"] = screw.union(
-                cq.Workplane("YZ", origin=(10, i * 6, j * 8.6)).circle(2.75).extrude(3)
-            )
-    local["Saddle"] = slide
-    verify(local)
+    local = carriage(cfg)
     parts = {name: p.translate((0, position, Z)) for name, p in local.items()}
     parts["Stand"] = post.translate((0, cfg["lowerY"], d["deck"]))
     parts["Seal"] = tube(
@@ -123,18 +66,7 @@ def assembly():
     # Cup envelope in the tilted pose. The web view resolves the flexible
     # lip to individual skin samples. The STEP uses two circular sections.
     q = exchange
-    origin = (0, q["upper"]["y"], q["upper"]["z"] + d["deck"])
-    rim = cq.Plane(origin, (1, 0, 0), (0, q["ny"], q["nz"]))
-    neck = cq.Plane((0, q["y"], q["z"] + d["deck"] + 8), (1, 0, 0), (0, 0, 1))
-
-    def loft(r, s):
-        wires = [
-            cq.Workplane(pl).circle(radius).val()
-            for pl, radius in ((rim, r), (neck, s))
-        ]
-        return cq.Workplane(obj=cq.Solid.makeLoft(wires))
-
-    parts["UpperCup"] = loft(4, 2.9).cut(loft(3.6, 1.5))
+    parts["UpperCup"] = lip(q)
     for name, part in components(0).items():
         if name != "cup":
             parts["Upper-" + name] = part.translate((0, q["y"], d["deck"] + q["z"]))

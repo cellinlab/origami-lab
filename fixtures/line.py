@@ -10,6 +10,7 @@ from stylus import export_press
 from leaf import read_inputs, mounted
 import gather
 import preform
+import rod
 from pickup import assemble, components, d, out, root, verify
 
 palette = {
@@ -26,6 +27,7 @@ palette = {
 
 def layout():
     press = export_press()
+    stage = rod.pose()
     parts = json.loads((out / "layout.json").read_text())
     machine = cq.Assembly(name="OrigamiLab")
     rows = []
@@ -66,7 +68,11 @@ def layout():
                 for name, body in components(0).items():
                     insert(
                         "B09-" + name,
-                        body.translate((x, y, z - d["plateZ"] - d["plate"][2] / 2)),
+                        rod.lip(stage["seated"])
+                        if name == "cup"
+                        else body.translate(
+                            (x, y, z - d["plateZ"] - d["plate"][2] / 2)
+                        ),
                         "orange"
                         if name == "shoe"
                         else "teal"
@@ -85,9 +91,13 @@ def layout():
     for name, body, color in mounted(poses[0]["parts"], leaf):
         shade = next(key for key, value in palette.items() if value == color)
         insert(name, body, shade)
-    for name, body, color in gather.mounted(gather.layouts()[0]["parts"]):
+    for name, body, color in gather.mounted(
+        next(q for q in gather.layouts() if q["t"] == 27)["parts"]
+    ):
         insert(name, body, color)
-    for name, body, color in preform.mounted(preform.layouts()[0]["parts"]):
+    for name, body, color in preform.mounted(stage["support"]):
+        insert(name, body, color)
+    for name, body, color in rod.installed(stage, rod.carriage(rod.data()["fixture"])):
         insert(name, body, color)
     dst = out / "Line-01.step"
     machine.export(str(dst))
@@ -106,7 +116,8 @@ def package():
         verify(components(dy))
     assemble()
     gather.package()
-    preform.package()
+    stages = rod.package()
+    preform.package(stages)
     export_bench()
     layout()
     files = [
@@ -141,6 +152,7 @@ def package():
             "layout.json",
         ]
     ]
+    files.extend(stages)
     files.extend(
         root / name
         for name in [

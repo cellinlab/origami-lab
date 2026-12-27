@@ -14,6 +14,8 @@ files = [
     "B07-travel.csv",
     "B07-report.json",
     "B07-solid.json",
+    "B09-installed.json",
+    "B09-12-clamp.stl",
 ]
 
 
@@ -51,7 +53,7 @@ def mounted(parts):
         yield p["id"], body.translate(tuple(p["center"])), p["paint"]
 
 
-def package():
+def package(stages):
     reports = [
         json.loads((out / f"B07-{name}.json").read_text())
         for name in ["report", "solid"]
@@ -67,6 +69,7 @@ def package():
         root / "specs/PREFORM.md",
         root / "LICENSE",
     ]
+    bundle.extend(stages)
     for q in layouts():
         parts = list(mounted(q["parts"]))
         verify({name: p for name, p, _ in parts})
@@ -93,4 +96,6 @@ def package():
 
 
 if __name__ == "__main__":
-    package()
+    import rod
+
+    package(rod.package())

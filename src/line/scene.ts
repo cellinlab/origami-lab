@@ -1,3 +1,4 @@
+import { liftAt } from './preform.ts'
 import { formScene } from './preformScene.ts'
 import type { FormSheet } from './preformSheet.ts'
 import { gatherScene } from './gatherScene.ts'
@@ -209,7 +210,15 @@ export function drawLine(
         q.paper,
         cam.position.clone().sub(orbit.target).normalize(),
       )
+    // In the side cut the A station would obscure the tip near its apex.
+    // Restore visibility immediately so orbiting the complete cell is unchanged.
+    const hidden =
+      mode === 'profile' && q.form !== undefined && q.form >= liftAt
+        ? hardware.children.filter((p) => p.visible && p.position.x < -96)
+        : []
+    for (const part of hidden) part.visible = false
     renderer.render(scene, cam)
+    for (const part of hidden) part.visible = true
   }
   function focus() {
     const prev = target
@@ -232,7 +241,7 @@ export function drawLine(
                 ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
                 : new T.Vector3(0, -6, 98)
           : mode === 'form' || mode === 'profile'
-            ? new T.Vector3(0, 0, 92)
+            ? new T.Vector3(0, 0, mode === 'profile' ? 98 : 92)
             : mode === 'gather'
               ? new T.Vector3(b, 0, 102)
               : mode === 'leaf'
@@ -269,6 +278,7 @@ export function drawLine(
       if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
       if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
     })
+    const cut = mode === 'profile' && q.form !== undefined && q.form >= liftAt
     const flat = !live && q.op <= 1
     if (!live)
       for (const o of objects) {
@@ -278,6 +288,7 @@ export function drawLine(
             /^(tool0-|y0-|x0-)/.test(o.name) &&
             o.name !== 'tool0-stylus'
           ) &&
+          !(cut && o.name.startsWith('finger-1')) &&
           !(q.form !== undefined && o.name === 'tool1-cup') &&
           !(flat && show && o.name === 'tray-backing')
       }
@@ -286,7 +297,7 @@ export function drawLine(
     if (q.form !== undefined) gripper?.update(parked!, false, holdFault, true)
     else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
-    pre?.update(q.form, show, holdFault, sideFault)
+    pre?.update(q.form, show, holdFault, sideFault, cut)
     holes.visible = !!trial
     paper.mesh.visible =
       !live &&
@@ -327,7 +338,7 @@ export function drawLine(
             : mode === 'form'
               ? [222, 194]
               : mode === 'profile'
-                ? [184, 154]
+                ? [206, 180]
                 : mode === 'gather'
                   ? [310, 268]
                   : mode === 'nib'
@@ -339,8 +350,8 @@ export function drawLine(
                         : mode === 'work'
                           ? [410, 405]
                           : mode === 'top'
-                            ? [1370, 580]
-                            : [1450, 840]
+                            ? [1370, 980]
+                            : [1490, 1000]
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -370,7 +381,7 @@ export function drawLine(
                     : v === 'form'
                       ? new T.Vector3(544, -963, 503)
                       : v === 'profile'
-                        ? new T.Vector3(-950, -106, 152)
+                        ? new T.Vector3(-950, -69, 77)
                         : v === 'gather'
                           ? new T.Vector3(-980, -570, 510)
                           : v === 'leaf'

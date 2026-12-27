@@ -28,7 +28,7 @@ const proposal = () => {
   }
 }
 const { turn, peak, fold } = proposal()
-const lifts = fixture.liftEnd - fixture.first
+const lifts = fixture.stop - fixture.first
 const dataFile = 'public/physics/preform.bin'
 const delta = new Int32Array(((peak + lifts) * 3 * 115 * 116) / 2)
 const net = (k: number) =>
@@ -45,7 +45,7 @@ for (let k = 1; k <= peak + lifts; k++) {
       }
 }
 const bytes = Buffer.concat([
-  Buffer.from(new Uint32Array([0x32463742, turn, peak, lifts]).buffer),
+  Buffer.from(new Uint32Array([0x33463742, turn, peak, lifts]).buffer),
   Buffer.from(entry.buffer),
   Buffer.from(delta.buffer),
 ])

@@ -9,7 +9,8 @@ struct Tool {
   int frame;
 };
 int main(int argc, char **argv) {
-  if (argc != 2)
+  const bool installed = argc == 3 && string(argv[2]) == "--line";
+  if (!installed && argc != 2)
     return 2;
   ifstream g(argv[1], ios::binary);
   g.exceptions(ios::badbit | ios::failbit);
@@ -20,7 +21,7 @@ int main(int argc, char **argv) {
   read(&n);
   read(&m);
   read(&spans);
-  if (n != 101250 || m != 202496 || spans != 510)
+  if (n != 101250 || m != 202496 || spans != (installed ? 236u : 510u))
     throw runtime_error("grid dimensions");
   vector<Face> faces(m);
   read(faces.data(), m);
@@ -36,8 +37,11 @@ int main(int argc, char **argv) {
   vector<Node> motion(count);
   for (auto &q : motion)
     cin >> q.k >> q.head.y >> q.head.z >> q.ball.y >> q.ball.z;
+  if (installed && (motion.front().k != 0 || motion.back().k != int(spans)))
+    throw runtime_error("incomplete installed lift");
   vector<V> a(n), b(n);
   auto get = [&](int k, vector<V> &s) {
+    if (k < 0 || unsigned(k) > spans) throw runtime_error("invalid frame");
     g.seekg(start + streamoff(k * n * sizeof(V)));
     read(s.data(), n);
     for (auto &p : s) {

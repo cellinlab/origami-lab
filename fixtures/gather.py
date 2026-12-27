@@ -20,7 +20,7 @@ def bridge():
 
 def receiver():
     # Side entry to the top face, two blind pilot holes on the bearing side.
-    body = cq.Workplane("XY").circle(6).extrude(8.75, both=True)
+    body = cq.Workplane("XY").circle(6).extrude(9.75, both=True)
     body = body.cut(cq.Workplane("XY").circle(1.5).extrude(10))
     body = body.cut(cq.Workplane("XZ").circle(1.5).extrude(-7))
     for x in (-3.5, 3.5):
@@ -37,6 +37,7 @@ def mounted(parts):
         if p["id"].endswith("bridge"):
             solid = bridge()
         elif p["id"].endswith("tongue-post"):
+            assert h == 19.5
             solid = receiver()
         elif p["id"].endswith("tongue-slide"):
             solid = cq.Workplane("XY").box(w, l, h)
@@ -47,7 +48,7 @@ def mounted(parts):
                     .extrude(4, both=True)
                 )
                 solid = solid.cut(
-                    cq.Workplane("XY", origin=(x, -96, -3)).circle(2).extrude(2.3)
+                    cq.Workplane("XY", origin=(x, -96, -h / 2)).circle(2).extrude(2.3)
                 )
         elif p["shape"] == "round":
             solid = cq.Workplane("XY").circle(w / 2).circle(1).extrude(h / 2, both=True)
@@ -73,7 +74,7 @@ def package():
     obj = trimesh.load_mesh(stl)
     assert obj.is_volume and abs(obj.volume - bridge().val().Volume()) < 1
     seat = out / "A04-seat.stl"
-    receiver().translate((0, 0, 8.75)).val().exportStl(
+    receiver().translate((0, 0, 9.75)).val().exportStl(
         str(seat), tolerance=0.01, angularTolerance=0.08
     )
     mesh = trimesh.load_mesh(seat)

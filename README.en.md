@@ -9,7 +9,7 @@ Track the four corners of a square through a complete fold. The first model is a
 
 Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
 
-Open `?mode=line&preform=1` for side pulls, a supported top bend, reopening and an 11.77 mm proof lift. Continue at the same pose in the B09 rod fixture. The extended slides and revised path reduce the step 7 edge offset from 32.22 to 22.18 mm. The top crease is incomplete. [B07 layouts and pickup block](public/line/B07.zip) · [Checks](specs/PREFORM.md).
+Open `?mode=line&preform=1` for side pulls, a supported top bend, reopening and an 11.77 mm proof lift. Continue directly into the installed B09 rod motion. For a cutaway, open `?mode=line&relay=1` and play from the lift. The sequence pauses before withdrawing the rod. Resuming assumes an external clamp holds the flap. The extended slides and revised path reduce the step 7 edge offset from 32.22 to 22.18 mm. The top crease is incomplete. [Preforming and handoff layouts with clamp STLs](public/line/B07.zip) · [Checks](specs/PREFORM.md).
 
 Use `?mode=line&station=A&collapse=1` for four-point collapse, rotation and transfer. The arch remains open. Actual holding forces remain unknown. [A04 CAD and test bridge](public/line/A04.zip) · [Checks](specs/COLLAPSE.md).
 

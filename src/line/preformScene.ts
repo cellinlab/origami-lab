@@ -1,7 +1,8 @@
+import { probeRig } from './probe.ts'
 import * as T from 'three'
 import type { Part } from './machine.ts'
 import { datum, sites, type Site } from './preformMap.ts'
-import { formAt, formRig, sequence, sealAt, type Form } from './preform.ts'
+import { formAt, formRig, sequence, sealAt, trialKnot, liftAt, type Form } from './preform.ts'
 import { type FormSheet, readSite, sectors, edgeCoordinate } from './preformSheet.ts'
 import { indices } from './skins.ts'
 import { travel } from './gather.ts'
@@ -24,12 +25,13 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
     u = Math.cos(a),
     w = Math.sin(a) * (up ? 1 : -1)
   const r = sites[site][2]
-  const root = isSide ? 1.5 : prop ? 2.3 : 3
+  const root = isSide ? 1.5 : prop ? 2.3 : lower ? 3.8 : 2.9
   const free = new T.Vector3(x + r * u, y + r * w, isSide ? q.sz : prop ? q.pz : q.z)
   const marker = readSite(v, site, i + 1)
   // The seating and venting stops have identical axes to their active neighbours.
   const on =
     engaged ||
+    (site === 'tip' && q.k === trialKnot && q.z === sequence[liftAt].z) ||
     (isSide
       ? q.sz === sequence[6].sz
       : prop
@@ -43,9 +45,11 @@ function rimPoint(arm: (typeof headNames)[number], i: number, q: Form, v: Float6
 }
 
 export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: FormSheet) {
-  const nodes = formRig(sequence[0]).map(create)
+  const rig = (q: Form) => formRig(q).concat(probeRig(q))
+  const nodes = rig(sequence[0]).map(create)
   const geo = new T.BufferGeometry()
-  geo.setIndex(indices().all)
+  const faces = indices()
+  geo.setIndex(faces.all)
   const pos = new T.BufferAttribute(new Float32Array(225 * 225 * 6), 3)
   const rgb = new Float32Array(pos.array.length)
   for (let j = 0; j < 2; j++) {
@@ -110,9 +114,17 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     return dot
   })
   let last = -1
-  function update(t: number | undefined, show: boolean, fault: boolean, sideFault: boolean) {
+  function update(
+    t: number | undefined,
+    show: boolean,
+    fault: boolean,
+    sideFault: boolean,
+    cut: boolean,
+  ) {
     const q = formAt(t ?? 0)
-    formRig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
+    rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
+    const start = cut ? faces.half : 0
+    geo.setDrawRange(start, faces.all.count - start)
     mesh.visible = t !== undefined && show
     // Side and prop bellows remain fitted to the parked hardware.
     const l = sequence[Math.floor(t ?? 0)],

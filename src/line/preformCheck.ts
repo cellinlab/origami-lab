@@ -1,7 +1,10 @@
+import { probeRig, rodHome } from './probe.ts'
+import { cupMargin } from './handoff.ts'
+import { Vector3 } from 'three'
 import { machine, type Part } from './machine.ts'
 import { crossing } from './check.ts'
 import { d, formStart, formEnd, path } from './cycle.ts'
-import { gatherAt, gatherRig, type GatherSpline } from './gather.ts'
+import { gatherAt, gatherRig, travel, type GatherSpline } from './gather.ts'
 import {
   formAt,
   formRig,
@@ -9,6 +12,11 @@ import {
   railMin,
   open,
   lastKnot,
+  trialKnot,
+  liftAt,
+  releaseAt,
+  exchangeAt,
+  heldAt,
   turn,
   peak,
   sideAt,
@@ -17,7 +25,6 @@ import {
 import { indices } from './skins.ts'
 import { readSite, rims, sectors, type FormSheet } from './preformSheet.ts'
 import { sites, datum, type Site } from './preformMap.ts'
-import type { Vector3 } from 'three'
 
 function assertApart(a: Part, b: Part, c: Part, e: Part, index: number) {
   if (crossing(a, b, c, e)) throw Error(['B07', index, a.id, b.id].join(' '))
@@ -26,7 +33,9 @@ export function interlocks(q: Form) {
   if (q.k < 0 || q.k > lastKnot) throw Error('paper span')
   if (q.k > 0 && q.k < open && !(q.sides && q.top && q.prop && !q.tip))
     throw Error('precrease grip')
-  if (q.k > open && (!q.tip || q.top || q.prop || q.sides || q.py < 180 || q.sy < 90))
+  if (q.k > open && q.k < trialKnot && !q.tip) throw Error('trial grip')
+  if (q.k > trialKnot && q.k < lastKnot && !q.rod) throw Error('unsupported flap')
+  if (q.k > open && (q.top || q.prop || q.sides || q.py < 180 || q.sy < 90))
     throw Error('wrong layer')
   if (
     q.sx - 5 < railMin ||
@@ -154,6 +163,25 @@ export function exposed(
   )
 }
 
+export function checkTransfer(prev: Form, q: Form, t: number) {
+  if (t <= liftAt && (q.ballY !== rodHome.ballY || q.ballZ !== rodHome.ballZ || q.rod))
+    throw Error('early rod')
+  if (t > liftAt && t <= exchangeAt && !q.tip) throw Error('released before support')
+  if (t > exchangeAt && t <= heldAt && (!prev.rod || !q.rod)) throw Error('rod lost')
+  if (t >= releaseAt && (q.tip || q.z !== d.park + d.deck)) throw Error('upper not clear')
+  if (t > liftAt && t <= releaseAt && q.k !== trialKnot) throw Error('handoff motion')
+  if (t > heldAt && q.k !== lastKnot) throw Error('flap not retained')
+  if (t > releaseAt && t <= heldAt && q.k !== prev.k + 1) throw Error('paper not following')
+}
+// The upper flexible lip follows material until vented. During
+// withdrawal its edge interpolates to a circle on the retracted axis.
+function upperRim(q: Form, skin: Float64Array) {
+  return Array.from({ length: sectors }, (_, i) => {
+    if (q.z !== d.deck + d.park) return readSite(skin, 'tip', i + 1)
+    const angle = (2 * Math.PI * i) / sectors
+    return new Vector3(4 * Math.cos(angle), q.y + 4 * Math.sin(angle), q.z)
+  })
+}
 function bounds(p: Part, q: Part) {
   const l = (i: number) => Math.min(p.center[i] - p.size[i] / 2, q.center[i] - q.size[i] / 2)
   const h = (i: number) => Math.max(p.center[i] + p.size[i] / 2, q.center[i] + q.size[i] / 2)
@@ -161,13 +189,14 @@ function bounds(p: Part, q: Part) {
 }
 export function validateForm(sheet: FormSheet, spline: GatherSpline) {
   const fixed = gatherRig(gatherAt(27, spline)),
-    parked = formRig(formAt(0))
+    parked = formRig(formAt(0)).concat(probeRig(rodHome))
   const faces = indices().all.array
   let pairs = 0,
     cells = 0,
     rays = 0,
     checks = 0
-  let minBoot = Infinity,
+  let minCup = Infinity,
+    minBoot = Infinity,
     maxBoot = 0,
     maxBack = 0,
     seatMove = 0,
@@ -175,11 +204,15 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
   const initial = sheet.skin(0),
     anchor = readSite(initial, 'lower')
   const back = readSite(initial, 'back')
+  let floor = Infinity,
+    tongue = Infinity,
+    liftedDrift = 0
   let drift7 = 0,
     upper = 0,
     lower = 0
   const skins = (q: Form) => sheet.skin(q.k)
-  const at = (j: number) => formRig(sequence[j]).concat(machine(path[formStart + j]), fixed)
+  const at = (j: number) =>
+    formRig(sequence[j]).concat(probeRig(sequence[j]), machine(path[formStart + j]), fixed)
   let left = at(0)
   for (let step = 1; step < path.length; step++) {
     if (step > formStart && step <= formEnd) continue
@@ -198,17 +231,26 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
       a = skins(prev),
       b = skins(q),
       right = at(t)
+    checkTransfer(prev, q, t)
     if (Math.abs(q.k - prev.k) > 1) throw Error('skipped knot')
     const m = parked.length
     for (let i = 0; i < m; i++)
       for (let j = i + 1; j < left.length; j++) {
-        assertApart(left[i], left[j], right[i], right[j], t)
+        if (t > liftAt && left[i].id === 'handoff-tip' && left[j].id === 'tool1-cup') {
+          const g = cupMargin(prev, q, upperRim(prev, a), upperRim(q, b))
+          if (!(g > 0)) throw Error('cup vs tip ' + t)
+          minCup = Math.min(minCup, g)
+        } else assertApart(left[i], left[j], right[i], right[j], t)
         pairs++
       }
     const offset = left.length - fixed.length
     for (let j = m; j < offset; j++)
       for (let i = offset; i < left.length; i++) {
-        assertApart(left[i], left[j], right[i], right[j], t)
+        if (t > liftAt && left[i].id === 'handoff-tip' && left[j].id === 'tool1-cup') {
+          const g = cupMargin(prev, q, upperRim(prev, a), upperRim(q, b))
+          if (!(g > 0)) throw Error('cup vs tip ' + t)
+          minCup = Math.min(minCup, g)
+        } else assertApart(left[i], left[j], right[i], right[j], t)
         pairs++
       }
     // All rigid surfaces except the replaceable flexible bellows. Bound
@@ -218,6 +260,9 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
       .filter(
         (p) =>
           p.id !== 'tool1-cup' &&
+          // Ball and moving shaft are checked against the same decoded
+          // mesh in the tool frame by physics/line/sweep.cpp.
+          !(t > liftAt && ['handoff-tip', 'handoff-shaft', 'handoff-sleeve'].includes(p.id)) &&
           p.x < 110 &&
           p.X > -110 &&
           p.y < 110 &&
@@ -230,7 +275,8 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
       .map((s) => watch(a, b, s))
     rays += sight.length * (sectors + 1)
     for (const r of sight) {
-      if (r.name === 'lower') seatMove = Math.max(seatMove, anchor.distanceTo(readSite(b, 'lower')))
+      if (r.name === 'lower' && t <= liftAt)
+        seatMove = Math.max(seatMove, anchor.distanceTo(readSite(b, 'lower')))
       for (const p of r.points) {
         const base =
           r.name === 'prop'
@@ -248,6 +294,7 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
         }
       }
     }
+    liftedDrift = Math.max(liftedDrift, anchor.distanceTo(readSite(b, 'lower')))
     const motion = readSite(b, 'back').distanceTo(back)
     maxBack = Math.max(maxBack, motion)
     if (t <= sideAt) drift7 = Math.max(drift7, motion)
@@ -266,6 +313,11 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
         Y = Math.max(a[u + 1], a[v + 1], a[w + 1], b[u + 1], b[v + 1], b[w + 1])
       const z = Math.min(a[u + 2], a[v + 2], a[w + 2], b[u + 2], b[v + 2], b[w + 2]),
         Z = Math.max(a[u + 2], a[v + 2], a[w + 2], b[u + 2], b[v + 2], b[w + 2])
+      if (t >= liftAt) {
+        floor = Math.min(floor, z + datum)
+        if (x <= 10 && X >= -10 && Y >= travel.lowerY - 14)
+          tongue = Math.min(tongue, z + datum - 45 - travel.thickness)
+      }
       if (!(x > -110 && X < 110 && y > -110 && Y < 110 && z > -36 && Z < 90))
         throw Error('paper outside broad phase')
       for (const part of obstacles)
@@ -299,6 +351,10 @@ export function validateForm(sheet: FormSheet, spline: GatherSpline) {
     cells,
     rays,
     checks,
+    floor,
+    tongue,
+    liftedDrift,
+    minCup,
     minBoot,
     maxBoot,
     maxHeight,
@@ -318,6 +374,6 @@ export function propLoad(E = 200000, density = 7.85e-6, load = 0.1) {
     I = (12 * 4 ** 3) / 12
   const w = 12 * 4 * density * 9.81
   const sag = (load * span ** 3) / (3 * E * I) + (w * span ** 4) / (8 * E * I)
-  const clearance = Math.min(...sequence.map((q) => q.pz - 7)) - 55
+  const clearance = Math.min(...sequence.map((q) => q.pz - 7)) - (49 + travel.thickness)
   return { span, E, density, load, sag, clearance, margin: clearance - sag }
 }

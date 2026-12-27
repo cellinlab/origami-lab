@@ -1,10 +1,23 @@
 import { ArrowDownToLine } from 'lucide-react'
-import { phases, formAt, formLast, liftAt, sideLoad, turn } from './preform.ts'
+import {
+  phases,
+  formAt,
+  formLast,
+  liftAt,
+  heldAt,
+  exchangeAt,
+  releaseAt,
+  sideLoad,
+  turn,
+} from './preform.ts'
 import { type FormSheet, readSite, edgeX } from './preformSheet.ts'
 import { datum } from './preformMap.ts'
 import { travel } from './gather.ts'
 export function FormPanel({
   time,
+  fault,
+  flex,
+  setLoadN,
   sheet,
   jump,
   profile,
@@ -15,6 +28,9 @@ export function FormPanel({
   change,
   limit,
 }: {
+  fault?: string
+  flex: { total: number; force: number }
+  setLoadN: (load: number) => void
   time: number
   sheet: FormSheet
   jump: (t: number, play?: boolean) => void
@@ -34,9 +50,16 @@ export function FormPanel({
     readSite(a, site)
       .lerp(readSite(b, site), q.k % 1)
       .sub(readSite(sheet.skin(0), site))
+  const relay = time >= liftAt
+  const stops = relay ? phases.filter((p) => p.at >= liftAt) : phases.filter((p) => p.at <= liftAt)
   const load = sideLoad(sidePressure)
-  const numbers =
-    q.step === 9
+  const numbers = relay
+    ? [
+        ['球心 Y', q.ballY],
+        ['球心 Z', q.ballZ],
+        ['纸角升高', dr('tip').z],
+      ]
+    : q.step === 9
       ? [
           ['上层升高', dr('tip').z],
           ['底层移动', dr('lower').length()],
@@ -50,25 +73,37 @@ export function FormPanel({
   return (
     <>
       <div className="leaf-run">
-        <button onClick={() => jump(0, true)}>从接纸播放</button>
-        <button onClick={toggle}>{profile ? '回到斜视' : '侧看上下层'}</button>
+        <button onClick={() => jump(relay ? liftAt : 0, true)}>
+          {relay ? '从试提播放' : '从接纸播放'}
+        </button>
+        <button onClick={toggle}>
+          {profile ? '回到斜视' : relay ? '半剖看交接' : '侧看上下层'}
+        </button>
       </div>
       <div className="leaf-holds">
-        <span data-on={q.sides && load.pass}>两侧</span>
-        <span data-on={q.top || q.tip}>上吸头</span>
-        <span data-on={q.prop}>下托臂</span>
-        <span data-on={vacuum >= limit}>下吸座</span>
+        {!relay && <span data-on={q.sides && load.pass}>两侧</span>}
+        <span data-on={(q.top || q.tip || fault === '上吸头未释放') && fault !== '上层失压'}>
+          上吸头
+        </span>
+        {relay ? (
+          <span data-on={q.rod && time >= exchangeAt && fault !== '托杆未承载'}>托杆</span>
+        ) : (
+          <span data-on={q.prop}>下托臂</span>
+        )}
+        <span data-on={vacuum >= limit && fault !== '底层失压'}>下吸座</span>
       </div>
       <div className="line-list">
-        {phases.map(({ label, at }, i) => (
+        {stops.map(({ label, at }, i) => (
           <button
             key={label}
-            aria-pressed={time <= at && time > (phases[i - 1]?.at ?? -1)}
+            aria-pressed={time <= at && time > (stops[i - 1]?.at ?? -1)}
             onClick={() => jump(at)}
           >
             {label}
           </button>
         ))}
+        {!relay && <button onClick={() => jump(exchangeAt)}>托杆交接</button>}
+        {relay && <button onClick={() => jump(0)}>回到接纸</button>}
       </div>
       <dl>
         {numbers.map(([label, value]) => (
@@ -91,8 +126,22 @@ export function FormPanel({
         onChange={(e) => jump(+e.target.value)}
       />
       <p>
-        {q.step === 9 ? (
-          '吸头随原纸上的同一组接触点试提。停在试提终点，可以切换到托杆接力试台。'
+        {fault === '托杆未承载' ? (
+          '上吸头保持吸附。先检查球头高度和承载信号，不得泄压。'
+        ) : relay ? (
+          time === heldAt ? (
+            '折边还没有压紧。整机在此停住。继续播放将假定外部夹具已接住纸角，再抬起并抽回托杆。'
+          ) : time > heldAt ? (
+            '假定外部夹具已接手。球头抬起 20 mm 再退出，收回到前排立柱的运动范围以外。'
+          ) : time < exchangeAt ? (
+            '球头先在纸角下方留出 5 mm，进入后再抬起。坐标原点位于主底板下表面中心。'
+          ) : time <= releaseAt ? (
+            '球头托住纸角后，上吸头先泄压再向上退出。可模拟承载不足，检查是否会提前释放。'
+          ) : (
+            '托杆从纸背推送。上吸头已退清，纸张仍有拱起。纸形按预设轨迹给出，实际受力待测。'
+          )
+        ) : q.step === 9 ? (
+          '吸头随原纸上的同一组接触点试提。试提结束后可以直接播放托杆交接。'
         ) : q.step === 7 ? (
           <>
             红点标出两边中点，白点是中线。加长横轨并移动吸点后，单侧偏差从{' '}
@@ -103,14 +152,40 @@ export function FormPanel({
           '下托臂和上吸头分别支撑两面。顶角已弯起，横折痕尚未压实。'
         )}
       </p>
-      {time === liftAt ? (
-        <a className="bench-link" href="?mode=line&station=B&fromPre=1">
-          接着看托杆进入 ↗
-        </a>
+      {relay ? (
+        time >= heldAt ? (
+          <a className="bench-link" href="?mode=line&station=B&turn=1&fromRod=1">
+            切到翻面试台，查看四点夹持 ↗
+          </a>
+        ) : (
+          <button className="bench-link" onClick={() => jump(time, true)}>
+            接着看{time < exchangeAt ? '托杆进入' : '纸角翻起'}
+          </button>
+        )
       ) : (
         <button className="bench-link" onClick={() => jump(liftAt)}>
           看第 9 步试提终点
         </button>
+      )}
+      {relay && (
+        <div className="cell-load">
+          <label>
+            托杆假设端载　<b>{flex.force.toFixed(2)} N</b>
+            <input
+              aria-label="托杆假设端载"
+              type="range"
+              min="0"
+              max=".3"
+              step=".01"
+              value={flex.force}
+              onChange={(e) => setLoadN(+e.target.value)}
+            />
+          </label>
+          <p>
+            {flex.total > 0.02 ? '超出 0.020 mm，暂停交接。' : ''}Ø12 套管和 50 mm
+            细杆的末端挠度估计为 {flex.total.toFixed(4)} mm。含自重，未测实际折叠力。
+          </p>
+        </div>
       )}
       {q.step !== 9 && (
         <div className="cell-load">
@@ -150,7 +225,7 @@ export function FormPanel({
       </div>
       <a className="line-download" href="./line/B07.zip" download>
         <ArrowDownToLine size={18} />
-        侧折与顶折 STEP、夹块 STL 与行程表
+        预折与托杆 STEP、夹块 STL 和行程表
       </a>
     </>
   )

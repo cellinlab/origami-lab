@@ -17,12 +17,31 @@ import {
   peak,
   open,
   lastKnot,
+  trialKnot,
+  heldAt,
+  exchangeAt,
+  releaseAt,
+  insertAt,
+  formLast,
   sideLoad,
   sideAt,
 } from '../src/line/preform.ts'
-import { validateForm, propLoad, interlocks, exposed } from '../src/line/preformCheck.ts'
+import {
+  checkTransfer,
+  validateForm,
+  propLoad,
+  interlocks,
+  exposed,
+} from '../src/line/preformCheck.ts'
 import { unpackForm, readSite, edgeX } from '../src/line/preformSheet.ts'
-import { decodeGather } from '../src/line/gather.ts'
+import {
+  installedProbe,
+  probeDeflection,
+  probeRig,
+  rodHome,
+  fixture as f,
+} from '../src/line/probe.ts'
+import { decodeGather, gatherAt, gatherRig } from '../src/line/gather.ts'
 import { program } from '../src/line/handoff.ts'
 import { advance, formStart, formEnd, frame, d } from '../src/line/cycle.ts'
 
@@ -32,7 +51,7 @@ test('B07 keeps the A04 entry and B09 proof lift exact while extending both prec
   const reference = lineSheet(),
     plan = program(reference)
   assert.equal(createHash('sha256').update(bytes).digest('hex'), data.hash)
-  for (let k = 0; k <= 162; k++) {
+  for (let k = 0; k <= f.stop; k++) {
     if (k > 34 && k < 148) continue
     const src = reference.poles(k)
     assert.ok(sheet.poles(k <= 34 ? k : open + k - 148).every((v, i) => v === src[i]))
@@ -74,7 +93,7 @@ test('B07 axes share the global clock and the receiver remains until after the r
   assert.throws(() => interlocks({ ...sequence[40], sx: railMin + 4.99 }), /limits/)
   assert.throws(() => formAt(-0.01))
   assert.ok(propLoad().margin > 0.449)
-  assert.ok(propLoad(2000, 1.2e-6).margin < 0)
+  assert.ok(Math.abs(propLoad(2000, 1.2e-6).sag - 2.011498) < 1e-6)
 })
 test('B07 rejects a moving obstruction between two clear endpoint rays', () => {
   const point = { a: new Vector3(), b: new Vector3(), ids: [3] }
@@ -90,8 +109,9 @@ test('B07 rejects a moving obstruction between two clear endpoint rays', () => {
 test('B07 all swept rigid boxes, closed skin triangles and active contact markers', () => {
   const spline = decodeGather(Uint8Array.from(readFileSync('public/physics/square.bin')).buffer)
   const audit = validateForm(sheet, spline)
-  assert.equal(audit.cells, 202496 * 342)
-  assert.equal(audit.rays, 77224)
+  assert.equal(audit.cells, 202496 * 558)
+  assert.ok(audit.minCup > 1.6 && audit.tongue > 1.42 && audit.liftedDrift < 0.641)
+  assert.equal(audit.rays, 87318)
   assert.ok(audit.drift7 < 0.042 && audit.seatMove < 0.006)
   assert.ok(audit.minBoot > 2 && audit.maxBoot < 8.86)
   assert.ok(audit.upper > 8.18 && audit.lower > 6.21)
@@ -125,4 +145,83 @@ test('B07 lateral holding screen uses bore area and a simultaneous pull and shea
   assert.equal(sideLoad(12, 5, mu, 0.75).capacity, capacity / 4)
   assert.throws(() => sideLoad(1, 0, 0))
   assert.throws(() => sideLoad(NaN))
+})
+
+test('B09 enters after the lift, vents under dual support and hands off at the B10 pose', () => {
+  const { nodes, marks } = program(lineSheet())
+  for (let j = marks[2]; j < nodes.length; j++) {
+    const t = liftAt + 1 + j - marks[2] + Number(j > marks[4])
+    const q = sequence[t],
+      p = nodes[j]
+    assert.equal(q.k - open, p.k - f.first)
+    for (const key of ['y', 'z', 'ballY', 'ballZ'] as const)
+      assert.ok(Math.abs(q[key] - p[key] - (key.endsWith('Z') || key === 'z' ? d.deck : 0)) < 1e-10)
+  }
+  assert.equal(sequence[exchangeAt].ballZ - sequence[insertAt].ballZ, 5)
+  assert.ok(sequence[exchangeAt].tip && sequence[exchangeAt].rod)
+  assert.ok(!sequence[releaseAt].tip && sequence[releaseAt].rod)
+  assert.equal(sequence[heldAt].k, lastKnot)
+  assert.equal(sequence[heldAt + 1].ballZ - sequence[heldAt].ballZ, 20)
+  assert.equal(sequence[liftAt].k, trialKnot)
+  assert.equal(sequence[formLast].ballY, rodHome.ballY)
+  assert.deepEqual(probeRig(sequence[0]), probeRig(sequence[formLast]))
+  for (const t of [exchangeAt, heldAt]) {
+    assert.equal(advance(formStart + t - 0.1, 1, 9).time, formStart + t)
+    const q = formAt(t - 0.5)
+    assert.ok(Math.abs(q.ballZ - (sequence[t].ballZ + sequence[t - 1].ballZ) / 2) < 1e-10)
+  }
+  assert.throws(
+    () => checkTransfer(sequence[insertAt], { ...sequence[exchangeAt], tip: false }, exchangeAt),
+    /before support/,
+  )
+  assert.throws(
+    () =>
+      checkTransfer(
+        sequence[exchangeAt],
+        { ...sequence[exchangeAt + 1], rod: false },
+        exchangeAt + 1,
+      ),
+    /rod lost/,
+  )
+  assert.throws(
+    () => checkTransfer(sequence[releaseAt - 1], { ...sequence[releaseAt], z: 150 }, releaseAt),
+    /upper not clear/,
+  )
+})
+test('The original receiver interferes at the end of step 9 even at one actual mesh vertex', () => {
+  const s = decodeGather(Uint8Array.from(readFileSync('public/physics/square.bin')).buffer)
+  const tongue = gatherRig(gatherAt(27, s)).find((p) => p.id === 'A04-tongue-slide')!
+  const top = tongue.center[2] + tongue.size[2] / 2
+  const v = sheet.skin(lastKnot)
+  let z = Infinity
+  for (let j = 0; j < v.length; j += 3)
+    if (Math.abs(v[j]) < 10 && v[j + 1] > -46 && v[j + 1] < 174) z = Math.min(z, v[j + 2] + 80)
+  assert.ok(z < 51 && z > 45)
+  assert.ok(z - top > 1.42)
+})
+
+test('Installed B09 beam screen agrees with direct integration including the insert', () => {
+  for (const cfg of [installedProbe, { ...installedProbe, sleeve: 10, reach: 120 }]) {
+    const q = probeDeflection(0.1, cfg)
+    const R = cfg.sleeve / 2,
+      r = cfg.shaft,
+      b = cfg.reach
+    let shear = 0.1 + 0.0003 * 9.80665,
+      moment = 0,
+      deflection = 0
+    const dx = 0.01
+    for (let i = 0; i < 24400; i++) {
+      const x = (i + 0.5) * dx
+      const fill = x < b + 18 ? 0 : (R - 1) ** 2
+      const w = 9.80665 * 7.85e-6 * Math.PI * (x < b ? r * r : R * R - fill)
+      const inertia = (Math.PI / 4) * (x < b ? r ** 4 : R ** 4 - (R - 1) ** 4)
+      deflection += (x * (moment + (shear * dx) / 2 + (w * dx ** 2) / 8) * dx) / (200000 * inertia)
+      moment += dx * (shear + (w * dx) / 2)
+      shear += dx * w
+    }
+    assert.ok(Math.abs(deflection - q.total) < 1e-9)
+  }
+  assert.ok(probeDeflection().total < 0.018)
+  assert.ok(probeDeflection(0.2).total > 0.02)
+  assert.throws(() => probeDeflection(-1))
 })
