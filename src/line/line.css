@@ -312,3 +312,61 @@
     padding-left: 8px;
   }
 }
+.bench-link {
+  display: flex;
+  padding: 11px 10px;
+  color: white;
+  background: var(--accent);
+  border-radius: 8px;
+  margin-top: 15px;
+  font-weight: 600;
+}
+.bench-link:hover {
+  color: white;
+  background: #0b514b;
+}
+.cell-states {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.cell-states div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cell-states b {
+  color: #14675f;
+}
+.cell-faults {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.cell-page .cell-sample {
+  font-size: 12px;
+  margin: 10px 0 16px;
+}
+.cell-page .line-list button {
+  font-size: 13px;
+}
+.tray-loading {
+  padding: 36px;
+  color: #145b57;
+}
+.cell-load {
+  padding: 12px;
+  border: 1px solid #dee4e0;
+  border-radius: 8px;
+}
+.cell-load b {
+  color: var(--accent);
+}
+.cell-load input {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+.cell-load small {
+  color: #647572;
+}

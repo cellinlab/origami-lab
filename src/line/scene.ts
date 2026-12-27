@@ -6,6 +6,10 @@ import { crane } from '../models/crane/index.ts'
 import { machine, type Part } from './machine.ts'
 import { d, head, paperHeight, type Stop } from './cycle.ts'
 
+import { cell, dock, type Program } from './handoff.ts'
+import { displaySheet } from './skins.ts'
+import type { Kami } from '../physics/kami.ts'
+
 const colors: Record<string, number> = {
   ivory: 0xe7e6de,
   slate: 0x3a4c54,
@@ -16,9 +20,13 @@ const colors: Record<string, number> = {
   dark: 0x192328,
   steel: 0x9babb6,
 }
-export type View = 'all' | 'work' | 'top' | 'shoe'
+export type View = 'all' | 'work' | 'top' | 'shoe' | 'section' | 'dock'
 
-export function drawLine(el: HTMLCanvasElement, initial: Stop) {
+export function drawLine(
+  el: HTMLCanvasElement,
+  initial: Stop,
+  trial?: { sheet: Kami; plan: Program },
+) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 4500)
   cam.up.set(0, 0, 1)
@@ -57,7 +65,9 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
   function node(p: Part) {
     const [w, l, h] = p.size
     let geo: T.BufferGeometry
-    if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
+    if (p.shape === 'bolt') geo = new T.CylinderGeometry(h / 2, h / 2, w, 24).rotateZ(Math.PI / 2)
+    else if (p.shape === 'ball') geo = new T.SphereGeometry(w / 2, 36, 24)
+    else if (p.shape === 'box') geo = new RoundedBoxGeometry(w, l, h, 1, Math.min(w, l, h) * 0.09)
     else if (p.shape === 'plate') {
       const outline = new T.Shape()
       outline.moveTo(-18, -14)
@@ -103,7 +113,7 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
     hardware.add(part)
     return part
   }
-  const parts = machine(initial),
+  const parts = trial ? cell(trial.plan.nodes[0]) : machine(initial),
     objects = parts.map(node)
   const holes = new T.InstancedMesh(
     new T.CircleGeometry(1.18, 10),
@@ -117,6 +127,26 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
   scene.add(holes)
   const paper = makePaper(crane)
   scene.add(paper.mesh)
+  const paper72 = trial && displaySheet(trial.sheet, scene)
+  let live = trial?.plan.nodes[0]
+  let index = 0
+  function sheetUpdate() {
+    if (!trial || !paper72 || !live) return
+    objects.forEach((o) => {
+      o.visible =
+        o.name !== 'tool1-cup' &&
+        o.name !== 'handoff-lower' &&
+        !(mode === 'section' && (o.name.startsWith('finger') || o.position.x > 100))
+    })
+    const nodes = trial.plan.nodes
+    paper72.draw(
+      live,
+      nodes[Math.floor(index)],
+      nodes[Math.ceil(index)],
+      index % 1,
+      mode === 'section',
+    )
+  }
   let q = initial,
     mode: View = 'all',
     show = true
@@ -134,8 +164,15 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
     const prev = target
     const b = q.tray
     const tip = head(q, 1)
-    target =
-      mode === 'shoe'
+    target = live
+      ? mode === 'dock'
+        ? new T.Vector3(0, -90, 155)
+        : mode === 'section'
+          ? new T.Vector3(0, 6, 92)
+          : mode === 'shoe'
+            ? new T.Vector3(0, live.upper.y, live.upper.z + d.deck)
+            : new T.Vector3(0, -6, 98)
+      : mode === 'shoe'
         ? new T.Vector3(tip.x, tip.y, tip.z + 25)
         : mode === 'work'
           ? new T.Vector3(b, 0, 110)
@@ -147,13 +184,15 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
   function update(next: Stop, reference: boolean) {
     q = next
     show = reference
-    const now = machine(q)
+    const now = live ? cell(live) : machine(q)
     objects.forEach((o, i) => {
       o.position.fromArray(now[i].center)
+
       if (o.name.endsWith('quill')) o.scale.z = now[i].size[2] / parts[i].size[2]
       if (o.name.endsWith('roller')) o.rotation.y = q.tray === -d.pitch ? -q.x / 9 : 0
     })
-    paper.mesh.visible = show && q.paper > 0
+    paper.mesh.visible = !live && show && q.paper > 0
+    sheetUpdate()
     paper.mesh.position.set(q.tray, 0, d.deck + paperHeight(q))
     holes.position.set(q.tray, 0, d.deck)
     focus()
@@ -164,8 +203,15 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
       h = el.clientHeight
     if (w * h === 0) return
     renderer.setSize(w, h, false)
-    const range =
-      mode === 'shoe'
+    const range = live
+      ? mode === 'dock'
+        ? [1120, 850]
+        : mode === 'section'
+          ? [242, 209]
+          : mode === 'shoe'
+            ? [94, 100]
+            : [280, 250]
+      : mode === 'shoe'
         ? [115, 125]
         : mode === 'work'
           ? [410, 405]
@@ -179,16 +225,23 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
   }
   function view(v: View) {
     mode = v
+    sheetUpdate()
     focus()
     orbit.target.copy(target)
     cam.position
       .copy(target)
       .add(
-        v === 'top'
-          ? new T.Vector3(0, -0.01, 1450)
-          : v === 'shoe'
-            ? new T.Vector3(395, -820, 245)
-            : new T.Vector3(493, -1290, 750),
+        v === 'section'
+          ? new T.Vector3(1240, -12, 10)
+          : live && v === 'shoe'
+            ? new T.Vector3(950, -570, 175)
+            : live && v === 'work'
+              ? new T.Vector3(975, -780, 477)
+              : v === 'top'
+                ? new T.Vector3(0, -0.01, 1450)
+                : v === 'shoe'
+                  ? new T.Vector3(395, -820, 245)
+                  : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()
@@ -198,14 +251,21 @@ export function drawLine(el: HTMLCanvasElement, initial: Stop) {
   resizeObserver.observe(el)
   orbit.addEventListener('change', render)
   update(initial, true)
-  view('all')
+  view(trial ? 'work' : 'all')
   return {
     update,
     view,
+    drive(t: number) {
+      if (!trial) throw Error('missing plan')
+      index = t
+      live = trial.plan.at(t)
+      update(dock(live), false)
+    },
     dispose() {
       resizeObserver.disconnect()
       orbit.dispose()
       paper.dispose()
+      paper72?.dispose()
       objects.forEach((o) => o.geometry.dispose())
       materials.forEach((m) => m.dispose())
       floor.geometry.dispose()

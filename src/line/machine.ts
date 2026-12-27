@@ -7,7 +7,7 @@ export type Part = {
   size: XYZ
   center: XYZ
   paint: string
-  shape: 'box' | 'round' | 'wheel' | 'plate'
+  shape: 'box' | 'round' | 'wheel' | 'plate' | 'ball' | 'bolt'
 }
 export function machine(q: Stop) {
   const parts: Part[] = []

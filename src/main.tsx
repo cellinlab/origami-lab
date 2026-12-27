@@ -6,7 +6,25 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'line') {
+if (mode === 'line' && new URLSearchParams(location.search).get('station') === 'B') {
+  root.render(
+    <p className="tray-loading" role="status">
+      正在装入 B 站机构和 72 微米整纸轨迹…
+    </p>,
+  )
+  import('./line/Handoff.tsx')
+    .then(async ({ Handoff, loadMotion }) => {
+      const sheet = await loadMotion()
+      root.render(<Handoff sheet={sheet} />)
+    })
+    .catch(() =>
+      root.render(
+        <p role="alert">
+          未能校验 72 微米纸轨迹。请使用本机地址或 HTTPS。<a href="?mode=line">返回整线</a>
+        </p>,
+      ),
+    )
+} else if (mode === 'line') {
   import('./line/Line.tsx').then(({ Line }) => root.render(<Line />))
 } else if (mode === 'feed' || mode === 'sequence') {
   root.render(<p role="status">正在核对原纸坐标…</p>)

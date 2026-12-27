@@ -16,7 +16,7 @@ export function Line() {
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
   const [t, set] = useState(() => {
       const station = new URLSearchParams(location.search).get('station')
-      return station === 'B' ? pickup : station === 'C' ? path.findIndex((p) => p.op === 6) : 0
+      return station === 'C' ? path.findIndex((p) => p.op === 6) : 0
     }),
     [playing, run] = useState(false),
     [view, select] = useState<View>('all')
@@ -233,6 +233,9 @@ export function Line() {
               </button>
               {op.link && <a href={op.link}>查看纸厚实验 ↗</a>}
             </div>
+            <a className="bench-link" href="?mode=line&station=B">
+              B 站 · 72 μm 整纸试折 ↗
+            </a>
             <h3>工序导航</h3>
             <div className="line-list">
               {operations.map((item, i) => (

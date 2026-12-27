@@ -11,6 +11,8 @@ Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for th
 
 [CAD bundle](public/line/Line-01.zip) · [Station design](specs/LINE.md) · [Parts](fixtures/parts.csv)
 
+[B09-02 STEP, STL and travel table](public/line/B09-02.zip) · [Handoff checks](specs/HANDOFF.md). The B detail view follows the 72 μm sheet through the lift and transfer to a rounded probe. Sealing, friction and passive folding remain unverified.
+
 ## Run locally
 
 Use Node.js 24, npm and a WebGL 2 browser.
