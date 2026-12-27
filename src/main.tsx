@@ -6,7 +6,22 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'corner') {
+if (mode === 'petal') {
+  root.render(<p role="status">正在核对整纸运动数据…</p>)
+  import('./physics/PetalView.tsx')
+    .then(async ({ PetalView, loadPetal }) => {
+      const path = await loadPetal()
+      root.render(<PetalView path={path} />)
+    })
+    .catch((error) => {
+      console.error(error)
+      root.render(
+        <p role="alert">
+          整纸数据未通过核对，请使用本机地址或 HTTPS。<a href="?step=9">返回教程</a>
+        </p>,
+      )
+    })
+} else if (mode === 'corner') {
   root.render(<p role="status">正在核对纸角实验数据…</p>)
   import('./physics/CornerView.tsx')
     .then(async ({ loadCorners, CornerView }) => {

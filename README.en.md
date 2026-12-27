@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Lift the front layer of an intact sheet
+
+Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 and 只看提角. Compare 稳住颈尾 (restrained) with 放松颈尾 (looser). Each path passes continuous collision checks on the curved solid and the closed display mesh over 367 intervals. The restrained trial reduces peak movement of the other corners from 18.51 to 3.79 mm. The wing tip still misses the target by 43.86 mm. **The petal fold remains open. Physical feasibility is unverified.**
+
 ### Test the petal and the beak in cross-section
 
 Open `?mode=corner&step=9` or `?mode=corner&step=17` to [track two corners from the step 6 surface](specs/CORNER.md). Both crops pass local strain and collision checks across 771 synchronized intervals. The beak precrease falls short and none of the 441 probe rays near the tip capture all eight sectors. The paper between the two crops is absent.

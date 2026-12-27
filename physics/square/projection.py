@@ -12,11 +12,11 @@ from scipy import sparse as sp
 from scipy.optimize import minimize
 
 
-def projector(n=112, size=15, q=6, *, extra=None, corner=False):
-    x0, y0, maps, P, sample, pos, project = chart(
-        n, None if corner else size, corner=corner
+def projector(n=112, size=15, q=6, *, extra=None, corner=False, petal=None):
+    x0, y0, maps, P, sample, pos, project = (
+        petal.grid if petal else chart(n, None if corner else size, corner=corner)
     )
-    _, _, (_, U2, V2, E2, G2, H2) = sample(q)
+    _, _, (_, U2, V2, E2, G2, H2) = sample(1 if petal else q)
     if extra:
         density, mask = extra
         additional = sample(density, mask=mask)[2][1:]
@@ -27,14 +27,21 @@ def projector(n=112, size=15, q=6, *, extra=None, corner=False):
     free = np.maximum(np.abs(x0), np.abs(y0)) < 150 / n * size * sqrt2
     activeids = np.nonzero(np.asarray(abs(P.T) @ np.tile(free, 3)) > 0)[0]
 
-    if corner:
+    if corner or petal:
         activeids = np.arange(P.shape[1])
 
     def scale(m, v):
         return m.multiply(v[:, None])
 
+    default_basis = U2, V2, E2, G2, H2
+
     def evaluate(w, limit, margin):
         Q = pos(w)
+        if petal:
+            data = petal.peaks(Q, limit, margin)
+            if data is None:
+                return None, None
+        U2, V2, E2, G2, H2 = data if petal else default_basis
         u, v = U2 @ Q, V2 @ Q
         a = 0.5 * (np.sum(u * u, axis=1) - 1)
         b = 0.5 * (np.sum(v * v, axis=1) - 1)
@@ -89,12 +96,18 @@ def projector(n=112, size=15, q=6, *, extra=None, corner=False):
         )[:, activeids]
         return A, res
 
-    def solve(Q, g=0.019, margin=0.001, mu=0.00001, imax=120, count=10, step=0.35):
+    def solve(Q, g=0.019, margin=0.001, mu=None, imax=120, count=10, step=0.35):
+        if mu is None:
+            mu = 0.000015 if petal else 0.00001
         w = project(Q)
         for _ in range(count):
             A, e = evaluate(w, g, margin)
             if A is None or max(e) < 0.00001:
                 break
+            ids = activeids
+            if petal:
+                ids = np.flatnonzero(np.asarray(abs(A).sum(0)).ravel() > 0)
+                A = A[:, ids]
             AT = A.T.tocsr()
 
             # min ||d||^2/2 + ||slack||^2/(2 mu)
@@ -113,7 +126,7 @@ def projector(n=112, size=15, q=6, *, extra=None, corner=False):
                 options={"maxiter": imax, "ftol": 1e-14, "gtol": 1e-10, "maxcor": 6},
             )
             d = AT @ ans.x
-            w[activeids] -= step * d
+            w[ids] -= step * d
         return pos(w)
 
     return solve

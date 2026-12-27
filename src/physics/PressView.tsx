@@ -413,6 +413,9 @@ export function PressView({ field }: { field: Square }) {
           </div>
           <HeightChart q={q} />
           {guide && <a href="?mode=corner&step=9">继续观察翼尖和颈尖</a>}
+          <p>
+            <a href="?mode=petal">从压低前试折花瓣</a>
+          </p>
           {guide && (
             <>
               <div className="square-compare">

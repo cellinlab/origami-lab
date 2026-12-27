@@ -1,0 +1,48 @@
+.petal .petal-legend {
+  display: flex;
+  gap: 24px;
+  margin: 14px 0;
+  color: #55504b;
+  font-size: 13px;
+}
+.petal-legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.petal-legend span::before {
+  content: '';
+  width: 21px;
+  border-top: 2px solid #833319;
+}
+.petal-legend span + span::before {
+  border-top: 2px dashed #69645f;
+}
+.petal .body-readings {
+  display: block;
+}
+@media (max-width: 420px) {
+  .petal .body-tool button {
+    padding: 5px 3px;
+    font-size: 11px;
+  }
+  .petal .body-tool {
+    gap: 2px;
+  }
+}
+.petal-trials {
+  display: flex;
+  gap: 16px;
+  margin: 14px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.petal-trials a {
+  padding: 4px 2px;
+  font-weight: 600;
+  text-decoration: none;
+  color: #77716d;
+}
+.petal-trials a[aria-current] {
+  color: var(--red);
+  border-bottom: 2px solid var(--red);
+}

@@ -16,8 +16,23 @@ from scipy.sparse.linalg import spsolve
 
 
 def solver(
-    n, size=None, *, carry=False, band=None, press=None, platen=None, corner=None
+    n,
+    size=None,
+    *,
+    carry=False,
+    band=None,
+    press=None,
+    platen=None,
+    corner=None,
+    petal=None,
 ):
+    # A free corner and the intact, mirror-symmetric sheet share contact
+    # planes and a line search. Only the latter tracks prior curvature and
+    # adaptively selects strain collocation points.
+    if petal:
+        if corner:
+            raise ValueError("choose one surface chart")
+        corner = petal
     if corner and (carry or press or band or size is not None):
         raise ValueError("corner path requires a free crop")
     if platen and not press:
@@ -26,11 +41,14 @@ def solver(
         raise ValueError("squeeze requires a full continuation")
     solve = press.solve if press else spsolve
     gap_weight = press.gap_weight if press else 0.1
-    x0, y0, maps, P, sample, pos, project = chart(n, size, corner=bool(corner))
+    x0, y0, maps, P, sample, pos, project = (
+        petal.grid if petal else chart(n, size, corner=bool(corner))
+    )
     x, y, (S, U, V, E, G, H) = sample(1 if band or corner else 2)
-    _, _, (_, U2, V2, E2, G2, H2) = sample(
+    _, _, dense = sample(
         corner.samples if corner else band.samples if band else 4 if carry else 3
     )
+    U2, V2, E2, G2, H2 = dense[1:]
     if corner:
         solve = corner.solve
         gap_weight = corner.weight
@@ -60,7 +78,11 @@ def solver(
         )
         if corner:
             weights = guide * np.ones(len(x))
-            gap, targetgap = avoid(pos(w), w)
+            prev = pos(w)
+            gap, targetgap = avoid(prev, w)
+            if petal:
+                base = w * 0.997
+                refa, refb, refc = petal.reference(U @ prev, V @ prev)
         if carry:
             weights = guide * (1 + 1 * (x + y > 104))
         if band:
@@ -87,6 +109,8 @@ def solver(
             # Absolute limits on the two skins still apply below.
             refa, refb, refc = press.reference(U @ previous, V @ previous)
 
+        default_basis = U2, V2, E2, G2, H2
+
         def energy(w, grad=False):
             Q = pos(w)
             u = U @ Q
@@ -94,11 +118,11 @@ def solver(
             a = 0.5 * (np.sum(u * u, axis=1) - 1)
             b = 0.5 * (np.sum(v * v, axis=1) - 1)
             c = np.sum(u * v, axis=1) / sqrt2
-            if press:
+            if press or petal:
                 a -= refa
                 b -= refb
                 c -= refc
-            bend = (curv @ (w - base if band else w)).reshape(9, -1)
+            bend = (curv @ (w - base if band or petal else w)).reshape(9, -1)
             s2 = a * a + b * b + c * c + (bend * bend).sum(0)
             F = s2.sum() + np.sum((fit @ w - weights * target.T.ravel()) ** 2)
             # A denser quadrature penalizes excess principal Green strain
@@ -106,6 +130,9 @@ def solver(
             # Verification includes the positive quadratic term as well.
             ul, vl = u, v
             al, bl, cl = a, b, c
+            U2, V2, E2, G2, H2 = (
+                petal.active(Q, limit - petal.soft) if petal else default_basis
+            )
             u, v = U2 @ Q, V2 @ Q
             a = 0.5 * (np.sum(u * u, axis=1) - 1)
             b = 0.5 * (np.sum(v * v, axis=1) - 1)
@@ -128,11 +155,16 @@ def solver(
                     over = side * mid + r - limit
                     if press:
                         over += 6 * press.width
+                    if petal:
+                        over += petal.soft
                     ids = np.where(over > 0)[0]
                     if len(ids):
                         offset = over[ids]
                         if press:
                             cost, offset = press.penalty(offset, k0)
+                            F += cost
+                        elif petal:
+                            cost, offset, d2 = petal.cost(offset, k0)
                             F += cost
                         elif carry:
                             # Shift more weight to the largest violations. Scale the
@@ -154,8 +186,9 @@ def solver(
                                     (1 - vx) * 0.5,
                                     vy,
                                     side * offset,
+                                    d2 if petal else offset,
                                     offset / np.maximum(1e-12, r[ids])
-                                    if carry
+                                    if carry or petal
                                     else over[ids],
                                 )
                             )
@@ -195,19 +228,23 @@ def solver(
             u, v = un, vn
             a, b, c = an, bn, cn
             if active:
-                I, sign, pu, pv, pc, res, transverse = map(
+                I, sign, pu, pv, pc, res, d2, transverse = map(
                     np.concatenate,
                     zip(
                         *[
-                            (i, np.full(len(i), z), a, b, c, r, d)
-                            for i, z, a, b, c, r, d in active
+                            (i, np.full(len(i), z), a, b, c, r, e, d)
+                            for i, z, a, b, c, r, e, d in active
                         ]
                     ),
                 )
-                if carry:
+                if carry or petal:
                     # The principal direction can turn quickly. Include the
                     # transverse term in the Hessian of the radial penalty.
-                    if press:
+                    if petal:
+                        radial = d2
+                        tangent = transverse
+                        slope = res
+                    elif press:
                         radial = np.abs(res) / press.width + np.exp(-6)
                         tangent = transverse
                         slope = res
@@ -251,7 +288,7 @@ def solver(
                     ],
                     format="csr",
                 )
-                if carry:
+                if carry or petal:
                     grad += k0 * (A[:nact].T @ slope)
                     A = A.multiply(np.sqrt(np.r_[radial, tangent])[:, None]).tocsr()
                 else:

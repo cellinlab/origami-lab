@@ -151,73 +151,80 @@ function spline(bytes: ArrayBuffer, press: boolean) {
         w = phase.w[b]
       for (let i = 0; i < stride; i++) net[i] += w * source[i]
     }
-    // Evaluate the chart and its two partials in the original side
-    // coordinates. No finite differences on a render mesh.
-    function evaluate(u: Span, v: Span) {
-      const center = new Vector3(),
-        du = new Vector3(),
-        dv = new Vector3()
-      for (let i = 0; i < 4; i++)
-        for (let j = 0; j < 4; j++) {
-          const k = 3 * ((u.i + i) * m + (v.i + j))
-          const x = net[k],
-            y = net[k + 1],
-            z = net[k + 2]
-          const w = u.w[i] * v.w[j],
-            r = (u.d[i] * v.w[j]) / width,
-            s = (u.w[i] * v.d[j]) / width
-          center.x += w * x
-          center.y += w * y
-          center.z += w * z
-          du.x += r * x
-          du.y += r * y
-          du.z += r * z
-          dv.x += s * x
-          dv.y += s * y
-          dv.z += s * z
-        }
-      center.applyAxisAngle(axis, -a)
-      du.applyAxisAngle(axis, -a)
-      dv.applyAxisAngle(axis, -a)
-      const normal = du.clone().cross(dv).normalize()
-      return { center, normal, du, dv }
-    }
-    function frame({ x, y }: Vector3) {
-      return evaluate(
-        span(cells / 2 + (x + y) / (root * width), cells),
-        span(cells / 2 + (y - x) / (root * width), cells),
-      )
-    }
-    function map(u: Vector3) {
-      if (!(Math.abs(u.z) <= gauge / 2)) throw RangeError('through thickness')
-      const { center, normal } = frame(u)
-      return center.addScaledVector(normal, u.z)
-    }
-    function grid(n: number): Sheet {
-      if (!Number.isInteger(n) || n < 2 || n % 2) throw RangeError('even subdivision count')
-      const knots = Array.from({ length: n + 1 }, (_, i) => span((i * cells) / n, cells))
-      const u: Vector3[] = [],
-        x: Vector3[] = [],
-        d: Vector3[] = [],
-        faces: Sheet['faces'] = []
-      for (let j = 0; j <= n; j++)
-        for (let i = 0; i <= n; i++) {
-          const { center, normal } = evaluate(knots[i], knots[j])
-          const k = u.length
-          u.push(new Vector3(((i - j) * side) / (root * n), ((i + j - n) * side) / (root * n), 0))
-          x.push(center)
-          d.push(normal.multiplyScalar(gauge / 2))
-          if (i && j) {
-            const b = k - n - 2
-            if ((i + j) % 2) faces.push([b, b + 1, k - 1], [b + 1, k, k - 1])
-            else faces.push([b, b + 1, k], [b, k, k - 1])
-          }
-        }
-      return { count: u.length, u, seed: u, faces, x, d }
-    }
-    return { a, map, frame, grid, index: phase.i }
+    return chartPose(net, cells, a, phase.i)
   }
   return { at, end, count: spans, inc, cells }
+}
+// The petal path already stores its poles in world coordinates.
+export function chartPose(net: Float64Array, cells: number, a: number, index: number) {
+  const m = cells + 3,
+    width = side / cells
+  if (net.length !== 3 * m * m) throw Error('inconsistent spline size')
+  // Evaluate the chart and its two partials in the original side
+  // coordinates. No finite differences on a render mesh.
+  function evaluate(u: Span, v: Span) {
+    const center = new Vector3(),
+      du = new Vector3(),
+      dv = new Vector3()
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        const k = 3 * ((u.i + i) * m + (v.i + j))
+        const x = net[k],
+          y = net[k + 1],
+          z = net[k + 2]
+        const w = u.w[i] * v.w[j],
+          r = (u.d[i] * v.w[j]) / width,
+          s = (u.w[i] * v.d[j]) / width
+        center.x += w * x
+        center.y += w * y
+        center.z += w * z
+        du.x += r * x
+        du.y += r * y
+        du.z += r * z
+        dv.x += s * x
+        dv.y += s * y
+        dv.z += s * z
+      }
+    center.applyAxisAngle(axis, -a)
+    du.applyAxisAngle(axis, -a)
+    dv.applyAxisAngle(axis, -a)
+    const normal = du.clone().cross(dv).normalize()
+    return { center, normal, du, dv }
+  }
+  function frame({ x, y }: Vector3) {
+    return evaluate(
+      span(cells / 2 + (x + y) / (root * width), cells),
+      span(cells / 2 + (y - x) / (root * width), cells),
+    )
+  }
+  function map(u: Vector3) {
+    if (!(Math.abs(u.z) <= gauge / 2)) throw RangeError('through thickness')
+    const { center, normal } = frame(u)
+    return center.addScaledVector(normal, u.z)
+  }
+  function grid(n: number): Sheet {
+    if (!Number.isInteger(n) || n < 2 || n % 2) throw RangeError('even subdivision count')
+    const knots = Array.from({ length: n + 1 }, (_, i) => span((i * cells) / n, cells))
+    const u: Vector3[] = [],
+      x: Vector3[] = [],
+      d: Vector3[] = [],
+      faces: Sheet['faces'] = []
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) {
+        const { center, normal } = evaluate(knots[i], knots[j])
+        const k = u.length
+        u.push(new Vector3(((i - j) * side) / (root * n), ((i + j - n) * side) / (root * n), 0))
+        x.push(center)
+        d.push(normal.multiplyScalar(gauge / 2))
+        if (i && j) {
+          const b = k - n - 2
+          if ((i + j) % 2) faces.push([b, b + 1, k - 1], [b + 1, k, k - 1])
+          else faces.push([b, b + 1, k], [b, k, k - 1])
+        }
+      }
+    return { count: u.length, u, seed: u, faces, x, d }
+  }
+  return { a, map, frame, grid, index }
 }
 export type Square = ReturnType<typeof decodeSquare>
 export type SquareState = ReturnType<Square['at']>

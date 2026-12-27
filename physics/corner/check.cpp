@@ -1,12 +1,14 @@
 // Use the same whole-volume and separation tests as the square-base path.
-// Input consists of decoded 27 by 27 nets of Cartesian control points,
+// Input consists of decoded 27 or 115 square nets of Cartesian control points,
 // time order, three little-endian binary64 values per control, in mm.
 #include "../square/solid.h"
 
-int main() {
+int main(int argc, char **argv) {
+  if (argc > 2 || (argc == 2 && std::string(argv[1]) != "--whole"))
+    return 2;
   static_assert(sizeof(V) == 3 * sizeof(double));
   regression();
-  constexpr int n = 24, m = n + 3;
+  const int n = argc == 2 ? 112 : 24, m = n + 3;
   constexpr double width = 150. / 112;
   std::vector<V> a(m * m), b(m * m);
   auto read = [](auto &p) {

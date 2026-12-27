@@ -17,6 +17,7 @@ import {
   type Corner,
   type Piece,
 } from './corner.ts'
+import { limits, measureMarks, probeMarks } from './marks.ts'
 import { cornerScene, type FocusMode } from './cornerScene.ts'
 import { verifyHash } from './playback.ts'
 import report from './corner.json' with { type: 'json' }
@@ -70,6 +71,9 @@ export function CornerView({ wing, neck }: { wing: Corner; neck: Corner }) {
   const state = (metric === 'wing' ? wing : neck).at(metric === 'wing' ? w : n)
   const probe = useMemo(() => targets(metric), [metric])
   const budget = normalBudget(metric)
+  const selected = metric === 'wing' ? wing : neck
+  const markStats = useMemo(() => probeMarks(selected.piece, selected.at(1).frame), [selected])
+  const currentMarks = measureMarks(metric, state.frame)
   const errors = probe(state, time)
   const step = metric === 'wing' ? 9 : 17
   const rays = useMemo(() => coverage(step === 9 ? wing : neck, step), [step, wing, neck])
@@ -250,6 +254,22 @@ export function CornerView({ wing, neck }: { wing: Corner; neck: Corner }) {
               预折终点的中缝夹角仅 {fmt(precrease)}°，仍未压出教程中的折痕。
             </p>
           )}
+          <details className="corner-bound">
+            <summary>原纸上对应的点有没有叠齐？</summary>
+            <p>
+              从尖端量 10 mm，在 {rays.expected} 个相邻扇区中线上各取一点。当前最远两点相距{' '}
+              {fmt(currentMarks.diameter)} mm。教程中这组点在本步末重合。
+            </p>
+            <p>
+              从 6 到 14 mm 共取 {markStats.groups} 组标记。步末各组最远点距平均{' '}
+              {fmt(markStats.meanDiameter)} mm。若保留原配对，按当前厚度与伸缩限制，有{' '}
+              {markStats.excluded} 组无法实现纸面法向交替反向。
+            </p>
+            <p>
+              仅看 10 mm 中线这组，若法向必须交替反向，恒厚模型至少需允许{' '}
+              {fmt(limits(metric).required * 100)}% 的伸缩。它不代表实纸的断裂极限。
+            </p>
+          </details>
           <h3>厚度与相交检查</h3>
           <p>
             标称厚度 0.071 mm。两块纸角在 {path.count} 段运动中通过了连续碰撞与 ±2%
@@ -283,6 +303,7 @@ export function CornerView({ wing, neck }: { wing: Corner; neck: Corner }) {
             <p>这是固定标记的法向夹角，与喙颈的投影角不同。实纸折痕可能发生压密和永久变形。</p>
           </details>
           <div className="corner-links">
+            <a href="?mode=petal">整纸提角</a>
             <a href="?mode=prefold&step=6&press=1&guide=1">第 6 步整纸</a>
             <a href={'?mode=round&joint=1&step=' + step}>整纸对照实验</a>
           </div>
