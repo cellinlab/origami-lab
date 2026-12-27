@@ -19,7 +19,7 @@ export const station = {
   dock: 196,
 }
 // C12 shuttles in from the open front of station C. The sheet stays
-// clamped here for inspection, including during the empty return.
+// clamped for inspection until the automatic C13 branch takes over.
 export const cradle = { stroke: 250, clearance: 46, toolY: 105 }
 export const rest = {
   takeY: -cradle.stroke,

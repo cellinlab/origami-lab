@@ -1,3 +1,4 @@
+import { slide, outputAt, outputRig } from './output.ts'
 import { drawRig, drawCenter } from './draw.ts'
 import { feederScene } from './feederScene.ts'
 import type { Pick } from './feeder.ts'
@@ -36,6 +37,7 @@ const colors: Record<string, number> = {
 }
 export type View =
   | 'feed'
+  | 'output'
   | 'all'
   | 'work'
   | 'top'
@@ -240,6 +242,8 @@ export function drawLine(
   scene.add(holes)
   const parkedTools = drawRig()
   const drawNodes = formSheet ? parkedTools.map(node) : []
+  const receiver = outputRig()
+  const outputNodes = formSheet ? receiver.map(node) : []
   const pressNodes = formSheet ? nipRig().map(node) : []
   const pre = formSheet && formScene(scene, node, formSheet)
   const parked = gather && gatherAt(27, gather)
@@ -356,8 +360,12 @@ export function drawLine(
                               : mode === 'work'
                                 ? new T.Vector3(b, 0, 110)
                                 : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
-    if (infeed && (mode === 'all' || mode === 'top')) target.set(-365, -35, 148)
+    if (infeed && (mode === 'all' || mode === 'top')) target.set(-355, -80, 82)
     if (mode === 'feed' && q.feed) target.set(q.feed.arm.x - 18, 0, q.feed.arm.z + 24)
+    if (mode === 'output' && q.release !== undefined) {
+      const o = outputAt(q.release)
+      target.set(d.pitch, o.paper[1] - 14, 107 + (o.paper[2] - 124) * 0.45)
+    }
     if (mode === 'draw') target.set(0, 12, 138)
     if (mode === 'nip' && q.pressStroke !== undefined) {
       const wheel = nipAt(q.pressStroke)
@@ -427,6 +435,14 @@ export function drawLine(
         q.drawStroke === undefined ? parkedTools : drawRig(drawCenter(formSheet, q.drawStroke))
       tools.forEach((p, i) => drawNodes[i].position.fromArray(p.center))
     }
+    if (outputNodes.length) {
+      const nest = q.release === undefined ? undefined : outputAt(q.release)
+      const shelf = nest ? outputRig(nest.y, nest.extension) : receiver
+      shelf.forEach(({ center, size }, i) => {
+        outputNodes[i].position.fromArray(center)
+        outputNodes[i].scale.z = size[2] / receiver[i].size[2]
+      })
+    }
     if (pressNodes.length) {
       const angle = rollAt(q.pressStroke ?? 0)
       nipRig(q.pressStroke).forEach((p, i) => {
@@ -447,6 +463,7 @@ export function drawLine(
       retain,
       q.closing,
       mode === 'seal' || mode === 'nip',
+      q.release,
     )
     holes.visible = !!trial
     paper.mesh.visible =
@@ -514,6 +531,7 @@ export function drawLine(
                                     : mode === 'top'
                                       ? [1370, 980]
                                       : [1490, 1000]
+    if (mode === 'output') range.splice(0, 2, 388, 315)
     if (mode === 'feed') range.splice(0, 2, 470, 420)
     if (infeed && (mode === 'all' || mode === 'top'))
       range.splice(0, 2, mode === 'top' ? 1670 : 1790, 1050)
@@ -545,33 +563,35 @@ export function drawLine(
                     ? new T.Vector3(975, -780, 477)
                     : v === 'feed'
                       ? new T.Vector3(-540, -1020, 870)
-                      : v === 'take'
-                        ? new T.Vector3(670, -1020, 740)
-                        : v === 'draw'
-                          ? new T.Vector3(780, -1150, 915)
-                          : v === 'nip'
-                            ? new T.Vector3(760, -1020, 335)
-                            : v === 'seal'
-                              ? new T.Vector3(-1020, -360, 385)
-                              : v === 'edge'
-                                ? new T.Vector3(99, -1180, 560)
-                                : v === 'form'
-                                  ? new T.Vector3(790, -950, 495)
-                                  : v === 'profile'
-                                    ? new T.Vector3(-950, -69, 77)
-                                    : v === 'gather'
-                                      ? new T.Vector3(-980, -570, 510)
-                                      : v === 'leaf'
-                                        ? new T.Vector3(-675, -1050, 555)
-                                        : v === 'nib'
-                                          ? new T.Vector3(250, -580, 620)
-                                          : v === 'press'
-                                            ? new T.Vector3(350, -510, 1180)
-                                            : v === 'top'
-                                              ? new T.Vector3(0, -0.01, 1450)
-                                              : v === 'shoe'
-                                                ? new T.Vector3(395, -820, 245)
-                                                : new T.Vector3(493, -1290, 750),
+                      : v === 'output'
+                        ? new T.Vector3(880, -1100, 680)
+                        : v === 'take'
+                          ? new T.Vector3(670, -1020, 740)
+                          : v === 'draw'
+                            ? new T.Vector3(780, -1150, 915)
+                            : v === 'nip'
+                              ? new T.Vector3(760, -1020, 335)
+                              : v === 'seal'
+                                ? new T.Vector3(-1020, -360, 385)
+                                : v === 'edge'
+                                  ? new T.Vector3(99, -1180, 560)
+                                  : v === 'form'
+                                    ? new T.Vector3(790, -950, 495)
+                                    : v === 'profile'
+                                      ? new T.Vector3(-950, -69, 77)
+                                      : v === 'gather'
+                                        ? new T.Vector3(-980, -570, 510)
+                                        : v === 'leaf'
+                                          ? new T.Vector3(-675, -1050, 555)
+                                          : v === 'nib'
+                                            ? new T.Vector3(250, -580, 620)
+                                            : v === 'press'
+                                              ? new T.Vector3(350, -510, 1180)
+                                              : v === 'top'
+                                                ? new T.Vector3(0, -0.01, 1450)
+                                                : v === 'shoe'
+                                                  ? new T.Vector3(395, -820, 245)
+                                                  : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()
@@ -595,6 +615,8 @@ export function drawLine(
     dispose() {
       resizeObserver.disconnect()
       orbit.dispose()
+      drawNodes.forEach((o) => o.geometry.dispose())
+      outputNodes.forEach((o) => o.geometry.dispose())
       pressNodes.forEach((o) => o.geometry.dispose())
       pre?.dispose()
       gripper?.dispose()

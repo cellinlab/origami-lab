@@ -1,3 +1,4 @@
+import { outputAt } from './output.ts'
 import { contactRing, skirt, outline } from './sideSeal.ts'
 import { open } from './preform.ts'
 import { takeRig, carried } from './take.ts'
@@ -185,10 +186,12 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     retain = false,
     closing?: number,
     closeUp = false,
+    release?: number,
   ) {
     const at = t ?? (afterForm ? formLast : 0)
     const q = formAt(at, failure)
-    takeRig(flip, q).forEach((p, i) => takeNodes[i].position.fromArray(p.center))
+    const nest = release === undefined ? undefined : outputAt(release)
+    takeRig(flip, nest?.take ?? q).forEach((p, i) => takeNodes[i].position.fromArray(p.center))
     rig(q).forEach((p, i) => nodes[i].position.fromArray(p.center))
     const section = cut
     flip.parts(t ?? 0, closing).forEach((p, i) => {
@@ -200,12 +203,14 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       o.rotation.y = rotating(p) ? q.angle : 0
       o.visible = !(section && rotating(p) && o.position.x < 0)
     })
-    mesh.rotation.y = q.takeHold ? Math.PI : q.angle
-    if (q.takeHold) mesh.position.fromArray(carried(q))
+    mesh.rotation.y = nest || q.takeHold ? Math.PI : q.angle
+    if (nest) mesh.position.fromArray(nest.paper)
+    else if (q.takeHold) mesh.position.fromArray(carried(q))
     else mesh.position.set(q.cart, 0, q.sheetZ)
     const start = section && q.angle === 0 ? faces.half : 0
     geo.setDrawRange(start, section ? faces.half : faces.all.count)
-    mesh.visible = (t !== undefined && show && q.paper) || (q.takeHold && (show || retain))
+    mesh.visible =
+      !!nest || (t !== undefined && show && q.paper) || (q.takeHold && (show || retain))
     // Side and prop bellows remain fitted to the parked hardware.
     const u = closing ?? at
     const sample = (i: number) => (closing === undefined ? sequence[i] : closingStop(i))
@@ -389,6 +394,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
   return {
     update,
     dispose() {
+      takeNodes.forEach((o) => o.geometry.dispose())
       assembly.forEach((o) => o?.geometry.dispose())
       nodes.forEach((o) => o.geometry.dispose())
       for (const ob of [

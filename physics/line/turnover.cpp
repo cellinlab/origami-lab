@@ -22,13 +22,14 @@ int main(int argc, char **argv) {
   const bool probe = mode == "probe" || mode == "probe-f32";
   const bool nip = draw || probe || mode == "nip" || mode == "nip-f32";
   const bool closeFold = nip || mode == "close" || mode == "close-f32";
+  const bool output = mode == "output" || mode == "output-f32";
   const bool take = mode == "take" || mode == "take-f32";
   const bool carry = mode == "carry" || mode == "carry-f32";
   const bool back = mode == "back" || mode == "back-f32";
   const bool curl = mode == "curl" || mode == "curl-f32";
-  const bool reverse = take || curl || carry || back || mode == "reverse";
+  const bool reverse = output || take || curl || carry || back || mode == "reverse";
   const bool installed = argc == 3 && (string(argv[2]) == "installed" || string(argv[2]) == "installed-f32");
-  const bool gpu = mode == "draw-f32" || mode == "probe-f32" || mode == "nip-f32" || mode == "close-f32" || mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
+  const bool gpu = mode == "output-f32" || mode == "draw-f32" || mode == "probe-f32" || mode == "nip-f32" || mode == "close-f32" || mode == "take-f32" || mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
   if (argc != 2 && !reverse && !installed && !closeFold)
     return 2;
   ifstream f(argv[1], ios::binary);
@@ -39,7 +40,7 @@ int main(int argc, char **argv) {
   array<unsigned, 3> dims;
   read(dims);
   auto [n, m, last] = dims;
-  if (n != 101250 || m != 202496 || last != (draw ? 28 : probe ? 4 : closeFold ? 382 : curl ? 123 : reverse ? 20 : installed ? 362 : 510))
+  if (n != 101250 || m != 202496 || last != (output ? 0 : draw ? 28 : probe ? 4 : closeFold ? 382 : curl ? 123 : reverse ? 20 : installed ? 362 : 510))
     throw runtime_error("wrong skin");
   vector<Face> tri(m);
   read(tri);
@@ -47,7 +48,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (closeFold ? (frames != (draw ? 33 : probe ? 9 : nip ? 391 : 383) || hold || count<190) : take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (closeFold ? (frames != (draw ? 33 : probe ? 9 : nip ? 391 : 383) || hold || count<190) : output ? (frames!=12 || hold || count<260) : take ? (frames!=9 || hold || count<240) : curl ? (frames != 2*(int(last)+6)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -57,11 +58,12 @@ int main(int argc, char **argv) {
           t.s.z;
       t.radius = 0;
       // Bound the entire 2.4 mm spherical core, plus 8 um centre play.
+      if (output && t.name.starts_with("out-pad")) t.radius = 3.9;
       if (draw && t.name.starts_with("draw-tip")) t.radius = 1.35;
       if (nip && t.name.starts_with("nip-roller")) t.radius = 2.408;
       if (t.name == "handoff-tip")
         t.radius = 3.18;
-      if ((t.rotor || (take && t.name.starts_with("take-turn-"))) && t.name.find("-pad") != string::npos)
+      if ((t.rotor || ((take || output) && t.name.starts_with("take-turn-"))) && t.name.find("-pad") != string::npos)
         t.radius = 1.78;
       // Limit the compressible outer rim. The central hard land ends lower.
       if (t.name == "socket-cup" || t.name == "catch-cup") {
@@ -95,6 +97,8 @@ int main(int argc, char **argv) {
     // dwells and both insertion strokes in the sweep.
     if (back && (!b.flipped || b.z != 124 || b.k != 510 + clamp(min(t-7,61-t),0,20)))
       throw runtime_error("wrong installed pickup");
+    if (output && (!b.flipped || b.z != (t<3 ? 170 : t==3 ? 126 : t==4 ? 125.04 : 124) || b.k!=510))
+      throw runtime_error("wrong supported delivery");
     if (take && (!b.flipped || b.z != (t<6?124:170) || b.k!=510))
       throw runtime_error("wrong takeoff");
     if (carry && (!b.flipped || b.z != 124 || b.k != 510))
@@ -104,7 +108,7 @@ int main(int argc, char **argv) {
     if (curl && (!b.flipped || b.z != 124 ||
                  b.k != 530 + distance - clamp(distance - 81,0,6)))
       throw runtime_error("wrong probe stroke");
-    if (reverse && !take && !curl && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
+    if (reverse && !output && !take && !curl && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
       throw runtime_error("wrong reverse motion");
     if (installed && (b.k != 384 + clamp(t - 10, 0, 126) || b.flipped != int(t >= 138)))
       throw runtime_error("wrong installed motion");

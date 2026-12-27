@@ -31,6 +31,7 @@ export type Request = {
   at: number
   signal: string
   fault: string
+  support?: { mu: number; required: number }
   caliper?: { um: number; min: number; max: number }
   lip?: { min: number; max: number; travel: number }
   roll?: ReturnType<typeof rollAt>
@@ -165,6 +166,9 @@ export function advanceRun(
     ) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '超出单张厚度范围' }
       s.phase = 'tripped'
+    } else if (ok && gate.support && !(gate.support.mu >= gate.support.required)) {
+      s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '接料摩擦余量不足' }
+      s.phase = 'tripped'
     } else if (ok && gate.lip && (!(gate.lip.min > 0) || !(gate.lip.max <= gate.lip.travel))) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '侧吸唇行程不足' }
       s.phase = 'tripped'
@@ -207,6 +211,8 @@ export function stock(pos: number, occupied = false) {
   return 'empty'
 }
 export function logCSV(run: Run, course: Course = commissioning) {
+  const discharge = course.gates.some((g) => g.support)
+
   return (
     [
       'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms' +
@@ -214,7 +220,8 @@ export function logCSV(run: Run, course: Course = commissioning) {
           ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN,feed_mm,rolling_air_mm,lower_rad,upper_rad,lower_slip_mm,upper_slip_mm,roll_upper_mN,roll_lower_mN,roll_reduction_um,roll_peak_mN,roll_limit_mN'
           : '') +
         ',lip_min_mm,lip_max_mm,lip_travel_mm' +
-        (course.prefix ? ',sample_um,min_um,max_um' : ''),
+        (course.prefix ? ',sample_um,min_um,max_um' : '') +
+        (discharge ? ',support_mu,required_mu' : ''),
       ...run.log.map((e) =>
         [
           e.id,
@@ -227,9 +234,13 @@ export function logCSV(run: Run, course: Course = commissioning) {
                 : e.at < 13
                   ? 'cup'
                   : 'sheet'
-            : course.finish
-              ? 'sheet'
-              : stock(e.at - (course.prefix ?? 0), e.result === 'timeout'),
+            : e.id.startsWith('O-')
+              ? Number(e.id.slice(2)) <= 5
+                ? 'gripped'
+                : 'nest'
+              : course.finish
+                ? 'sheet'
+                : stock(e.at - (course.prefix ?? 0), e.result === 'timeout'),
           e.signal,
           e.fault,
           e.result,
@@ -262,6 +273,7 @@ export function logCSV(run: Run, course: Course = commissioning) {
           ...(course.prefix
             ? [e.result === 'timeout' ? undefined : e.caliper?.um, e.caliper?.min, e.caliper?.max]
             : []),
+          ...(discharge ? [e.support?.mu, e.support?.required] : []),
         ].join(','),
       ),
     ].join('\r\n') + '\r\n'

@@ -153,6 +153,7 @@ export type Stop = Pose & {
   closing?: number
   feed?: import('./feeder.ts').Feed
   drawStroke?: number
+  release?: number
   pressStroke?: number
   gather?: number
   leaf?: number

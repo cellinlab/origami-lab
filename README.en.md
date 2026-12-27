@@ -7,7 +7,9 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
-Open `?mode=line&auto=1&run=1` to follow a sheet from the magazine through thickness screening, transfer, folding trials and pickup. The output is a test sheet. Petal closure, reverse forming and the beak remain unfinished. [Installed STEP and three trial STLs](public/line/A01.zip).
+Open `?mode=line&auto=1&run=1` to follow a sheet from the magazine through thickness screening, transfer, folding trials, pickup and unloading. The output is a test sheet. Petal closure, reverse forming and the beak remain unfinished. [Feeder assembly and three trial STLs](public/line/A01.zip).
+
+Open `?mode=line&auto=1&output=1&run=1` for [automatic unloading](specs/OUTPUT.md). Four spring supports take the load before the jaws open. Reset and select a friction coefficient of 0.10 to see the stop before release. The sheet retains its prescribed shape. The drawer must be cleared between trials. [Full STEP assembly and three fit-test STLs](public/line/C13.zip).
 
 Open `?mode=line&inspect=1&draw=1&run=1` for the [two-head traction trial](specs/DRAW.md). Four pairs of clamps follow the sheet. Each edge moves inward by 2.26 mm, leaving a 10.08 mm offset. The interlock prevents turnover. Suction and slip remain unverified. [Installed STEP and two fit-test STLs](public/line/B09-draw.zip).
 
@@ -25,7 +27,7 @@ Open `?mode=line&inspect=1&press=1` for the position just before the probe. Rese
 
 To inspect step 9, open `?mode=line&inspect=1`, select 直达收边, then 继续. The four grippers follow the same sheet through [382 extra strokes](specs/CLOSING.md). The edge moves from 23.62 to 12.34 mm off centre. All four probes see the intended layer order, but the worst summed air gap is still 6.16 mm. Inspection blocks the flip. The commissioning cycle below uses the earlier specimen for the B and C handoffs.
 
-Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before a four-point gripper lifts it 46 mm and carries it 250 mm to the inspection position. The neck and beak motions still run empty. Suppress any of 139 virtual inputs to test where the sequence stops. Export the event log as CSV.
+Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before a four-point gripper lifts it 46 mm and carries it 250 mm to the receiving drawer. The neck and beak motions still run empty. Suppress any of 150 virtual inputs to test where the sequence stops. Export the event log as CSV.
 
 Open `?mode=line&take=1` for the [four-point handoff](specs/TAKE.md). The partially folded sheet stays clamped for inspection while the empty tray returns.
 
