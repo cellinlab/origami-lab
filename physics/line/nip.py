@@ -1,10 +1,11 @@
-"""Tool path for a pair of opposed, twin spherical punches (mm).
+"""Opposed pairs of crowned rollers, rolling in the Y direction (mm).
 Compute contact on the actual closed 72 µm shell, including triangle interiors.
-The nominal 2.50 mm tips have a soft outer tenth of a millimetre.
+The truncated spheres of radius 2.50 mm have a soft outer tenth of a millimetre.
 """
 
-from pathlib import Path
 import json
+from pathlib import Path
+
 import numpy as np
 
 start = 219
@@ -73,6 +74,15 @@ def read():
     return g, f
 
 
+def feed(k):
+    # Start in the region already folded over, then advance towards
+    # the arch. Match the old endpoint for the independent elastic test.
+    if not start <= k <= 382:
+        raise ValueError("rolling stroke")
+    u = (k - start) / (382 - start)
+    return round(y - 26 * (1 - u * u * (3 - 2 * u)), 6)
+
+
 def track():
     g, f = read()
     table = []
@@ -81,12 +91,13 @@ def track():
         row = []
         r = []
         for sign in [-1, 1]:
-            z, n, ids = high(g[i], f, sign)
+            z, n, ids = high(g[i], f, sign, x, feed(i))
             assert np.all(ids % 225 > 1) and np.all((ids % 50625) // 225 > 1)
+            assert abs(n[0] * travel_radius) < 1.8
             r.append([z, *n])
             row.append(round(120 + z, 6))
         records.append(r)
-        table.append(row)
+        table.append([*row, feed(i)])
     return np.array(records), np.array(table)
 
 

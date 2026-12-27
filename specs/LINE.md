@@ -59,7 +59,7 @@
 
 ## 打开图纸和复现
 
-压缩包中 Line-01.step 是 312 个实体的布局，含折边台、收角机构、侧折装置、托杆、翻面架、接纸叉、取件架和[上下压叉](NIP.md)。前方增设 300 × 224 × 16 底板，仍在折边台与托杆决定的整线范围内。B09-329.step 等六份独立姿态展示整机对应的托杆和下吸座，可与 B09-installed.json 对照。B09.step 是 15 个实体的吸头。B09-bench.step 含独立试台和吸头。A02.step 是 8 个实体的压笔装配体，A02-shoe.stl 为压笔座，A02-map.svg 与 A02-paths.csv 供核对平纸路径，A02-report.json 记录假设和遮挡案例。B09 的四个 STL 为底板、配合试片、下腔和盖板。B09-gasket.dxf 为密封垫名义轮廓。parts.csv 区分打印件、采购件和未设计项。envelopes-mm.csv 记录整线静态包围盒。cycle.json 记录演示节点，无速度指令。layout.json 和 dimensions.json 对应简化实体与尺寸。
+压缩包中 Line-01.step 是 316 个实体的布局，含折边台、收角机构、侧折装置、托杆、翻面架、接纸叉、取件架和[四轮滚压叉](NIP.md)。前方增设 300 × 224 × 16 底板，仍在折边台与托杆决定的整线范围内。B09-329.step 等六份独立姿态展示整机对应的托杆和下吸座，可与 B09-installed.json 对照。B09.step 是 15 个实体的吸头。B09-bench.step 含独立试台和吸头。A02.step 是 8 个实体的压笔装配体，A02-shoe.stl 为压笔座，A02-map.svg 与 A02-paths.csv 供核对平纸路径，A02-report.json 记录假设和遮挡案例。B09 的四个 STL 为底板、配合试片、下腔和盖板。B09-gasket.dxf 为密封垫名义轮廓。parts.csv 区分打印件、采购件和未设计项。envelopes-mm.csv 记录整线静态包围盒。cycle.json 记录演示节点，无速度指令。layout.json 和 dimensions.json 对应简化实体与尺寸。
 
 在工程根目录安装 Node 24 依赖并准备 C++20 编译器后运行下列命令。CAD 导出使用 Python 3.13。
 

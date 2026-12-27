@@ -9,6 +9,8 @@ import {
   peak,
   released,
   probeAt,
+  touch,
+  rollAt,
 } from './nip.ts'
 import { frame, formStart, type Stop } from './cycle.ts'
 import { foldedAt } from './preform.ts'
@@ -28,6 +30,7 @@ export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
         at: branch + i,
         signal,
         fault,
+        roll: i >= touch && i <= pressed ? rollAt(i) : undefined,
         probe:
           i >= pressed && i <= released
             ? {
@@ -56,7 +59,7 @@ export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
 export function prime(
   course: Course,
   fault = '',
-  target: 'edge' | 'press' | 'clamped' | 'peak' = 'edge',
+  target: 'edge' | 'press' | 'roll' | 'clamped' | 'peak' = 'edge',
 ) {
   if (!course.finish) throw Error('inspection only')
   const prior = advanceRun(initial(), 1e6, virtualInput(fault, course), {
@@ -66,11 +69,13 @@ export function prime(
         branch +
           (target === 'peak'
             ? peak
-            : target === 'clamped'
-              ? pressed
-              : target === 'press'
-                ? dock
-                : 0),
+            : target === 'roll'
+              ? touch
+              : target === 'clamped'
+                ? pressed
+                : target === 'press'
+                  ? dock
+                  : 0),
     ),
     times: course.times,
   })

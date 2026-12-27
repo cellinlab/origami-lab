@@ -1,6 +1,7 @@
 // B09-P. A front slide carries two independently driven Z beams. The
 // existing support rod passes under the parked beams. All units in mm.
 import contact from './nip.json' with { type: 'json' }
+import rolling from './rolling.json' with { type: 'json' }
 import response from './deflection.json' with { type: 'json' }
 import type { Part, XYZ } from './machine.ts'
 
@@ -33,7 +34,10 @@ export const gates = [
   [dock + 1, '压叉已张开', '入口高度错误'],
   [dock + 2, '压叉进入纸张两侧', '压叉未对准'],
   [dock + 3, '下叉先托住底层', '底托未承载'],
-  [touch, '上叉轻压，确认接触', '压头未贴合'],
+  [touch, '上轮轻压，确认滚压起点', '压头未贴合'],
+  [touch + 41, '核对上下滚轮转向', '滚轮未随动'],
+  [touch + 82, '检查滚轮中段角位移', '滚轮中途卡滞'],
+  [touch + 123, '轮架位置与夹持同步', '左右滚轮不同步'],
   [pressed, '四点压合到位', '压合超限'],
   [pressed + 1, '确认 10 μm 的压头载荷', '首段刚度异常'],
   [pressed + 2, '确认 20 μm 的压头载荷', '底层失去支撑'],
@@ -49,11 +53,11 @@ function node(t: number): Position {
   const k = Math.min(t, dock) + Math.min(contact.length - 1, Math.max(0, t - touch))
   const inside = t >= dock + 2 && t <= released + 2
   if (t <= dock || t === clear) return { k, y: punch.park, lo: 184, hi: 210 }
-  const [bottom, top] = contact[k - dock]
+  const [bottom, top, feed] = contact[k - dock]
   const probe = probeAt(t)
   return {
     k: k + probe.level,
-    y: inside ? punch.y : punch.park,
+    y: inside ? feed : punch.park,
     lo: t >= touch - 1 && t <= released + 1 ? bottom : gap[0],
     hi: t >= touch && t <= released ? top - probe.um / 1000 : gap[1],
   }
@@ -66,6 +70,26 @@ export function nipAt(t: number) {
   const mix = (x: number, y: number) => x + (y - x) * u
   return { k: mix(a.k, b.k), lo: mix(a.lo, b.lo), hi: mix(a.hi, b.hi), y: mix(a.y, b.y) }
 }
+// Passive wheel angles follow the local paper velocity. Lateral slip
+// remains in the fit. The air column moves with the rollers and is
+// distinct from the four fixed gauges used by the final stop.
+export function rollAt(t: number) {
+  const k = Math.min(pressed, Math.max(t, touch)) - touch
+  const value = (i: number) => {
+    const a = rolling[Math.floor(k)][i]
+    return a + (k % 1) * (rolling[Math.ceil(k)][i] - a)
+  }
+  const feed = nipAt(k + touch).y - contact[0][2]
+  return {
+    feed,
+    air: value(0),
+    lower: value(1),
+    upper: value(2),
+    lowerSlip: value(3),
+    upperSlip: value(4),
+  }
+}
+
 export function nipFrame(t: number) {
   const q = nipAt(t)
   const step = gates.find(([s]) => s === Math.ceil(t))
@@ -73,7 +97,7 @@ export function nipFrame(t: number) {
     t <= dock
       ? '四对夹指保持 · 对称收边'
       : t > touch && t <= pressed
-        ? '上下压叉与四对夹指同步收拢'
+        ? '上下滚轮随夹指向纸拱推进'
         : t > pressed && t <= peak
           ? '锁定下叉 · 上叉分级加压'
           : t > peak && t <= released
@@ -107,8 +131,10 @@ export function nipRig(t = 0) {
       const tag = j + 'x' + i,
         x = i * punch.x
       add('bar' + tag, [x, y - 100, z], [5, 208, 8], 'steel')
-      add('stem' + tag, [x, y, h + s * 1.75], [2.2, 2.2, 3.5], 'charcoal', 'round')
-      add('ball' + tag, [x, y, h], [5, 5, 5], 'orange', 'ball')
+      for (const dx of [-1, 1])
+        add('ear' + dx + '-' + tag, [x + dx * 2.2, y, h + s * 1.4], [0.6, 1.5, 4.2], 'steel')
+      add('pin' + tag, [x, y, h], [5, 0.8, 0.8], 'charcoal', 'bolt')
+      add('roller' + tag, [x, y, h], [3.79, 5, 5], 'orange', 'ball')
     }
   }
   return parts

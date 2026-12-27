@@ -55,7 +55,8 @@ int main(int argc, char **argv) {
       cin >> t.name >> t.rotor >> t.p.x >> t.p.y >> t.p.z >> t.s.x >> t.s.y >>
           t.s.z;
       t.radius = 0;
-      if (nip && t.name.starts_with("nip-ball")) t.radius = 2.40;
+      // Bound the entire 2.4 mm spherical core, plus 8 um centre play.
+      if (nip && t.name.starts_with("nip-roller")) t.radius = 2.408;
       if (t.name == "handoff-tip")
         t.radius = 3.18;
       if ((t.rotor || (take && t.name.starts_with("take-turn-"))) && t.name.find("-pad") != string::npos)

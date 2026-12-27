@@ -5,24 +5,29 @@ shape, residual stress, crease set or actual material data are inferred.
 The independent replay audits must pass before using a new trajectory.
 """
 
-from pathlib import Path
 import hashlib
 import json
 import subprocess
 import sys
+from pathlib import Path
+
 import numpy as np
-from scipy import sparse as sp
 from cvxopt import cholmod, matrix, spmatrix
-from nip import read, x, y, high, travel_radius, root
+from nip import high, read, root, travel_radius, x, y
+from scipy import sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "petal"))
 from display import verify
-from edge_pair import at, cross, dot as exact_dot, edges, check_pair
-from turn_order import audit
-from infeed import getq
+
+# isort: split
+# Keep the display mesh checker ahead of the preform solver imports.
 from closure import pack
-from motion import basis, grid
+from edge_pair import at, check_pair, cross, edges
+from edge_pair import dot as exact_dot
 from generate import quantize
+from infeed import getq
+from motion import basis, grid
+from turn_order import audit
 
 E = 2200.0
 nu = 0.30
@@ -233,12 +238,12 @@ def generate():
             nets.append(z)
         assert np.max(loads) < 3
         levels.append(
-            dict(
-                um=i * 10,
-                lower=round(loads[0], 6),
-                upper=round(loads[1], 6),
-                reactions=np.round(reactions, 6).tolist(),
-            )
+            {
+                "um": i * 10,
+                "lower": round(loads[0], 6),
+                "upper": round(loads[1], 6),
+                "reactions": np.round(reactions, 6).tolist(),
+            }
         )
     rows = solids(nets)
     assert np.isfinite(rows).all()
@@ -256,18 +261,18 @@ def generate():
     print(rows)
     raw = pack(nets, start)
     parent = json.loads(Path("src/physics/recover.json").read_text())["hash"]
-    report = dict(
-        parent=parent,
-        hash=hashlib.sha256(raw).hexdigest(),
-        count=start + count,
-        spans=count,
-        modulus=E,
-        poisson=nu,
-        thickness=h,
-        pad=pad,
-        compliance=np.round(C, 6).tolist(),
-        levels=levels,
-    )
+    report = {
+        "parent": parent,
+        "hash": hashlib.sha256(raw).hexdigest(),
+        "count": start + count,
+        "spans": count,
+        "modulus": E,
+        "poisson": nu,
+        "thickness": h,
+        "pad": pad,
+        "compliance": np.round(C, 6).tolist(),
+        "levels": levels,
+    }
     for target, blob in [
         (Path("public/physics/deflection.bin"), raw),
         (
@@ -333,7 +338,7 @@ def replay(nets, levels):
                 map(tuple, old["faces"])
             ):
                 raise ValueError("extend the column stencil")
-        err = witness = 0
+        err = witness = lateral = 0
         for i, v in enumerate(pos):
             for j, center in enumerate(tools[i]):
                 d, _, _ = closest(v, center)
@@ -346,11 +351,12 @@ def replay(nets, levels):
                     # A fixed material point stays on the affine triangle,
                     # distance is convex in time, so the endpoints suffice.
                     for t in [i - 1, i]:
-                        witness = max(
-                            witness, np.linalg.norm(b @ pos[t, ids] - tools[t, j])
-                        )
+                        delta = b @ pos[t, ids] - tools[t, j]
+                        witness = max(witness, np.linalg.norm(delta))
+                        lateral = max(lateral, abs(delta[0]))
         print("maximum load residual mN", err, "continuous contact bound mm", witness)
-        if err > 0.006 or witness >= 2.5:
+        print("roller band offset mm", lateral)
+        if err > 0.006 or witness + 0.008 >= 2.5 or lateral >= 1.8:
             raise ValueError("inconsistent tip contact")
 
 

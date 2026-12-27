@@ -1,3 +1,4 @@
+import type { rollAt } from './nip.ts'
 import seal from './sideSeal.json' with { type: 'json' }
 import { boot } from './sideSeal.ts'
 import data from './preform.json' with { type: 'json' }
@@ -31,6 +32,7 @@ export type Request = {
   signal: string
   fault: string
   lip?: { min: number; max: number; travel: number }
+  roll?: ReturnType<typeof rollAt>
   probe?: { um: number; upper: number; lower: number; next: number; limit: number }
 }
 export const precheck = formStart + 4
@@ -195,7 +197,7 @@ export function logCSV(run: Run, course: Course = commissioning) {
     [
       'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms' +
         (course.finish
-          ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN'
+          ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN,feed_mm,rolling_air_mm,lower_rad,upper_rad,lower_slip_mm,upper_slip_mm'
           : '') +
         ',lip_min_mm,lip_max_mm,lip_travel_mm',
       ...run.log.map((e) =>
@@ -216,6 +218,12 @@ export function logCSV(run: Run, course: Course = commissioning) {
                 e.probe?.lower,
                 e.probe?.next,
                 e.probe?.limit,
+                e.roll?.feed,
+                e.roll?.air,
+                e.roll?.lower,
+                e.roll?.upper,
+                e.roll?.lowerSlip,
+                e.roll?.upperSlip,
               ]
             : []),
           e.lip?.min,

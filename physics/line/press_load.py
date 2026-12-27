@@ -1,10 +1,12 @@
 """B09-P whole-sheet free body. mN, mm; trials, not motor settings."""
 
+import csv
+import json
 from pathlib import Path
+
 import numpy as np
-import json, csv
+from nip import feed, read, root, start, track, x
 from scipy.optimize import linprog
-from nip import read, root, track, start, x, y
 
 
 def balance(points, n, centre, forces, moments, mu, weight):
@@ -71,7 +73,8 @@ def solve():
     ).reshape(-1, 8, 3)
     pads[:, :, 2] -= 120
     travel = np.loadtxt(root / "B09-press.csv", delimiter=",", skiprows=1)
-    assert np.array_equal(travel[223:387, 3:5], d)
+    assert np.array_equal(travel[223:387, 3:5], d[:, :2])
+    assert np.array_equal(travel[223:387, 2], d[:, 2])
     W = np.ones(225)
     W[[0, -1]] = 0.5
     w = np.outer(W, W).ravel() / 224**2
@@ -79,7 +82,8 @@ def solve():
     rays = []
     support = []
     min_angle = 1
-    witness = 0
+    witness = lateral = 0
+    prev = midpoints = None
     for k in range(start, len(g)):
         frame = g[k]
         mid = (frame[:50625] + frame[50625:]) / 2
@@ -97,7 +101,7 @@ def solve():
         z = data[k - start]
         # Geometry is mirror symmetric. The force on the paper points
         # from ball centre towards the contact point.
-        punch = np.array([[x, y, q] for q in z[:, 0]])
+        punch = np.array([[x, feed(k), q] for q in z[:, 0]])
         normal = z[:, 1:]
         min_angle = min(min_angle, float(abs(normal[:, 2]).min()))
         punch = np.vstack((punch, punch * [-1, 1, 1]))
@@ -105,8 +109,9 @@ def solve():
         # Find a single material point on a fixed face that stays
         # inside the soft sphere throughout each swept interval.
         actual = punch.copy()
-        actual[:, 2] = np.tile(d[k - start] - 120, 2)
+        actual[:, 2] = np.tile(d[k - start, :2] - 120, 2)
         if k > start:
+            assert prev is not None and midpoints is not None
             from trimesh.triangles import closest_point, points_to_barycentric
 
             for j in range(4):
@@ -121,6 +126,9 @@ def solve():
                 bar = np.maximum(0, bar)
                 bar /= bar.sum()
                 for index, tool in [(k - 1, prev[j]), (k, actual[j])]:
+                    lateral = max(
+                        lateral, abs((bar @ g[index, faces[arg]])[0] - tool[0])
+                    )
                     witness = max(
                         witness,
                         float(np.linalg.norm(bar @ g[index, faces[arg]] - tool)),
@@ -157,10 +165,12 @@ def solve():
                         mu,
                         gravity,
                     )
-                    support.append(dict(k=k, mu=mu, each_mN=force, peak_mN=peak))
+                    support.append(
+                        {"k": k, "mu": mu, "each_mN": force, "peak_mN": peak}
+                    )
         loads.append(a)
         rays.append([k, *c, *z.ravel(), *a])
-    assert witness < 2.5
+    assert witness + 0.008 < 2.5 and lateral < 1.8
     names = [
         "grip_mN_mu" + str(mu) + "_press" + str(force)
         for mu in [0.15, 0.3, 0.5]
@@ -186,13 +196,14 @@ def solve():
     I = b * h**3 / 12
     weight = b * h * 7.85e-6 * 9.80665
     sag = weight * L**4 / (8 * E * I) + (0.001 * 9.80665 + 0.040) * L**3 / (3 * E * I)
-    result = dict(
-        sag_mm=sag,
-        lower_only=support,
-        contact_witness_mm=witness,
-        vertical_component=min_angle,
-        peak_mN=dict(zip(names, np.max(loads, axis=0).tolist())),
-    )
+    result = {
+        "sag_mm": sag,
+        "lower_only": support,
+        "contact_witness_mm": witness,
+        "lateral_witness_mm": lateral,
+        "vertical_component": min_angle,
+        "peak_mN": dict(zip(names, np.max(loads, axis=0).tolist())),
+    }
     print(result)
     (root / "B09-balance.json").write_text(json.dumps(result, indent=2) + "\n")
 

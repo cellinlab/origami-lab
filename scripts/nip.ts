@@ -6,6 +6,7 @@ import { path, formStart, formEnd } from '../src/line/cycle.ts'
 import { machine, type Part } from '../src/line/machine.ts'
 import {
   nipRig,
+  rollAt,
   nipAt,
   clear,
   touch,
@@ -83,7 +84,7 @@ export function exportNip(
   writeFileSync(grid, new Uint32Array([101250, 202496, peak - pressed]))
   appendFileSync(grid, Buffer.from(indices().all.array.buffer))
   const readings = ['index,upperTravel_um,upperDelta_mN,lowerDelta_mN,air_mm,edge_mm']
-  const trace = ['index,stroke,y,lowerZ,upperZ,nominalGap']
+  const trace = ['index,stroke,y,lowerZ,upperZ,nominalGap,lower_rad,upper_rad']
   const layouts = []
   let pairs = 0,
     a: Part[] = []
@@ -102,13 +103,19 @@ export function exportNip(
       if (x.size.some((d) => !(d > 0))) throw Error('B09-P dimensions')
       for (let l = j + 1; l < b.length; l++) {
         const v = b[l]
-        if (x.id.startsWith('nip-stem') && v.id === x.id.replace('stem', 'ball')) continue
+        // Each captive pin runs through both ears and its own crowned
+        // roller. The CAD round-trip checks the actual bores and clearance.
+        if (x.id.startsWith('nip-pin') && v.id === 'nip-roller' + x.id.slice(7)) continue
+        if (x.id.startsWith('nip-ear') && v.id === 'nip-pin' + x.id.replace(/^nip-ear-?1-/, ''))
+          continue
         if (crossing(a[j], a[l], x, v)) throw Error('B09-P clash ' + [i, x.id, v.id])
         pairs++
       }
     }
-    if ([0, dock + 2, touch, pressed, peak].includes(i)) layouts.push({ i, tool: p, parts })
-    trace.push([i, k, y, lo, hi, hi - lo - 2 * punch.r].join(','))
+    if ([0, dock + 2, touch, touch + 82, pressed, peak].includes(i))
+      layouts.push({ i, tool: p, parts })
+    const roll = rollAt(i)
+    trace.push([i, k, y, lo, hi, hi - lo - 2 * punch.r, roll.lower, roll.upper].join(','))
     const record = [
       [510 + k, q.sheetZ, 0].join(' '),
       ...p.concat(local, fixed).map((v) => [v.id, +rotating(v), ...v.center, ...v.size].join(' ')),

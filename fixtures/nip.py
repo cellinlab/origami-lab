@@ -2,6 +2,7 @@
 
 import csv
 import json
+
 import cadquery as cq
 import trimesh
 from pickup import out, verify
@@ -13,6 +14,9 @@ files = [
     "B09-deflection.csv",
     "B09-force.csv",
     "B09-cross.stl",
+    "B09-rolling.csv",
+    "B09-wheel.step",
+    "B09-yoke.step",
 ]
 
 
@@ -34,10 +38,36 @@ def cross():
     )
 
 
-def arm():
+def arm(sign):
     tenon = cq.Workplane("XY").box(3, 7, 5).translate((0, -107.5, 0))
     pin = cq.Workplane("XY").center(0, -107.5).circle(1.1).extrude(5, both=True)
-    return cq.Workplane("XY").box(5, 208, 8).union(tenon).cut(pin)
+    body = cq.Workplane("XY").box(5, 208, 8).union(tenon).cut(pin)
+    for dx in (-2.2, 2.2):
+        body = body.union(
+            cq.Workplane("XY").box(0.6, 1.5, 4.2).translate((dx, 100, -sign * 6.1))
+        )
+    axle = (
+        cq.Workplane("YZ", origin=(0, 100, -sign * 7.5))
+        .circle(0.4)
+        .extrude(3, both=True)
+    )
+    return body.cut(axle)
+
+
+def wheel():
+    # Revolve about the actual pin axis. The spherical seam then stays
+    # away from both cropped polar caps in STEP exchange.
+    half = 3.79 / 2
+    edge = (2.5**2 - half**2) ** 0.5
+    return (
+        cq.Workplane("XY")
+        .moveTo(-half, 0.405)
+        .lineTo(-half, edge)
+        .threePointArc((0, 2.5), (half, edge))
+        .lineTo(half, 0.405)
+        .close()
+        .revolve(360, (0, 0), (1, 0))
+    )
 
 
 def mounted(parts):
@@ -55,14 +85,14 @@ def mounted(parts):
                     "steel",
                 )
         elif name.startswith("nip-bar"):
-            shape = arm()
-        elif name.startswith("nip-stem"):
+            shape = arm(1 if name.startswith("nip-bar1") else -1)
+        elif name.startswith("nip-ear"):
             continue
-        elif name.startswith("nip-ball"):
-            s = 1 if name.startswith("nip-ball1") else -1
-            shape = box.sphere(2.5).union(
-                cq.Workplane("XY").circle(1.1).extrude(s * 3.5)
-            )
+        elif name.startswith("nip-pin"):
+            shape = cq.Workplane("YZ").circle(0.4).extrude(2.5, both=True)
+        elif name.startswith("nip-roller"):
+            assert p["size"] == [3.79, 5, 5]
+            shape = wheel()
         else:
             shape = box.box(*p["size"])
         yield name, shape.translate((x, y, z)), p["paint"]
@@ -84,6 +114,24 @@ def package(mount, palette):
         assert not piece.isInside((x, 0, 4)) and piece.isInside((x, 2, 4))
     with (out / "B09-press.csv").open() as f:
         table = list(csv.DictReader(f))
+    for name, part in [("wheel", wheel()), ("yoke", arm(1))]:
+        file = out / f"B09-{name}.step"
+        part.val().exportStep(str(file))
+        check = cq.importers.importStep(str(file)).solids().vals()
+        assert len(check) == 1 and check[0].isValid()
+        if name == "wheel":
+            import math
+
+            a = 3.79 / 2
+            volume = 2 * math.pi * a * (2.5**2 - a**2 / 3 - 0.405**2)
+            assert abs(check[0].Volume() - volume) < 1e-6
+            assert abs(check[0].BoundingBox().xlen - 3.79) < 1e-5
+            assert not check[0].isInside((0, 0.404, 0)) and check[0].isInside(
+                (0, 0.406, 0)
+            )
+        else:
+            assert not check[0].isInside((2.2, 100, -7.5))
+            assert check[0].isInside((2.2, 100.5, -7.5))
     bundle = []
     for pos in positions():
         i = pos["i"]
@@ -91,10 +139,10 @@ def package(mount, palette):
         for p in pos["tool"]:
             if p["shape"] == "ball":
                 assert p["center"][1] == float(row["y"])
-                high = p["id"].startswith("nip-ball1")
+                high = p["id"].startswith("nip-roller1")
                 assert p["center"][2] == float(row["upperZ" if high else "lowerZ"])
         bodies = list(mounted(pos["tool"])) + list(mount(pos["parts"]))
-        assert len(bodies) == 65
+        assert len(bodies) == 69
         verify({name: body for name, body, _ in bodies})
         assy = cq.Assembly(name="B09-press")
         for name, body, shade in bodies:

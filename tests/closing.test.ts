@@ -80,6 +80,7 @@ test('Good feedback cannot authorize a flip and fast-forward cannot bypass a mis
 import {
   nipAt,
   nipRig,
+  rollAt,
   pressed,
   touch,
   clear,
@@ -95,7 +96,7 @@ test('Independent Z slides support first and unload before the forward stroke re
   assert.equal(prime(course, '', 'clamped').pos, branch + pressed)
   assert.equal(nipAt(touch - 1).hi, 138)
   assert.equal(nipAt(touch - 1).lo, nipAt(touch).lo)
-  assert.ok(nipAt(touch + 1).lo < nipAt(touch).lo - 0.044)
+  assert.ok(nipAt(touch + 1).lo < nipAt(touch).lo - 0.022)
   assert.equal(nipAt(released + 1).lo, nipAt(pressed).lo)
   assert.equal(nipAt(released + 1).hi, 138)
   assert.equal(nipAt(released + 2).lo, 102.5)
@@ -108,15 +109,18 @@ test('Independent Z slides support first and unload before the forward stroke re
     const mid = inspectedFrame(branch + t - 0.5)
     assert.equal(mid.closing, (q.k + a.k) / 2)
     assert.equal(mid.pressStroke, t - 0.5)
-    if (a.y !== q.y) {
+    if (a.y !== q.y && (t <= touch || t > pressed)) {
       assert.equal(a.lo, 102.5)
       assert.equal(a.hi, 138)
       assert.equal(a.k, q.k)
     }
     if (t >= touch && t <= pressed) {
-      assert.equal(q.y, punch.y)
+      const u = (t - touch) / (pressed - touch)
+      assert.ok(Math.abs(q.y - (punch.y - 26 * (1 - u * u * (3 - 2 * u)))) < 0.00000051)
+      if (t > touch) assert.ok(q.y > a.y && q.y - a.y < 0.24)
       assert.ok(q.hi - q.lo - 2 * punch.r >= 4.95)
-      assert.ok(q.hi - q.lo < a.hi - a.lo)
+      assert.ok(Math.abs(q.lo - a.lo) < 0.106)
+      if (t > touch) assert.ok(Math.abs(q.hi - a.hi) < 0.054)
     }
     const r = nipRig(t - 1),
       s = nipRig(t)
@@ -178,4 +182,44 @@ test('Force prediction inhibits the next step independently of simulated sensor 
   }
   for (const bad of [NaN, -1, 0, 3.01])
     assert.throws(() => inspectionCourse(sheet, bad), /force limit/)
+})
+
+test('Four independent rollers advance while the height gap follows the arch, then retain their angles', () => {
+  assert.equal(prime(course, '', 'roll').pos, branch + touch)
+  assert.equal(rollAt(touch).feed, 0)
+  const end = rollAt(pressed)
+  assert.equal(end.feed, 26)
+  assert.ok(Math.abs(end.upper + 10.394) < 0.001 && Math.abs(end.lower - 11.236) < 0.001)
+  assert.ok(Math.abs(end.air - 4.24127) < 0.0001)
+  assert.deepEqual(rollAt(clear), end)
+  assert.equal(nipRig(touch).filter((p) => p.id.startsWith('nip-ear')).length, 8)
+  assert.equal(nipRig(touch).filter((p) => p.id.startsWith('nip-pin')).length, 4)
+  assert.equal(nipRig(touch).filter((p) => p.id.startsWith('nip-roller')).length, 4)
+  let reopen = false
+  for (let i = touch + 1; i <= pressed; i++) {
+    const a = rollAt(i - 1),
+      b = rollAt(i),
+      m = rollAt(i - 0.5)
+    for (const k of ['feed', 'upper', 'lower', 'air', 'upperSlip', 'lowerSlip'] as const)
+      assert.ok(Math.abs(m[k] - (a[k] + b[k]) / 2) < 1e-9)
+    assert.ok(b.lowerSlip >= a.lowerSlip && b.upperSlip >= a.upperSlip && b.air > 0)
+    assert.ok(Math.abs(b.lower - a.lower) < 0.16 && Math.abs(b.upper - a.upper) < 0.16)
+    const q = nipAt(i),
+      prev = nipAt(i - 1)
+    if (q.hi - q.lo > prev.hi - prev.lo) reopen = true
+  }
+  assert.ok(reopen)
+})
+test('Wheel tracking failures hold the rollers in place before any extra force, including fast-forward', () => {
+  for (const i of [264, 305, 346]) {
+    const s = prime(course, 'P-' + i, 'peak')
+    assert.equal(s.pos, branch + i)
+    assert.equal(s.phase, 'tripped')
+    assert.deepEqual(s.log.at(-1)?.roll, rollAt(i))
+    assert.ok(s.log.every((e) => !e.probe))
+    assert.equal(advanceRun(s, 1e6, virtualInput(), course).pos, s.pos)
+    const csv = logCSV(s, course).trim().split('\r\n')
+    const col = csv[0].split(',').indexOf('feed_mm')
+    assert.equal(Number(csv.at(-1)!.split(',')[col]), rollAt(i).feed)
+  }
 })

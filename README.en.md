@@ -11,9 +11,11 @@ Start at `?mode=line&auto=1` and select 启动整线 to follow the workpiece thr
 
 Open `?mode=line&auto=1&seal=1` for the [side pickup preflight](specs/PREFORM.md). Both slides move 1.35 mm lower. Predicted local compression around the front lips ranges from 0.149 to 2.281 mm. Reset, set travel to 2.0 mm and select 直达侧吸 to see the stop before descent. Travel of 2.5 mm is assumed. Sealing remains untested. [Height gauge, travel and assemblies](public/line/B07.zip).
 
+Open `?mode=line&inspect=1&roll=1` and select 继续 for the [26 mm rolling pass](specs/NIP.md). Four clamps hold the sheet as the opposed crowned wheels advance. Estimated wheel rotation follows the moving paper and allows lateral slip. Select P-305 to simulate a stalled wheel.
+
 Open `?mode=line&inspect=1&probe=1` at the peak of the [elastic probe](specs/NIP.md). The upper tips move a further 40 μm with the jaws and lower fork fixed. A whole-sheet linear shell model predicts a reduction in the largest summed air gap from 6.164 to 6.128 mm. Releasing this increment restores the original gap. The material and pad stiffnesses remain uncalibrated.
 
-Open `?mode=line&inspect=1&press=1` for the position just before the probe. Reset, select 直达压合, then 继续 to replay insertion, support, compression and withdrawal. The nominal tip gap closes from 19.77 to 4.95 mm on the existing sheet trajectory. The response to applied force remains unverified. [Press assemblies and printable crosspiece](public/line/B10-installed.zip).
+Open `?mode=line&inspect=1&press=1` for the position just before the probe. Reset, select 直达压合, then 继续 to replay insertion, support, compression and withdrawal. The nominal wheel gap starts at 10.49 mm and ends at 4.95 mm on the existing sheet trajectory. The response to applied force remains unverified. [Press assemblies and printable crosspiece](public/line/B10-installed.zip).
 
 To inspect step 9, open `?mode=line&inspect=1`, select 直达收边, then 继续. The four grippers follow the same sheet through [382 extra strokes](specs/CLOSING.md). The edge moves from 23.62 to 12.34 mm off centre. All four probes see the intended layer order, but the worst summed air gap is still 6.16 mm. Inspection blocks the flip. The commissioning cycle below uses the earlier specimen for the B and C handoffs.
 

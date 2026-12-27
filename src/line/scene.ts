@@ -1,4 +1,4 @@
-import { nipRig } from './nip.ts'
+import { nipRig, nipAt, rollAt } from './nip.ts'
 import { liftAt, heldAt, formAt, landedAt, withdrawAt } from './preform.ts'
 import { formScene } from './preformScene.ts'
 import type { FormSheet } from './preformSheet.ts'
@@ -45,6 +45,7 @@ export type View =
   | 'gather'
   | 'form'
   | 'profile'
+  | 'nip'
   | 'seal'
   | 'edge'
   | 'take'
@@ -94,7 +95,46 @@ export function drawLine(
   function node(p: Part) {
     const [w, l, h] = p.size
     let geo: T.BufferGeometry
-    if (p.shape === 'stylus') {
+    if (p.id.startsWith('nip-roller')) {
+      // Revolve a cropped sphere around the pin. Colour a radial index
+      // on the side faces so passive rotation is visible in profile.
+      const cap = Math.asin(w / l)
+      const curve = Array.from({ length: 33 }, (_, i) => {
+        const a = cap * (i / 16 - 1)
+        return new T.Vector2(l * 0.5 * Math.cos(a), l * 0.5 * Math.sin(a))
+      })
+      const edges = [
+        new T.Vector2(0.405, -w / 2),
+        ...curve,
+        new T.Vector2(0.405, w / 2),
+        new T.Vector2(0.405, -w / 2),
+      ]
+      geo = new T.LatheGeometry(edges, 96).rotateZ(Math.PI / 2)
+      const color = new T.Color(),
+        v = geo.getAttribute('position')
+      const buffer = new T.BufferAttribute(new Float32Array(3 * v.count), 3)
+      for (let i = 0; i < v.count; i++) {
+        const angle = Math.atan2(v.getY(i), v.getZ(i))
+        color.set(Math.abs(angle) < 0.14 ? 0xfff1bd : colors.orange)
+        buffer.setXYZ(i, color.r, color.g, color.b)
+      }
+      geo.setAttribute('color', buffer)
+      if (!materials.has('tread'))
+        materials.set('tread', new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))
+    } else if (p.id.startsWith('nip-ear')) {
+      const shape = new T.Shape()
+      shape.moveTo(-h / 2, -l / 2)
+      shape.lineTo(h / 2, -l / 2)
+      shape.lineTo(h / 2, l / 2)
+      shape.lineTo(-h / 2, l / 2)
+      shape.closePath()
+      const bore = new T.Path()
+      bore.absarc(p.id.match(/-1x-?1$/) ? 1.4 : -1.4, 0, 0.4, 0, 2 * Math.PI, false)
+      shape.holes.push(bore)
+      geo = new T.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: 18 })
+        .translate(0, 0, -w / 2)
+        .rotateY(Math.PI / 2)
+    } else if (p.shape === 'stylus') {
       const r = w / 2
       const points = Array.from({ length: 25 }, (_, i) => {
         const a = (i * Math.PI) / 48
@@ -173,7 +213,7 @@ export function drawLine(
           metalness: p.paint === 'steel' ? 0.36 : 0.06,
         }),
       )
-    const part = new T.Mesh(geo, materials.get(p.paint))
+    const part = new T.Mesh(geo, materials.get(p.id.startsWith('nip-roller') ? 'tread' : p.paint))
     part.castShadow = part.receiveShadow = true
     part.name = p.id
     hardware.add(part)
@@ -307,6 +347,10 @@ export function drawLine(
                               : mode === 'work'
                                 ? new T.Vector3(b, 0, 110)
                                 : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
+    if (mode === 'nip' && q.pressStroke !== undefined) {
+      const wheel = nipAt(q.pressStroke)
+      target.set(4, wheel.y, (wheel.lo + wheel.hi) / 2)
+    }
     const v = target.clone().sub(prev)
     cam.position.add(v)
     orbit.target.add(v)
@@ -365,8 +409,15 @@ export function drawLine(
       gripper?.update(lower ? gatherAt(27 + lower, gather!) : parked!, false, holdFault, true)
     } else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
-    if (pressNodes.length)
-      nipRig(q.pressStroke).forEach((p, i) => pressNodes[i].position.fromArray(p.center))
+    if (pressNodes.length) {
+      const angle = rollAt(q.pressStroke ?? 0)
+      nipRig(q.pressStroke).forEach((p, i) => {
+        const node = pressNodes[i]
+        node.position.fromArray(p.center)
+        if (p.id.startsWith('nip-roller'))
+          node.rotation.x = p.id.startsWith('nip-roller1') ? angle.upper : angle.lower
+      })
+    }
     pre?.update(
       q.form,
       show,
@@ -377,7 +428,7 @@ export function drawLine(
       q.gather === 28 || (q.op >= 3 && q.op <= 7),
       retain,
       q.closing,
-      mode === 'seal',
+      mode === 'seal' || mode === 'nip',
     )
     holes.visible = !!trial
     paper.mesh.visible =
@@ -420,27 +471,29 @@ export function drawLine(
               ? [311, 264]
               : mode === 'seal'
                 ? [25, 22]
-                : mode === 'edge'
-                  ? [124, 108]
-                  : mode === 'form'
-                    ? [276, 242]
-                    : mode === 'profile'
-                      ? q.form !== undefined && q.form >= landedAt
-                        ? [112, 104]
-                        : [206, 180]
-                      : mode === 'gather'
-                        ? [310, 268]
-                        : mode === 'nib'
-                          ? [30, 29]
-                          : mode === 'press'
-                            ? [293, 316]
-                            : mode === 'shoe'
-                              ? [115, 125]
-                              : mode === 'work'
-                                ? [410, 405]
-                                : mode === 'top'
-                                  ? [1370, 980]
-                                  : [1490, 1000]
+                : mode === 'nip'
+                  ? [70, 52]
+                  : mode === 'edge'
+                    ? [124, 108]
+                    : mode === 'form'
+                      ? [276, 242]
+                      : mode === 'profile'
+                        ? q.form !== undefined && q.form >= landedAt
+                          ? [112, 104]
+                          : [206, 180]
+                        : mode === 'gather'
+                          ? [310, 268]
+                          : mode === 'nib'
+                            ? [30, 29]
+                            : mode === 'press'
+                              ? [293, 316]
+                              : mode === 'shoe'
+                                ? [115, 125]
+                                : mode === 'work'
+                                  ? [410, 405]
+                                  : mode === 'top'
+                                    ? [1370, 980]
+                                    : [1490, 1000]
     const scale = Math.max(range[0] / w, range[1] / h) / 2
     Object.assign(cam, { left: -w * scale, right: w * scale, top: h * scale, bottom: -h * scale })
     cam.updateProjectionMatrix()
@@ -469,27 +522,29 @@ export function drawLine(
                     ? new T.Vector3(975, -780, 477)
                     : v === 'take'
                       ? new T.Vector3(670, -1020, 740)
-                      : v === 'seal'
-                        ? new T.Vector3(-1020, -360, 385)
-                        : v === 'edge'
-                          ? new T.Vector3(99, -1180, 560)
-                          : v === 'form'
-                            ? new T.Vector3(790, -950, 495)
-                            : v === 'profile'
-                              ? new T.Vector3(-950, -69, 77)
-                              : v === 'gather'
-                                ? new T.Vector3(-980, -570, 510)
-                                : v === 'leaf'
-                                  ? new T.Vector3(-675, -1050, 555)
-                                  : v === 'nib'
-                                    ? new T.Vector3(250, -580, 620)
-                                    : v === 'press'
-                                      ? new T.Vector3(350, -510, 1180)
-                                      : v === 'top'
-                                        ? new T.Vector3(0, -0.01, 1450)
-                                        : v === 'shoe'
-                                          ? new T.Vector3(395, -820, 245)
-                                          : new T.Vector3(493, -1290, 750),
+                      : v === 'nip'
+                        ? new T.Vector3(760, -1020, 335)
+                        : v === 'seal'
+                          ? new T.Vector3(-1020, -360, 385)
+                          : v === 'edge'
+                            ? new T.Vector3(99, -1180, 560)
+                            : v === 'form'
+                              ? new T.Vector3(790, -950, 495)
+                              : v === 'profile'
+                                ? new T.Vector3(-950, -69, 77)
+                                : v === 'gather'
+                                  ? new T.Vector3(-980, -570, 510)
+                                  : v === 'leaf'
+                                    ? new T.Vector3(-675, -1050, 555)
+                                    : v === 'nib'
+                                      ? new T.Vector3(250, -580, 620)
+                                      : v === 'press'
+                                        ? new T.Vector3(350, -510, 1180)
+                                        : v === 'top'
+                                          ? new T.Vector3(0, -0.01, 1450)
+                                          : v === 'shoe'
+                                            ? new T.Vector3(395, -820, 245)
+                                            : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()

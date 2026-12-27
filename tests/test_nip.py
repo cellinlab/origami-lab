@@ -19,7 +19,8 @@ class PressKit(TestCase):
                 k = min(t, 219) + min(163, max(0, t - 223))
                 self.assertEqual(int(row["stroke"]), k + max(0, 4 - abs(t - 390)))
                 if 223 <= t <= 386:
-                    lo, hi = motion[t - 223]
+                    lo, hi, y = motion[t - 223]
+                    self.assertEqual(float(row["y"]), y)
                     self.assertEqual(
                         [float(row["lowerZ"]), float(row["upperZ"])], [lo, hi]
                     )
@@ -33,11 +34,12 @@ class PressKit(TestCase):
                         float(force["hiZ"]) + 120, hi, delta=0.000001
                     )
             report = json.loads(z.read("B09-balance.json"))
-            self.assertLess(report["contact_witness_mm"], 2.5)
+            self.assertLess(report["contact_witness_mm"] + 0.008, 2.5)
+            self.assertLess(report["lateral_witness_mm"], 1.8)
             self.assertEqual(len(report["lower_only"]), 12)
             for key, value in report["peak_mN"].items():
                 self.assertAlmostEqual(value, max(float(row[key]) for row in loads))
-            for i in [0, 221, 223, 386, 390]:
+            for i in [0, 221, 223, 305, 386, 390]:
                 self.assertGreater(
                     z.getinfo(f"B09-press-{i:03d}.step").file_size, 10000
                 )
@@ -79,3 +81,41 @@ class PressKit(TestCase):
                 self.assertEqual(row["air_mm"], table[8 - j]["air_mm"])
             self.assertAlmostEqual(float(table[4]["air_mm"]), 6.127631, places=6)
             self.assertAlmostEqual(float(table[0]["air_mm"]), 6.164420, places=6)
+
+    def test_roll_fit_matches_assembly_and_wheels_remain_on_the_crown(self):
+        root = Path(__file__).resolve().parents[1]
+        motion = json.loads((root / "src/line/rolling.json").read_text())
+        with (
+            ZipFile(root / "public/line/B10-installed.zip") as kit,
+            ZipFile(root / "public/line/Line-01.zip") as line,
+        ):
+            for name in ["B09-wheel.step", "B09-yoke.step", "B09-rolling.csv"]:
+                self.assertEqual(kit.read(name), line.read(name))
+            fit = list(
+                csv.DictReader(kit.read("B09-rolling.csv").decode().splitlines())
+            )
+            cmd = list(csv.DictReader(kit.read("B09-press.csv").decode().splitlines()))[
+                223:387
+            ]
+            self.assertEqual(len(fit), 164)
+            for row, p, js in zip(fit, cmd, motion, strict=True):
+                self.assertEqual(int(row["stroke"]), int(p["stroke"]))
+                self.assertEqual(float(row["y_mm"]), float(p["y"]))
+                for name in ["lower_rad", "upper_rad"]:
+                    self.assertAlmostEqual(float(row[name]), float(p[name]), places=7)
+                for field, value in zip(
+                    [
+                        "air_mm",
+                        "lower_rad",
+                        "upper_rad",
+                        "lower_slip_mm",
+                        "upper_slip_mm",
+                    ],
+                    js,
+                    strict=True,
+                ):
+                    self.assertAlmostEqual(float(row[field]), value, places=7)
+            for side in ["lower", "upper"]:
+                slip = float(fit[-1][side + "_slip_mm"])
+                self.assertGreater(slip, 0.9)
+                self.assertLess(slip, 0.07 * float(fit[-1][side + "_locked_mm"]))
