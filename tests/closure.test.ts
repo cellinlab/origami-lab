@@ -430,3 +430,36 @@ test('the four plies still have millimetres of air between them', () => {
   )
   assert.ok(at(730)[0] > final[0])
 })
+
+import squeeze from '../src/physics/squeeze.json' with { type: 'json' }
+const pressed = extendKami(reached, read('squeeze', squeeze.hash))
+test('closing the stack keeps the old end pose and all four material sectors', () => {
+  assert.equal(squeeze.parent, reach.hash)
+  assert.equal(pressed.count, 817)
+  assert.equal(pressed.count - reached.count, squeeze.spans)
+  assert.deepEqual(pressed.poles(760), reached.poles(760))
+  for (let k = 760; k <= pressed.count; k += 0.25) {
+    const rows = columns(pressed, k, start)
+    for (const row of rows) {
+      assert.deepEqual(
+        row.hits.map((h) => h.label),
+        [10, 11, 21, 20, 30, 31, 41, 40],
+      )
+      assert.ok(row.gaps.every((g) => g > 0))
+    }
+    const cut = section(pressed, k)
+    assert.ok(cut.edge[0][0] > -3.17 && cut.edge[1][0] < 0)
+    assert.ok(cut.edge[1][0] > cut.edge[0][0])
+  }
+})
+test('the rim can pass the bend without bringing every pair of plies closer', () => {
+  const [a, b] = [760, 817].map((k) => columns(pressed, k, start))
+  const { edge, bend } = section(pressed, 817)
+  assert.ok(Math.abs(bend - 2.456232) < 1e-6 && -edge[0][0] < bend)
+  assert.ok(Math.abs(b[0].gaps[0] - 5.936) < 0.001)
+  assert.ok(b[0].gaps[1] > a[0].gaps[1])
+  assert.ok(sideError(pressed, 817) < 28)
+  assert.ok(residual(pressed, 817).hub > residual(pressed, 760).hub)
+  const q = section(pressed, 785)
+  assert.ok(-q.edge[0][0] < q.bend - 0.3)
+})

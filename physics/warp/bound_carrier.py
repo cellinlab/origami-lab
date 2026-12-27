@@ -69,11 +69,13 @@ def check(q, depth=0, offset=0.163):
     return count, deepest, upper
 
 
-def run(wide=False):
+def run(wide=False, balance=False):
     nets = np.empty((13, 29, 129, 3))
     nets[1:] = (
         np.fromfile(
-            Path("public/physics") / ("space.bin" if wide else "carrier.bin"), "<i4"
+            Path("public/physics")
+            / ("balance.bin" if balance else "space.bin" if wide else "carrier.bin"),
+            "<i4",
         ).reshape(12, 29, 129, 3)
         / 2**21
     )
@@ -102,4 +104,4 @@ def run(wide=False):
 if __name__ == "__main__":
     import sys
 
-    run("--space" in sys.argv)
+    run("--space" in sys.argv or "--balance" in sys.argv, "--balance" in sys.argv)

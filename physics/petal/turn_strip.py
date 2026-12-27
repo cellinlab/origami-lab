@@ -31,7 +31,7 @@ def through(edge):
     return hull(np.concatenate([edge[:-1], edge[1:]], axis=2))
 
 
-def edges(q, start):
+def edges(q, start, stop=xs[-1]):
     # Restrict the rim to the rows which can actually meet the plane.
     p = q[:, np.array([0, N])[:, None] + M * np.arange(M), :2] - [0, station_y]
     y = p[..., 1]
@@ -70,7 +70,7 @@ def edges(q, start):
         if (
             (B <= EPS).any()
             or (A / B).min() < start + EPS
-            or (A / B).max() > xs[-1] - EPS
+            or (A / B).max() > stop - EPS
         ):
             raise ValueError("rim crossed strip endpoint")
         data.append((A, B))
@@ -95,7 +95,7 @@ def edges(q, start):
     )
 
 
-def strip(q, faces, left, *, rim_limit=None):
+def strip(q, faces, left, *, rim_limit=None, secured=False):
     right = xs[-1]
     lo, hi = q[:, :, :2].min(0)[faces].min(1), q[:, :, :2].max(0)[faces].max(1)
     ids = faces[
@@ -146,7 +146,7 @@ def strip(q, faces, left, *, rim_limit=None):
     u, v, w = [r.mean(1) for r in lines]
     group = np.select([u > 0, v > 0, w < 0], [4, 3, 1], 2)
     rim = np.ptp(ids // N, axis=1) > 0
-    if not rim.any() or not ((ids[rim] % M) == 0).all():
+    if rim.any() == secured or not ((ids[rim] % M) == 0).all():
         raise ValueError("unexpected cut edge")
     tags = 10 * group + np.where(rim, 2, ids[:, 0] // N)
     # The whole mesh is a closed oriented 2-manifold. Like signs on both
@@ -158,7 +158,7 @@ def strip(q, faces, left, *, rim_limit=None):
         raise ValueError(("projection folds inside strip", low))
     print("strip", left, right, len(ids), use.sum(), "area coefficient", low)
     # The rim may pass the innermost probe without crossing the centre.
-    edges(q, left if rim_limit is None else rim_limit)
+    edges(q, left if rim_limit is None else rim_limit, left if secured else right)
 
 
 if __name__ == "__main__":
@@ -174,10 +174,20 @@ if __name__ == "__main__":
             strip(q, f, left)
             if name == "turn":
                 strip(np.stack([(q[-2] + q[-1]) / 2, q[-1]]), f, xs[0])
-    if "--reach" in sys.argv:
+    if "--reach" in sys.argv or "--squeeze" in sys.argv:
         _, faces, xyz = read("reach")
         if not np.array_equal(xyz[0], end) or not np.array_equal(faces, f):
             raise ValueError("different mesh or seam")
         for kind in ["<f8", "<f4"]:
             print("reach", kind)
             strip(xyz.astype(kind).astype("<f8"), faces, xs[0], rim_limit=0)
+
+        if "--squeeze" in sys.argv:
+            _, g, more = read("squeeze")
+            if not np.array_equal(more[0], xyz[-1]) or not np.array_equal(g, faces):
+                raise ValueError("different mesh or seam")
+            for kind in ["<f8", "<f4"]:
+                print("squeeze", kind)
+                strip(
+                    more.astype(kind).astype("<f8"), g, xs[0], rim_limit=0, secured=True
+                )

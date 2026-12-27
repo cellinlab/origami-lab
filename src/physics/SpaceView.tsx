@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
-import { clearance, pitch, spaceMesh, spaced, spaceHash, spaceSlipHash } from './space.ts'
+import { trackRoot } from './balance.ts'
+import {
+  balanceHash,
+  balanceSlipHash,
+  clearance,
+  pitch,
+  spaceMesh,
+  spaced,
+  spaceHash,
+  spaceSlipHash,
+} from './space.ts'
 import { interply, type Slip } from './interply.ts'
 import type { Reform } from './reform.ts'
 import { history } from './warp.ts'
@@ -15,11 +25,12 @@ export async function loadSpace(
   flow: Reform,
   read: (name: string, hash: string) => Promise<ArrayBuffer>,
 ) {
+  const balanced = new URLSearchParams(location.search).get('balance') === '1'
   const [shape, slip] = await Promise.all([
-    read('space', spaceHash),
-    read('spaceSlip', spaceSlipHash),
+    balanced ? read('balance', balanceHash) : read('space', spaceHash),
+    balanced ? read('balanceSlip', balanceSlipHash) : read('spaceSlip', spaceSlipHash),
   ])
-  return { flow: spaced(flow, shape), slip: interply(slip, false) }
+  return { balanced, flow: spaced(flow, shape), slip: interply(slip, false) }
 }
 
 const stops = [
@@ -86,12 +97,21 @@ function Arc({ rejected }: { rejected: boolean }) {
     </div>
   )
 }
-export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
+export function SpaceView({
+  flow,
+  slip,
+  balanced,
+}: {
+  flow: Reform
+  slip: Slip
+  balanced: boolean
+}) {
   const lab = useMemo(() => spaceMesh(flow), [flow])
   const stages = useMemo(() => history(trials[1], flow, 'full', slip), [flow, slip])
+  const local = useMemo(() => stages.slice(opened).map(trackRoot), [stages])
   const lines = useMemo(() => skinGauges(stages[opened]), [stages])
   const [k, set] = useState(() =>
-      new URLSearchParams(location.search).get('step') === '9' ? 96 : opened,
+      new URLSearchParams(location.search).get('step') === '9' ? 96 : balanced ? finish : opened,
     ),
     [depth, choose] = useState(2),
     [mode, look] = useState(5),
@@ -162,8 +182,11 @@ export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
         </h1>
         <nav>
           <a href="?mode=warp&slip=1&skin=1">84 μm</a>
-          <a aria-current="page" href="?mode=warp&space=1">
+          <a aria-current={!balanced ? 'page' : undefined} href="?mode=warp&space=1">
             120 μm
+          </a>
+          <a aria-current={balanced ? 'page' : undefined} href="?mode=warp&space=1&balance=1">
+            调内翻
           </a>
         </nav>
         <a className="mode" href={k <= 144 ? '?step=9' : '?step=17'}>
@@ -233,7 +256,8 @@ export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
         </div>
         <div role="complementary" className="body-readings">
           <h2>
-            放宽折痕<span>纸厚 72 μm</span>
+            {balanced ? '调整喙根内翻' : '放宽折痕'}
+            <span>纸厚 72 μm</span>
           </h2>
           <div className="body-line">
             <span>层距 84 → 120 μm</span>
@@ -256,6 +280,72 @@ export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
               <ChevronRight size={14} />
             </button>
           </div>
+          {balanced && (
+            <section className="root-history">
+              <h3>
+                喙根中面<span>第 408 到 468 帧</span>
+              </h3>
+              {k >= opened ? (
+                <>
+                  <svg
+                    viewBox="0 0 300 86"
+                    role="img"
+                    aria-label="喙根两处固定纸点的局部伸缩量，虚线表示百分之二"
+                  >
+                    {[0, 2, 10, 20].map((d) => (
+                      <path
+                        key={d}
+                        d={`M4 ${78 - 3.4 * d}H272`}
+                        stroke={d === 2 ? '#695e59' : '#dfdcd6'}
+                        strokeDasharray={d === 2 ? '3 3' : ''}
+                      />
+                    ))}
+                    {[2, 10, 20].map((d) => (
+                      <text key={d} x={276} y={81 - 3.4 * d} fill="#776d61" fontSize={10}>
+                        {d}%
+                      </text>
+                    ))}
+                    {(['pull', 'crush'] as const).map((name, i) => {
+                      const color = i ? '#785297' : '#b44122'
+                      return (
+                        <g key={name} stroke={color}>
+                          <polyline
+                            fill="none"
+                            strokeWidth={1.8}
+                            points={local
+                              .map((v, t) => [4 + t * 4.45, 78 - 3.4 * v[name]].join(','))
+                              .join(' ')}
+                          />
+                          <circle
+                            fill={color}
+                            cx={4 + (k - opened) * 4.45}
+                            cy={78 - 3.4 * local[k - opened][name]}
+                            r={3}
+                          />
+                        </g>
+                      )
+                    })}
+                    <path d={`M${4 + (k - opened) * 4.45} 3v77`} stroke="#49463d" opacity={0.5} />
+                  </svg>
+                  <div className="body-line">
+                    <b style={{ color: '#b44122' }}>拉伸 {local[k - opened].pull.toFixed(2)}%</b>
+                    <b style={{ color: '#785297' }}>压缩 {local[k - opened].crush.toFixed(2)}%</b>
+                  </div>
+                  <p>跟踪末帧变形最大的两个中面采样点。虚线是 2% 筛查线。拖动底部进度条可回看。</p>
+                </>
+              ) : (
+                <button onClick={() => jump(opened)}>跳到开缝</button>
+              )}
+              <div className="body-note">
+                <b>没有穿透，局部仍然过紧</b>
+                <p>
+                  内翻时，1 mm 测线经中点量出的超长次数从 2,041 降到 0。末帧换用 2 μm
+                  的短测线，喙根最大拉伸从 6.53% 降到 2.88%，仍有 61,508 个采样点压缩超过
+                  2%，比原来多 840 个。
+                </p>
+              </div>
+            </section>
+          )}
           <h3>
             旧折痕里的三条线<span>原长 {micro(chord.length)} μm</span>
           </h3>
@@ -301,7 +391,8 @@ export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
             层序检查<span>当前路径</span>
           </h3>
           <p>
-            第 9 步在局部窗口由两层叠到三层。第 17 步预折的 101 条线都穿过预期的八层，内翻终点的 121
+            第 9 步在局部窗口由两层叠到三层。第 17 步预折的 101 条线都穿过预期的八层，内翻终点的{' '}
+            {balanced ? '1,681' : '121'}
             条线都穿过预期的十六层。
           </p>
           <p>

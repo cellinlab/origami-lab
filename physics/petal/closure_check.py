@@ -27,7 +27,9 @@ def read(name="closure"):
 
 if __name__ == "__main__":
     data, faces, xyz = read(
-        "reach"
+        "squeeze"
+        if "--squeeze" in sys.argv
+        else "reach"
         if "--reach" in sys.argv
         else "turn"
         if "--turn" in sys.argv
@@ -37,4 +39,10 @@ if __name__ == "__main__":
     )
     for gpu in (False, True):
         verify(data, len(xyz) - 1, 224, gpu=gpu)
-        window(xyz, faces, gpu, 0, depth=8.5 if "--reach" in sys.argv else None)
+        window(
+            xyz,
+            faces,
+            gpu,
+            0,
+            depth=8.5 if ("--reach" in sys.argv or "--squeeze" in sys.argv) else None,
+        )

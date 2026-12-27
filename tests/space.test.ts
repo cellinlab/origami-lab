@@ -103,3 +103,36 @@ test('the widened outer rim extends only the pinned slip boundary', () => {
     assert.throws(() => flow.slip.trace({ x: p.x * 1.00001, y: p.y * 1.00001 }, 1))
   }
 })
+
+import { trackRoot } from '../src/physics/balance.ts'
+const adjusted = loadSpace(true)
+const adjustedSlip = loadSpaceSlip(true)
+const refined = history(trials[1], adjusted, 'full', adjustedSlip)
+test('the last adjustments preserve the precrease and the first half of the tuck', () => {
+  const mesh = spaceMesh(adjusted)
+  for (const k of [0, 30]) assert.deepEqual(mesh.turn(k), lab.turn(k))
+  assert.notDeepEqual(mesh.turn(60), lab.turn(60))
+  assert.ok(adjustedSlip.bound < 0.863 && adjustedSlip.maxShift < 0.425)
+  for (const frame of [408, 438])
+    assert.deepEqual(trackRoot(refined[frame]), trackRoot(stages[frame]))
+})
+test('sixteen sectors survive a dense terminal scan with and without shear', () => {
+  const rays = station(spaceMesh(adjusted), true, 0, 'dense')
+  assert.equal(rays.length, 1681)
+  for (const stock of [null, ...trials]) {
+    const pose = history(stock ?? trials[0], adjusted, 'full', adjustedSlip)[468]
+    const labels = classify(rays, pose, !!stock)
+    assert.ok(labels.every((r) => r.match && r.gap > 0.0504))
+  }
+})
+test('one-millimetre checks pass while the local strain witnesses still fail', () => {
+  for (const i of [456, 462, 468]) {
+    const map = chordMap(refined[i], true)
+    assert.equal(map.over, 0)
+    assert.equal(map.count, 209418)
+    assert.ok(chordMap(stages[i], true).over > 0)
+  }
+  const { pull, crush } = trackRoot(refined[468])
+  near(pull, 2.8806, 1e-4)
+  near(crush, 20.0365, 1e-4)
+})

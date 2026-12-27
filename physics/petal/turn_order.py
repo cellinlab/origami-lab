@@ -71,7 +71,7 @@ def zeros(poly):
             yield int(k), int(i), int(j), float(t)
 
 
-def probe(faces, xyz, x, reach=False):
+def probe(faces, xyz, x, reach=False, squeeze=False):
     p = xyz - [-x, station_y, 0]
     lo, hi = p[:, :, :2].min(0)[faces].min(1), p[:, :, :2].max(0)[faces].max(1)
     ids = faces[((lo <= 1e-6) & (hi >= -1e-6)).all(1)]
@@ -111,7 +111,7 @@ def probe(faces, xyz, x, reach=False):
     seq = stack(tri[0], regions, skin)
     initial = seq
     inner = [21, 20, 30, 31, 41, 40]
-    incoming = inner if reach else [41, 40]
+    incoming = [10, 11, *inner] if squeeze else inner if reach else [41, 40]
     if initial != (incoming if x == xs[0] else [10, 11, *inner]):
         raise ValueError("wrong incoming stack")
     for k, span in enumerate(roots):
@@ -142,19 +142,21 @@ def probe(faces, xyz, x, reach=False):
     )
     if reach and x == xs[0]:
         expected = [[12, 11, *inner], [10, 11, *inner]]
+    if squeeze:
+        expected = []
     if [event[1] for event in events] != expected:
         raise ValueError(("unexpected layer transition", x, events))
     print(x, len(ids), sum(map(len, roots)), initial, events, flush=True)
     return {"x": x, "faces": ids.tolist(), "events": events}
 
 
-def audit(faces, xyz, reach=False):
-    return [probe(faces, xyz, x, reach) for x in xs]
+def audit(faces, xyz, reach=False, squeeze=False):
+    return [probe(faces, xyz, x, reach, squeeze) for x in xs]
 
 
-def full_section(faces, xyz, reach):
+def full_section(faces, xyz, reach, squeeze=False):
     if reach:
-        _, f, segment = read("turn")
+        _, f, segment = read("reach" if squeeze else "turn")
         if not np.array_equal(f, faces) or not np.array_equal(segment[-1], xyz[0]):
             raise ValueError("turn mesh or seam differs")
         # Earlier frames keep their existing face list.
@@ -190,11 +192,12 @@ def section_faces(faces, xy):
 
 
 if __name__ == "__main__":
-    reach = "--reach" in sys.argv
-    name = "reach" if reach else "turn"
+    squeeze = "--squeeze" in sys.argv
+    reach = squeeze or "--reach" in sys.argv
+    name = "squeeze" if squeeze else "reach" if reach else "turn"
     _, faces, xyz = read(name)
-    bands = audit(faces, xyz, reach)
-    low = audit(faces, xyz.astype("<f4").astype("<f8"), reach)
+    bands = audit(faces, xyz, reach, squeeze)
+    low = audit(faces, xyz.astype("<f4").astype("<f8"), reach, squeeze)
     for a, b in zip(bands, low, strict=True):
         if a["faces"] != b["faces"]:
             raise ValueError("changed faces")
@@ -204,7 +207,7 @@ if __name__ == "__main__":
     result = {
         "y": station_y,
         "bands": bands,
-        "section": full_section(faces, xyz, reach),
+        "section": full_section(faces, xyz, reach, squeeze),
     }
     print("strip", len(result["section"]))
     file = Path(f"src/physics/{name}Rays.json")

@@ -14,6 +14,7 @@ import { ClosurePanel } from './ClosurePanel.tsx'
 import closure from './closure.json' with { type: 'json' }
 import feed from './infeed.json' with { type: 'json' }
 import turn from './turn.json' with { type: 'json' }
+import squeeze from './squeeze.json' with { type: 'json' }
 import reach from './reach.json' with { type: 'json' }
 import './kami.css'
 
@@ -32,11 +33,13 @@ export async function loadPaper() {
     if (feed.parent !== closure.hash) throw Error('wrong infeed parent')
     if (turn.parent !== feed.hash) throw Error('wrong turn parent')
     if (reach.parent !== turn.hash) throw Error('wrong reach parent')
-    const [first, second, third, fourth] = await Promise.all([
+    if (squeeze.parent !== reach.hash) throw Error('wrong squeeze parent')
+    const [first, second, third, fourth, fifth] = await Promise.all([
       read('closure', closure.hash),
       read('infeed', feed.hash),
       read('turn', turn.hash),
       read('reach', reach.hash),
+      read('squeeze', squeeze.hash),
     ])
     const next = extendKami(path, first)
     if (next.count !== closure.count || next.count - path.count !== closure.spans)
@@ -50,7 +53,10 @@ export async function loadPaper() {
     const all = extendKami(turned, fourth)
     if (all.count !== reach.count || all.count - turned.count !== reach.spans)
       throw Error('wrong reach path')
-    return { path: all, parent, extended: true }
+    const pressed = extendKami(all, fifth)
+    if (pressed.count !== squeeze.count || pressed.count - all.count !== squeeze.spans)
+      throw Error('wrong squeeze path')
+    return { path: pressed, parent, extended: true }
   }
   return { path, parent, extended: false }
 }

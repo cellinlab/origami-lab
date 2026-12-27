@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import rays from './closureRays.json' with { type: 'json' }
 import feed from './infeedRays.json' with { type: 'json' }
+import squeeze from './squeezeRays.json' with { type: 'json' }
+import approach from './reach.json' with { type: 'json' }
 import reach from './reachRays.json' with { type: 'json' }
 import turn from './turn.json' with { type: 'json' }
 import bounds from './turnRays.json' with { type: 'json' }
@@ -147,7 +149,16 @@ function material(i: number, j: number, k: number, r: number, s: number, t: numb
 
 export function columns(path: Kami, k: number, first: number) {
   const point = sample(path, k, first)
-  const scan = k > turn.count ? reach : k > prior.count ? bounds : k > previous.count ? feed : rays
+  const scan =
+    k > approach.count
+      ? squeeze
+      : k > turn.count
+        ? reach
+        : k > prior.count
+          ? bounds
+          : k > previous.count
+            ? feed
+            : rays
   return scan.bands.map(({ x, faces }) => {
     const hits: { label: number; z: number }[] = []
     for (const [i, j, h, label] of faces) {
@@ -205,7 +216,11 @@ export function section(path: Kami, k: number) {
   const contours: number[][] = []
   const edge: number[][] = []
   let bend = Infinity
-  for (const face of k > turn.count ? reach.section : bounds.section) {
+  for (const face of k > approach.count
+    ? squeeze.section
+    : k > turn.count
+      ? reach.section
+      : bounds.section) {
     const segment: number[] = []
     for (let i = 0; i < 3; i++) {
       const u = face[i],
@@ -219,9 +234,13 @@ export function section(path: Kami, k: number) {
       segment.push(x, z)
       if (u % 225 === 0 && v % 225 === 0 && Math.floor(u / 50625) === Math.floor(v / 50625))
         edge[Math.floor(u / 50625)] = [x, z]
-      // Material a < 75 mm excludes the rear leaf. The return ends
-      // farther from the axis than the turn between front and inner leaf.
-      if (x <= 0 && (u % 225) * (1 - t) + (v % 225) * t < 112) bend = Math.min(bend, -x)
+      // Once the rim is closer to the axis than the bend, exclude
+      // the entire free flap using the original material crease.
+      const col = (u % 225) * (1 - t) + (v % 225) * t
+      const row = (id: number) => Math.floor((id % 50625) / 225)
+      const bIndex = row(u) * (1 - t) + row(v) * t
+      const flap = col < (224 - bIndex) * (Math.SQRT2 - 1)
+      if (x <= 0 && col < 112 && (k <= approach.count || !flap)) bend = Math.min(bend, -x)
     }
     if (segment.length) contours.push(segment)
   }

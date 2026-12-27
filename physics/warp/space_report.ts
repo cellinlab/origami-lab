@@ -7,9 +7,10 @@ import { station, classify } from '../../src/physics/warpLayers.ts'
 import { scanBends } from '../../src/physics/warpScan.ts'
 import { materialLine, skinGauges } from '../../src/physics/warpProbe.ts'
 import { chordMap } from '../../src/physics/plyMap.ts'
-const flow = loadSpace(),
+const balance = process.argv.includes('--balance')
+const flow = loadSpace(balance),
   f = spaceMesh(flow),
-  slip = loadSpaceSlip()
+  slip = loadSpaceSlip(balance)
 const s = history(trials[1], flow, 'full', slip)
 console.log('control bounds', slip.bound, slip.maxShift)
 for (const staggered of [false, true])
@@ -68,6 +69,7 @@ for (const via of [false, true]) {
     assert.equal(count, 209418)
     return { worst, over, frame: stage.frame }
   })
+  if (balance) assert.ok(stats.every((r) => r.over === 0))
   console.log(
     'via middle',
     via,

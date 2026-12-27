@@ -68,3 +68,14 @@
     font-size: 11px;
   }
 }
+.root-history svg {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.root-history .body-line {
+  font-variant-numeric: tabular-nums;
+}
+.root-history .body-note p {
+  margin-bottom: 0;
+}

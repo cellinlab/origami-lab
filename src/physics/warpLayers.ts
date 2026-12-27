@@ -30,7 +30,7 @@ export function sectionFrame(pre: number) {
   return { local, global }
 }
 
-export function station(mesh: Lab, end: boolean, pre = 0, staggered = false) {
+export function station(mesh: Lab, end: boolean, pre = 0, staggered: boolean | 'dense' = false) {
   if (!Number.isInteger(pre) || pre < 0 || pre > knots || (end && pre))
     throw RangeError('invalid section')
   const { positions, faces } = mesh.frame(end ? finish : 264 + pre)
@@ -133,6 +133,12 @@ export function station(mesh: Lab, end: boolean, pre = 0, staggered = false) {
   }
   // Additional rays between the registration samples, never used
   // to fit the precrease or reverse-fold material maps.
+  if (staggered === 'dense') {
+    if (!end) throw RangeError('expected terminal section')
+    return Array.from({ length: 41 * 41 }, (_, i) =>
+      line(A + (Math.floor(i / 41) - 20) * 0.0025, B + ((i % 41) - 20) * 0.0025),
+    )
+  }
   if (staggered)
     return end
       ? Array.from({ length: 400 }, (_, i) =>
