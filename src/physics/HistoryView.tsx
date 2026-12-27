@@ -7,7 +7,8 @@ import type { Step } from './body.ts'
 
 type Patch = (typeof history)[number]
 type Props = { step: Step } & (
-  { surface: SquareState } | { mid: (i: number) => Vector3; locate: (edge: number[]) => void }
+  | { surface: SquareState; pressBound?: number }
+  | { mid: (i: number) => Vector3; locate: (edge: number[]) => void }
 )
 
 export function bendAngle(row: Patch, mid: (id: number) => Vector3) {
@@ -77,10 +78,17 @@ export function HistoryView(props: Props) {
         原纸上相距最远的两点只有 {row.diameter.toFixed(3)}{' '}
         mm。四点都在教程同一片平面内，沿共边看，转角应为零。
       </p>
+      {early && props.pressBound !== undefined && (
+        <p>
+          这两个三角形在压合全程的夹角不超过{' '}
+          <b>{(Math.ceil(props.pressBound * 100) / 100).toFixed(2)}°</b>
+          。与后续独立轨迹之间仍缺连续过渡。
+        </p>
+      )}
       <details>
         <summary>这道弯最早出现在哪一步？</summary>
         <p>
-          从第 5 步末到收拢验证终点，这片曲面内任意两处的法向夹角都不超过{' '}
+          从第 5 步末到压合开始前，这片曲面内任意两处的法向夹角都不超过{' '}
           {(Math.ceil(row.smooth * 100) / 100).toFixed(2)}°。第 {step}{' '}
           步单独求解的两片三角形，起点已经转过 {row.later[0].toFixed(2)}°，全程至少{' '}
           {(Math.floor(row.forced * 100) / 100).toFixed(2)}°。

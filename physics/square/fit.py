@@ -78,9 +78,11 @@ def chart(n, size=None):
         maps.append(m.tocsr())
     P = sp.block_diag(maps, format="csr")
 
-    def sample(q):
+    def sample(q, *, mask=None):
         a, b = square(n * q + 1)
         z = (a >= b) & (a + b >= n * q)
+        if mask is not None:
+            z &= mask(a, b, q)
         if size is not None:
             cut = q * (2 * size + 6)
             z &= (a - b <= cut) & (a + b - n * q <= cut)

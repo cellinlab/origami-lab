@@ -5,6 +5,7 @@ bounds it from below for all regions, including those not searched here.
 Run after physics:square expands the exact serialized bytes.
 """
 
+import argparse
 import struct
 from pathlib import Path
 
@@ -103,13 +104,28 @@ def find(controls, k, tries=15):
 
 
 if __name__ == "__main__":
-    buf = Path(".work/square/expanded.bin").read_bytes()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--press", action="store_true")
+    press = parser.parse_args().press
+    buf = (
+        Path(".work") / ("press" if press else "square") / "expanded.bin"
+    ).read_bytes()
     tag, cells, count, inc = struct.unpack_from("<4sIId", buf)
-    if tag != b"SQB1" or cells != n or count < 107 or inc != 0.0125:
+    if cells != n or not (
+        (tag == b"SQP1" and count >= 2 and inc == 1.5625)
+        if press
+        else (tag == b"SQB1" and count >= 107 and inc == 0.0125)
+    ):
         raise ValueError("unexpected expanded control header")
     xy = np.c_[x0, y0, np.zeros_like(x0)]
     data = xy + np.frombuffer(buf, "<i4", offset=20).reshape(count, m * m, 3) / 2**22
-    controls = np.concatenate(([xy], data, [2 * data[-1] - data[-2]]))
-    results = [find(controls, k, 24) for k in range(106, count)]
-    print("mid-surface distance, angle index, u1 v1 u2 v2")
-    print(min(r for r in results if r))
+    first = 2 * data[0] - data[1] if press else xy
+    controls = np.concatenate(([first], data, [2 * data[-1] - data[-2]]))
+    results = [
+        find(controls, k, 6 if press else 24) for k in range(1 if press else 106, count)
+    ]
+    best = min(r for r in results if r)
+    if press:
+        best[1] -= 1
+    print("mid-surface distance, knot coordinate, u1 v1 u2 v2")
+    print(best)

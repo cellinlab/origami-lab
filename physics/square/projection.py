@@ -12,9 +12,16 @@ from scipy import sparse as sp
 from scipy.optimize import minimize
 
 
-def projector(n=112, size=15, q=6):
+def projector(n=112, size=15, q=6, *, extra=None):
     x0, y0, maps, P, sample, pos, project = chart(n, size)
     _, _, (_, U2, V2, E2, G2, H2) = sample(q)
+    if extra:
+        density, mask = extra
+        additional = sample(density, mask=mask)[2][1:]
+        U2, V2, E2, G2, H2 = [
+            sp.vstack([a, b], format="csr")
+            for a, b in zip((U2, V2, E2, G2, H2), additional, strict=True)
+        ]
     free = np.maximum(np.abs(x0), np.abs(y0)) < 150 / n * size * sqrt2
     activeids = np.nonzero(np.asarray(abs(P.T) @ np.tile(free, 3)) > 0)[0]
 

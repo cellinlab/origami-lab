@@ -5,11 +5,10 @@ import { skinPair, type SquareState } from './square.ts'
 import report from './square.json' with { type: 'json' }
 
 export const scaleMax = Math.ceil(Math.max(...report.spans.map((r) => r.drift)))
-const { uv, sides } = report.spacing
 
 // Resample two local windows in material space. The centre vertex
 // of each patch is exactly the point used for the measured gap.
-export function microscope(state: SquareState) {
+export function microscope(state: SquareState, { uv, sides } = report.spacing) {
   const s: Sheet = { count: 0, u: [], seed: [], x: [], d: [], faces: [] }
   const n = 24,
     width = 0.64

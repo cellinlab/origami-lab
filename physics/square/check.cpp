@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 using std::array;
 using std::max;
@@ -78,6 +79,7 @@ struct Block {
 #include "metric.h"
 
 #include "clear.h"
+#include "layers.h"
 struct Result {
   double lo = 1, hi = 1, mid = 1, proj = 1, K = 0, corner = 0, center = 0,
          drift = 0;
@@ -202,7 +204,8 @@ struct Result {
   }
 };
 int main(int argc, char **argv) {
-  if (argc != 2 && argc != 4)
+  const bool layers = argc == 3 && std::string(argv[2]) == "--layers";
+  if (argc != 2 && argc != 4 && !layers)
     return 2;
   regression();
   const double residual = argc == 4 ? std::atof(argv[2]) : 0;
@@ -218,8 +221,10 @@ int main(int argc, char **argv) {
   read(n);
   read(count);
   read(inc);
-  if (magic != 0x31425153 || n < 4 || n > 128 || n % 2 || count < 2 ||
-      count > 200 || !(inc > 0 && inc * count < 1.571))
+  const bool press = magic == 0x31505153;
+  if ((!press && magic != 0x31425153) || n < 4 || n > 128 || n % 2 ||
+      count < 2 || count > 200 ||
+      !(inc > 0 && inc * (press ? 1 : count) < 1.571))
     throw std::runtime_error("bad control header");
   int m = n + 3;
   double width = 150. / n;
@@ -241,14 +246,29 @@ int main(int argc, char **argv) {
     throw std::runtime_error("extra data");
   auto point = [&](int t, int i, int j) {
     auto p = [&](int s) { return controls[(s * m + i) * m + j]; };
+    // The first press pole is the exact terminal net of the fold.
+    if (press && t == 0)
+      return p(1) * 2 - p(2);
     if (t < 0)
       return p(0) * 2 - p(1);
     if (t > count)
       return p(count) * 2 - p(count - 1);
     return p(t);
   };
+  if (layers && (!press || n != 112))
+    throw std::runtime_error("layer check requires 112-cell press net");
+  StackWindow centre{5, .1, {{26, 32, 20, 26, 1}, {85, 91, 79, 85, -1}}};
+  StackWindow side{15,
+                   .5,
+                   {{31, 39, 14, 22, 1},
+                    {72, 80, 18, 26, -1},
+                    {86, 94, 31, 40, 1},
+                    {90, 98, 73, 81, -1}}};
   bool pass = true;
-  for (int t = 0; t < count; t++) {
+  const int start = press ? 1 : 0;
+  for (int t = start; t < count; t++) {
+    const double angle = press ? inc : t * inc, advance = press ? 0. : inc;
+    double envelope = 0;
     Result r;
     double extent = 0;
     std::vector<Patch> patches;
@@ -262,19 +282,36 @@ int main(int argc, char **argv) {
           b = bezier(b, stride);
         patches.push_back(
             {b, (i + .5) * width, (j + .5) * width, width * .5, width * .5});
+        if (layers)
+          continue;
+        if (press)
+          for (const V &p : b)
+            envelope = max(envelope, 2 * (fabs(p.y) + half + pad));
         // At the right endpoint the last temporal slice is exact.
         // Bound the entire skin envelope along the unrotated Y axis.
         for (int k = 48; k < 64; k++)
           extent = max(extent, 2 * (fabs(b[k].y) + half + pad));
-        r.deviation(b, i, j, n, t * inc, inc);
+        r.deviation(b, i, j, n, angle, advance);
         if ((i == 0 || i == n - 1) && (j == 0 || j == n - 1))
-          r.track(b, i ? n : 0, j ? n : 0, n, t * inc, inc);
+          r.track(b, i ? n : 0, j ? n : 0, n, angle, advance);
         if (i == n / 2 && j == n / 2)
-          r.track(b, i, j, n, t * inc, inc);
+          r.track(b, i, j, n, angle, advance);
         Net u = diff(b, 4, width), v = diff(b, 1, width);
         r.visit(
             {u, v, diff(u, 4, width), diff(u, 1, width), diff(v, 1, width)});
       }
+    if (layers) {
+      centre.check(patches, n, angle, t == start);
+      side.check(patches, n, angle, t == start);
+      if (t == count - 1) {
+        printf("[");
+        centre.print();
+        printf(",");
+        side.print();
+        printf("]\n");
+      }
+      continue;
+    }
     Clearance c;
     bool clear = !r.bad && c.cover(patches, r.mid, r.K);
     Clearance margin;
@@ -282,15 +319,19 @@ int main(int argc, char **argv) {
     double sep = r.proj > 0 && r.mid > 0
                      ? r.mid - half * r.K * (1 / r.proj + 1 / r.mid)
                      : -1.;
+    if (press)
+      printf("{\"envelope\":%.12g,", envelope);
+    else
+      printf("{");
     printf(
-        "{\"i\":%d,\"cells\":%d,\"depth\":%d,\"unresolved\":%d,\"lower\":%."
+        "\"i\":%d,\"cells\":%d,\"depth\":%d,\"unresolved\":%d,\"lower\":%."
         "12g,\"upper\":%.12g,\"projection\":%.12g,\"curvatureBound\":%.12g,"
         "\"tangentMargin\":%.12g,\"corner\":%.12g,\"center\":%.12g,"
         "\"drift\":%.12g,\"clear\":%d,\"radius\":%.12g,\"pairs\":%ld,"
         "\"near\":%ld,\"far\":%ld,\"sub\":%d,\"room\":%d,\"extent\":%.12g}\n",
-        t, r.leaves, r.depth, r.bad, r.lo, r.hi, r.proj, r.K, sep, r.corner,
-        r.center, r.drift, int(clear), c.local, c.pairs, c.near, c.far, c.depth,
-        int(room), extent);
+        t - start, r.leaves, r.depth, r.bad, r.lo, r.hi, r.proj, r.K, sep,
+        r.corner, r.center, r.drift, int(clear), c.local, c.pairs, c.near,
+        c.far, c.depth, int(room), extent);
     fflush(stdout);
     pass = pass && clear && (argc == 2 || room);
   }

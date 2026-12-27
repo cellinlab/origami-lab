@@ -15,7 +15,10 @@ from scipy import sparse as sp
 from scipy.sparse.linalg import spsolve
 
 
-def solver(n, size=None, *, carry=False, band=None):
+def solver(n, size=None, *, carry=False, band=None, press=None):
+    if press and (not carry or not band or size is not None):
+        raise ValueError("squeeze requires a full continuation")
+    solve = press.solve if press else spsolve
     x0, y0, maps, P, sample, pos, project = chart(n, size)
     x, y, (S, U, V, E, G, H) = sample(1 if band else 2)
     _, _, (_, U2, V2, E2, G2, H2) = sample(band.samples if band else 4 if carry else 3)
@@ -47,14 +50,22 @@ def solver(n, size=None, *, carry=False, band=None):
         if band:
             weights = guide * (1 + (x + y > 104) + band.tip * ((x > 103) | (y > 103)))
             base = project(previous)
-            gap = separation(previous, maps, S, U, V, x, y, band.sep)
+            gap = (
+                press.pairs(previous, maps, band.sep)
+                if press
+                else separation(previous, maps, S, U, V, x, y, band.sep)
+            )
         weights = np.tile(weights, 3)
         fit = linear(S).multiply(weights[:, None]).tocsr()
         curv = reg * linear(sp.vstack([E, G * sqrt2, H]))
         K = fit.T @ fit
         Uj = [U @ m for m in maps]
         Vj = [V @ m for m in maps]
-        damp = 0.000002
+        damp = 0.00001 if press else 0.000002
+        if press:
+            # Penalize strain increments relative to the preceding sheet.
+            # Absolute limits on the two skins still apply below.
+            refa, refb, refc = press.reference(U @ previous, V @ previous)
 
         def energy(w, grad=False):
             Q = pos(w)
@@ -63,6 +74,10 @@ def solver(n, size=None, *, carry=False, band=None):
             a = 0.5 * (np.sum(u * u, axis=1) - 1)
             b = 0.5 * (np.sum(v * v, axis=1) - 1)
             c = np.sum(u * v, axis=1) / sqrt2
+            if press:
+                a -= refa
+                b -= refb
+                c -= refc
             bend = (curv @ (w - base if band else w)).reshape(9, -1)
             s2 = a * a + b * b + c * c + (bend * bend).sum(0)
             F = s2.sum() + np.sum((fit @ w - weights * target.T.ravel()) ** 2)
@@ -91,9 +106,15 @@ def solver(n, size=None, *, carry=False, band=None):
                 r = np.hypot(p, t)
                 for side in [-1, 1]:
                     over = side * mid + r - limit
+                    if press:
+                        over += 6 * press.width
                     ids = np.where(over > 0)[0]
                     if len(ids):
-                        if carry:
+                        offset = over[ids]
+                        if press:
+                            cost, offset = press.penalty(offset, k0)
+                            F += cost
+                        elif carry:
                             # Shift more weight to the largest violations. Scale the
                             # sixth power to match the quadratic slope at 1.9%.
                             unit = 0.019 - limit
@@ -112,8 +133,8 @@ def solver(n, size=None, *, carry=False, band=None):
                                     (1 + vx) * 0.5,
                                     (1 - vx) * 0.5,
                                     vy,
-                                    side * over[ids],
-                                    over[ids] / np.maximum(1e-12, r[ids])
+                                    side * offset,
+                                    offset / np.maximum(1e-12, r[ids])
                                     if carry
                                     else over[ids],
                                 )
@@ -166,7 +187,15 @@ def solver(n, size=None, *, carry=False, band=None):
                 if carry:
                     # The principal direction can turn quickly. Include the
                     # transverse term in the Hessian of the radial penalty.
-                    weight = (np.abs(res) / unit) ** (power - 2)
+                    if press:
+                        radial = np.abs(res) / press.width + np.exp(-6)
+                        tangent = transverse
+                        slope = res
+                    else:
+                        weight = (np.abs(res) / unit) ** (power - 2)
+                        radial = weight * (power - 1)
+                        tangent = weight * transverse
+                        slope = res * weight
                     nact = len(I)
                     I = np.tile(I, 2)
                     sign = np.tile(sign, 2)
@@ -203,12 +232,8 @@ def solver(n, size=None, *, carry=False, band=None):
                     format="csr",
                 )
                 if carry:
-                    grad += k0 * (A[:nact].T @ (res * weight))
-                    A = A.multiply(
-                        np.sqrt(np.r_[weight * (power - 1), weight * transverse])[
-                            :, None
-                        ]
-                    ).tocsr()
+                    grad += k0 * (A[:nact].T @ slope)
+                    A = A.multiply(np.sqrt(np.r_[radial, tangent])[:, None]).tocsr()
                 else:
                     grad += k0 * (A.T @ res)
                 B += k0 * (A.T @ A)
@@ -218,7 +243,7 @@ def solver(n, size=None, *, carry=False, band=None):
             F, g, B = energy(w, True)
             for j in range(15):
                 if activeids is None:
-                    step = spsolve(B + sp.eye(len(w), format="csc") * damp, -g)
+                    step = solve(B + sp.eye(len(w), format="csc") * damp, -g)
                 else:
                     step = np.zeros_like(w)
                     step[activeids] = spsolve(
@@ -229,7 +254,7 @@ def solver(n, size=None, *, carry=False, band=None):
                         -g[activeids],
                     )
                 if carry:
-                    step *= 0.84 if band else 0.62
+                    step *= 0.9 if press else 0.84 if band else 0.62
                 f = energy(w + step)
                 if f < F:
                     gain = (F - f) / (-step @ g + damp * (step @ step))
@@ -249,7 +274,7 @@ def solver(n, size=None, *, carry=False, band=None):
             project(anchor),
             S @ (anchor if desired is None else desired),
             guide,
-            0.22 if band else 0.016 if carry else 0.0355,
+            0.17 if press else 0.22 if band else 0.016 if carry else 0.0355,
             limit,
             k0,
             it,

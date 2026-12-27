@@ -156,3 +156,35 @@
   grid-template-columns: repeat(2, 1fr);
   margin: 12px 0;
 }
+.prefold .press-link {
+  display: block;
+  background: #e1f2ee;
+  color: #075954;
+  font-weight: 650;
+  text-align: center;
+  padding: 10px;
+  border-radius: 7px;
+  margin: 12px 0;
+}
+.prefold .press-link:hover {
+  background: #cde7e1;
+}
+.press-chart text {
+  fill: #565551;
+  font: 12px system-ui;
+}
+.press-chart line {
+  stroke: #dad5c9;
+}
+.press-chart .cursor {
+  stroke: #cf3120;
+  stroke-dasharray: 3 3;
+}
+.press-chart polyline {
+  fill: none;
+  stroke: #146964;
+  stroke-width: 2;
+}
+.press-chart circle {
+  fill: #cf3120;
+}

@@ -81,6 +81,9 @@ export function SquarePanel({
       <h2>
         收成双正方形<span>第 6 步</span>
       </h2>
+      <a className="press-link" href={'?mode=prefold&step=6&press=1&trace=' + step}>
+        从收拢止点继续压低拱顶 →
+      </a>
       <div className="body-line">
         教程进度 <b>{pct(t - 5)}</b>
       </div>

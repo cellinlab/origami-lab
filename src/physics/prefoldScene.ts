@@ -17,10 +17,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { microscope, scaleMax } from './spacing.ts'
 import type { SquareState } from './square.ts'
 import { squareStart, startSheet } from './squareStart.ts'
-import { bodyMotion } from './body.ts'
+import { bodyMotion, type Sheet } from './body.ts'
 import { sheetAt, type Bend } from './prefold.ts'
 
-export function prefoldScene(host: HTMLElement) {
+export function prefoldScene(host: HTMLElement, paperZoom = 1) {
   const scene = new Scene(),
     renderer = new WebGLRenderer({ alpha: true, antialias: true })
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 800)
@@ -89,7 +89,7 @@ export function prefoldScene(host: HTMLElement) {
       camera.position.set(143, 127, 316)
       camera.up.set(0, 1, 0)
     }
-    camera.zoom = 1
+    camera.zoom = paperZoom
     camera.updateProjectionMatrix()
     controls.update()
     draw()
@@ -104,7 +104,7 @@ export function prefoldScene(host: HTMLElement) {
       camera.position.set(0, -345, 0)
       camera.up.set(0, 0, 1)
       controls.target.set(0, 0, 0)
-      camera.zoom = 1
+      camera.zoom = paperZoom
       camera.updateProjectionMatrix()
       controls.update()
       draw()
@@ -127,9 +127,17 @@ export function prefoldScene(host: HTMLElement) {
   const cool = new Color('#116662'),
     warm = new Color('#f4c56c'),
     hot = new Color('#bd2615')
-  function paint(p: Bend, t: number, field?: SquareState, heat = false, detail = false) {
+  function paint(
+    p: Bend,
+    t: number,
+    field?: SquareState,
+    heat = false,
+    detail = false,
+    display?: Sheet,
+    gap?: Parameters<typeof microscope>[1],
+  ) {
     const previous = !!zoom
-    zoom = field && detail ? microscope(field) : undefined
+    zoom = field && detail ? microscope(field, gap) : undefined
     ruler.visible = !!zoom
     if (zoom) {
       ruler.position.copy(zoom.origin)
@@ -140,7 +148,8 @@ export function prefoldScene(host: HTMLElement) {
       square = t > 5
       reset()
     }
-    const s = zoom?.sheet ?? (field ? field.grid(96) : square ? startSheet(t, 96) : sheetAt(p))
+    const s =
+      zoom?.sheet ?? display ?? (field ? field.grid(96) : square ? startSheet(t, 96) : sheetAt(p))
     const ref = field && heat && !zoom ? squareStart(t, 0) : null
     const deviation = ref
       ? s.u.map((u, i) => {

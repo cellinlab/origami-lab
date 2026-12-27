@@ -70,7 +70,7 @@ def surface(file):
     )
 
 
-def check(files):
+def check(files, *, clearance=1.0e-9):
     material, start, edges, faces = surface(files[0])
     mesh = ipc.CollisionMesh(start, edges, faces)
     if ipc.has_intersections(mesh, start):
@@ -80,7 +80,7 @@ def check(files):
     def clear(a, b, level=0):
         nonlocal splits
         if ipc.is_step_collision_free(
-            mesh, a, b, 1.0e-9, narrow_phase_ccd=ipc.AdditiveCCD()
+            mesh, a, b, clearance, narrow_phase_ccd=ipc.AdditiveCCD()
         ):
             return True
         if level >= 12:

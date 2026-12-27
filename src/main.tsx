@@ -12,6 +12,11 @@ if (mode === 'prefold') {
     if (new URLSearchParams(location.search).get('baseline') === '1')
       return root.render(<PrefoldView />)
     try {
+      if (new URLSearchParams(location.search).get('press') === '1') {
+        const { loadPress, PressView } = await import('./physics/PressView.tsx')
+        const field = await loadPress()
+        return root.render(<PressView field={field} />)
+      }
       const field = await loadSquare()
       root.render(<PrefoldView field={field} />)
     } catch (e) {

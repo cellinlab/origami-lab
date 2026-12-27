@@ -29,19 +29,21 @@ type Span = ReturnType<typeof span>
 // SQB2 stores only the x>=0,y>=0 displacement controls. Reflection
 // across x=0 swaps i,j. Across y=0 it swaps and reverses both indices.
 // The audit and the browser use exactly the same expanded integers.
-export function expandSquare(bytes: ArrayBuffer) {
+// SQP2 contains a separate continuation. The first pole duplicates
+// the SQB2 end. The header angle stays fixed during the squeeze.
+export function expandSquare(bytes: ArrayBuffer, press = false) {
   const data = new DataView(bytes)
   const n = data.getUint32(4, true),
     count = data.getUint32(8, true),
     inc = data.getFloat64(12, true)
   if (
-    data.getUint32(0, true) !== 0x32425153 ||
+    data.getUint32(0, true) !== (press ? 0x32505153 : 0x32425153) ||
     n < 4 ||
     n > 128 ||
     n % 2 ||
     count < 2 ||
     count > 200 ||
-    !(inc > 0 && inc * count < Math.PI / 2)
+    !(inc > 0 && inc * (press ? 1 : count) < Math.PI / 2)
   )
     throw Error('invalid quadrant')
   const m = n + 3,
@@ -51,7 +53,7 @@ export function expandSquare(bytes: ArrayBuffer) {
   const out = new ArrayBuffer(20 + 12 * count * m * m)
   const full = new DataView(out)
   new Uint8Array(out, 0, 20).set(new Uint8Array(bytes, 0, 20))
-  full.setUint32(0, 0x31425153, true)
+  full.setUint32(0, press ? 0x31505153 : 0x31425153, true)
   let at = 20
   for (let k = 0; k < count; k++) {
     for (let i = end / 2; i < m; i++)
@@ -83,31 +85,56 @@ export function expandSquare(bytes: ArrayBuffer) {
 }
 
 export function decodeSquare(bytes: ArrayBuffer) {
-  const data = new DataView(expandSquare(bytes))
+  return spline(bytes, false)
+}
+
+export function decodePress(start: ArrayBuffer, bytes: ArrayBuffer) {
+  const a = new DataView(start),
+    b = new DataView(bytes)
+  const n = a.getUint32(4, true)
+  const size = 12 * ((n + 4) / 2) ** 2
+  if (
+    a.getUint32(0, true) !== 0x32425153 ||
+    n !== b.getUint32(4, true) ||
+    a.getUint32(8, true) * a.getFloat64(12, true) !== b.getFloat64(12, true) ||
+    start.byteLength !== 20 + a.getUint32(8, true) * size ||
+    bytes.byteLength < 20 + size
+  )
+    throw Error('press predecessor')
+  const first = new Uint8Array(bytes, 20, size)
+  if (!new Uint8Array(start, start.byteLength - size).every((v, k) => v === first[k]))
+    throw Error('press joint')
+  return spline(bytes, true)
+}
+
+function spline(bytes: ArrayBuffer, press: boolean) {
+  const data = new DataView(expandSquare(bytes, press))
   const cells = data.getUint32(4, true),
     count = data.getUint32(8, true),
     inc = data.getFloat64(12, true)
   const m = cells + 3,
     stride = m * m * 3
   if (
-    data.getUint32(0, true) !== 0x31425153 ||
+    data.getUint32(0, true) !== (press ? 0x31505153 : 0x31425153) ||
     cells < 4 ||
     cells > 128 ||
     cells % 2 ||
     count < 2 ||
     count > 200 ||
-    !(inc > 0 && inc * count < Math.PI / 2) ||
+    !(inc > 0 && inc * (press ? 1 : count) < Math.PI / 2) ||
     data.byteLength !== 20 + 4 * count * stride
   )
     throw Error('square control file')
-  const controls = Array.from({ length: count + 1 }, (_, k) =>
-    Float64Array.from({ length: stride }, (_, i) =>
+  const spans = count - (press ? 1 : 0)
+  const controls = Array.from({ length: spans + 1 }, (_, j) => {
+    const k = j + (press ? 1 : 0)
+    return Float64Array.from({ length: stride }, (_, i) =>
       k === 0 ? 0 : data.getInt32(20 + 4 * ((k - 1) * stride + i), true) / 2 ** 22,
-    ),
-  )
+    )
+  })
   const ghost = (i: number, j: number) => controls[i].map((v, k) => 2 * v - controls[j][k])
-  const times = [ghost(0, 1), ...controls, ghost(count, count - 1)]
-  const end = timeOf(inc * count)
+  const times = [ghost(0, 1), ...controls, ghost(spans, spans - 1)]
+  const end = press ? 1 : timeOf(inc * count)
   const width = side / cells
   const rest = Float64Array.from({ length: stride }, (_, k) => {
     const i = Math.floor(k / (3 * m)),
@@ -115,9 +142,9 @@ export function decodeSquare(bytes: ArrayBuffer) {
     return ((k % 3 === 0 ? i - j : k % 3 === 1 ? i + j - 2 - cells : 0) * width) / root
   })
   function at(t: number) {
-    if (!(t >= 5 && t <= end)) throw RangeError('square outside verified span')
-    const a = alpha(t)
-    const phase = span(a / inc, count)
+    if (!(t >= (press ? 0 : 5) && t <= end)) throw RangeError('square outside verified span')
+    const a = press ? inc : alpha(t)
+    const phase = span(press ? t * spans : a / inc, spans)
     const net = rest.slice()
     for (let b = 0; b < 4; b++) {
       const source = times[phase.i + b],
@@ -190,7 +217,7 @@ export function decodeSquare(bytes: ArrayBuffer) {
     }
     return { a, map, frame, grid, index: phase.i }
   }
-  return { at, end, count, inc, cells }
+  return { at, end, count: spans, inc, cells }
 }
 export type Square = ReturnType<typeof decodeSquare>
 export type SquareState = ReturnType<Square['at']>
