@@ -12,6 +12,7 @@ import settle from '../physics/settle.json' with { type: 'json' }
 import nest from '../physics/nest.json' with { type: 'json' }
 import recover from '../physics/recover.json' with { type: 'json' }
 import rollingLoad from './rollingLoad.json' with { type: 'json' }
+import draw from './draw.json' with { type: 'json' }
 import deflection from './deflection.json' with { type: 'json' }
 import { vertices } from './skins.ts'
 import { edgeX, type FormSheet } from './preformSheet.ts'
@@ -28,8 +29,11 @@ export const blocks = Object.entries({
   recover,
   deflection,
   rollingLoad,
+  draw,
 })
 export const strokes = recover.count - first.count
+export const firstDraw = strokes + deflection.spans + 1,
+  lastDraw = firstDraw + draw.spans
 export const screenMM = 1
 // Each increment references its own guided pose. Never accumulate it
 // across stations. The rolling pass must meet both neighbouring actions.
@@ -65,6 +69,15 @@ export function extendForm(base: FormSheet, bytes: ArrayBuffer[], withForce = tr
   const nets = [base.poles(base.last)]
   let hash = first.hash
   blocks.forEach(([name, report], j) => {
+    if (name === 'draw') {
+      if (draw.parent !== recover.hash || nets.length !== firstDraw) throw Error('draw input')
+      const prev = nets[strokes]
+      const next = closureNets({ count: recover.count, poles: () => prev }, bytes[j])
+      if (next.length !== draw.spans || draw.count !== recover.count + next.length)
+        throw Error('draw count')
+      nets.push(prev, ...next)
+      return
+    }
     if (name === 'rollingLoad') {
       if (withForce) superpose(nets, bytes[j])
       return
@@ -91,7 +104,12 @@ export function extendForm(base: FormSheet, bytes: ArrayBuffer[], withForce = tr
   return { ...base, skin }
 }
 export function inspect(sheet: FormSheet, i: number) {
-  if (!Number.isFinite(i) || i < 0 || i > strokes + deflection.spans)
+  if (
+    !Number.isFinite(i) ||
+    i < 0 ||
+    (i > strokes + deflection.spans && i < firstDraw) ||
+    i > lastDraw
+  )
     throw RangeError('B09 inspection interval')
   const k = sheet.last + i
   const a = sheet.skin(Math.floor(k)),
@@ -100,6 +118,7 @@ export function inspect(sheet: FormSheet, i: number) {
   const rows = scanColumns(
     (j) => new Vector3().fromArray(a, 3 * j).lerp(new Vector3().fromArray(b, 3 * j), u),
     first.count + i,
+    i >= firstDraw ? draw.bands : undefined,
   )
   const ready = rows.every(
     (r) =>
@@ -113,6 +132,7 @@ export function inspect(sheet: FormSheet, i: number) {
     offset,
     gap,
     rows,
-    pass: i === strokes && gap !== null && gap <= screenMM && offset <= screenMM,
+    pass:
+      (i === strokes || i === lastDraw) && gap !== null && gap <= screenMM && offset <= screenMM,
   }
 }

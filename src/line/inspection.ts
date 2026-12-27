@@ -14,11 +14,12 @@ import {
 } from './nip.ts'
 import { frame, formStart, type Stop } from './cycle.ts'
 import { foldedAt } from './preform.ts'
-import { strokes, inspect } from './closing.ts'
+import { drawGates, drawEnd, drawFrame } from './draw.ts'
+import { strokes, inspect, lastDraw } from './closing.ts'
 import type { FormSheet } from './preformSheet.ts'
 
 export const branch = formStart + foldedAt
-export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
+export function inspectionCourse(sheet: FormSheet, limit = 3, draw = false): Course {
   if (!(limit > 0 && limit <= 3)) throw RangeError('invalid incremental force limit')
   const maxLoad = Math.max(
     ...Array.from({ length: pressed - touch + 1 }, (_, i) => {
@@ -47,18 +48,27 @@ export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
               }
             : undefined,
       })),
+      ...(draw
+        ? drawGates.map(([i, signal, fault]) => ({
+            at: branch + clear + i,
+            id: 'D-' + i,
+            signal,
+            fault,
+          }))
+        : []),
       {
         id: 'B09-Q',
-        at: branch + clear + 1,
+        at: branch + clear + (draw ? drawEnd : 0) + 1,
         signal: '测量纸层、空隙和边距',
         fault: '花瓣折未合拢',
       },
     ],
     times: commissioning.times.slice(0, branch).concat(
       Array.from({ length: clear }, (_, i) => nipDuration(i + 1)),
+      ...(draw ? [3700, 3700, 2450, 2100, ...Array(drawEnd - 4).fill(950)] : []),
       200,
     ),
-    finish: () => inspect(sheet, strokes),
+    finish: () => inspect(sheet, draw ? lastDraw : strokes),
   }
 }
 // Run all upstream checks on fast-forward. A suppressed signal still stops
@@ -66,7 +76,7 @@ export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
 export function prime(
   course: Course,
   fault = '',
-  target: 'edge' | 'press' | 'roll' | 'loaded' | 'clamped' | 'peak' = 'edge',
+  target: 'draw' | 'edge' | 'press' | 'roll' | 'loaded' | 'clamped' | 'peak' = 'edge',
 ) {
   if (!course.finish) throw Error('inspection only')
   const prior = advanceRun(initial(), 1e6, virtualInput(fault, course), {
@@ -75,29 +85,34 @@ export function prime(
         g.at <=
         (course.prefix ?? 0) +
           branch +
-          (target === 'peak'
-            ? peak
-            : target === 'loaded'
-              ? touch + 145
-              : target === 'roll'
-                ? touch
-                : target === 'clamped'
-                  ? pressed
-                  : target === 'press'
-                    ? dock
-                    : 0),
+          (target === 'draw'
+            ? clear
+            : target === 'peak'
+              ? peak
+              : target === 'loaded'
+                ? touch + 145
+                : target === 'roll'
+                  ? touch
+                  : target === 'clamped'
+                    ? pressed
+                    : target === 'press'
+                      ? dock
+                      : 0),
     ),
     times: course.times,
   })
   if (prior.phase === 'done') prior.phase = 'moving'
   return prior
 }
-export function inspectedFrame(t: number): Stop {
+export function inspectedFrame(t: number, draw = false): Stop {
   if (t < branch) return frame(t)
-  if (t > branch + clear + 1) throw RangeError('unverified flip')
+  if (t > branch + clear + (draw ? drawEnd : 0) + 1) throw RangeError('unverified flip')
   const f = t % 1
+  const u = Math.floor(t) - branch + f * f * (3 - 2 * f)
+  if (draw && t >= branch + clear)
+    return { ...frame(branch), ...nipFrame(clear), ...drawFrame(Math.min(drawEnd, u - clear)) }
   return {
     ...frame(branch),
-    ...nipFrame(Math.min(clear, Math.floor(t) - branch + f * f * (3 - 2 * f))),
+    ...nipFrame(Math.min(clear, u)),
   }
 }

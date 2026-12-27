@@ -1,3 +1,4 @@
+import { drawRig, drawCenter } from './draw.ts'
 import { feederScene } from './feederScene.ts'
 import type { Pick } from './feeder.ts'
 import { nipRig, nipAt, rollAt } from './nip.ts'
@@ -49,6 +50,7 @@ export type View =
   | 'form'
   | 'profile'
   | 'nip'
+  | 'draw'
   | 'seal'
   | 'edge'
   | 'take'
@@ -236,6 +238,8 @@ export function drawLine(
     for (let j = -8; j <= 8; j++)
       holes.setMatrixAt(n++, new T.Matrix4().makeTranslation(13 * i, 13 * j, 0.03))
   scene.add(holes)
+  const parkedTools = drawRig()
+  const drawNodes = formSheet ? parkedTools.map(node) : []
   const pressNodes = formSheet ? nipRig().map(node) : []
   const pre = formSheet && formScene(scene, node, formSheet)
   const parked = gather && gatherAt(27, gather)
@@ -354,6 +358,7 @@ export function drawLine(
                                 : new T.Vector3(trial ? 0 : -190, trial ? 0 : -24, 155)
     if (infeed && (mode === 'all' || mode === 'top')) target.set(-365, -35, 148)
     if (mode === 'feed' && q.feed) target.set(q.feed.arm.x - 18, 0, q.feed.arm.z + 24)
+    if (mode === 'draw') target.set(0, 12, 138)
     if (mode === 'nip' && q.pressStroke !== undefined) {
       const wheel = nipAt(q.pressStroke)
       target.set(4, wheel.y, (wheel.lo + wheel.hi) / 2)
@@ -417,6 +422,11 @@ export function drawLine(
       gripper?.update(lower ? gatherAt(27 + lower, gather!) : parked!, false, holdFault, true)
     } else
       gripper?.update(q.gather === undefined ? null : gatherAt(q.gather, gather!), show, holdFault)
+    if (formSheet) {
+      const tools =
+        q.drawStroke === undefined ? parkedTools : drawRig(drawCenter(formSheet, q.drawStroke))
+      tools.forEach((p, i) => drawNodes[i].position.fromArray(p.center))
+    }
     if (pressNodes.length) {
       const angle = rollAt(q.pressStroke ?? 0)
       nipRig(q.pressStroke).forEach((p, i) => {
@@ -479,29 +489,31 @@ export function drawLine(
               ? [311, 264]
               : mode === 'seal'
                 ? [25, 22]
-                : mode === 'nip'
-                  ? [70, 52]
-                  : mode === 'edge'
-                    ? [124, 108]
-                    : mode === 'form'
-                      ? [276, 242]
-                      : mode === 'profile'
-                        ? q.form !== undefined && q.form >= landedAt
-                          ? [112, 104]
-                          : [206, 180]
-                        : mode === 'gather'
-                          ? [310, 268]
-                          : mode === 'nib'
-                            ? [30, 29]
-                            : mode === 'press'
-                              ? [293, 316]
-                              : mode === 'shoe'
-                                ? [115, 125]
-                                : mode === 'work'
-                                  ? [410, 405]
-                                  : mode === 'top'
-                                    ? [1370, 980]
-                                    : [1490, 1000]
+                : mode === 'draw'
+                  ? [96, 82]
+                  : mode === 'nip'
+                    ? [70, 52]
+                    : mode === 'edge'
+                      ? [124, 108]
+                      : mode === 'form'
+                        ? [276, 242]
+                        : mode === 'profile'
+                          ? q.form !== undefined && q.form >= landedAt
+                            ? [112, 104]
+                            : [206, 180]
+                          : mode === 'gather'
+                            ? [310, 268]
+                            : mode === 'nib'
+                              ? [30, 29]
+                              : mode === 'press'
+                                ? [293, 316]
+                                : mode === 'shoe'
+                                  ? [115, 125]
+                                  : mode === 'work'
+                                    ? [410, 405]
+                                    : mode === 'top'
+                                      ? [1370, 980]
+                                      : [1490, 1000]
     if (mode === 'feed') range.splice(0, 2, 470, 420)
     if (infeed && (mode === 'all' || mode === 'top'))
       range.splice(0, 2, mode === 'top' ? 1670 : 1790, 1050)
@@ -535,29 +547,31 @@ export function drawLine(
                       ? new T.Vector3(-540, -1020, 870)
                       : v === 'take'
                         ? new T.Vector3(670, -1020, 740)
-                        : v === 'nip'
-                          ? new T.Vector3(760, -1020, 335)
-                          : v === 'seal'
-                            ? new T.Vector3(-1020, -360, 385)
-                            : v === 'edge'
-                              ? new T.Vector3(99, -1180, 560)
-                              : v === 'form'
-                                ? new T.Vector3(790, -950, 495)
-                                : v === 'profile'
-                                  ? new T.Vector3(-950, -69, 77)
-                                  : v === 'gather'
-                                    ? new T.Vector3(-980, -570, 510)
-                                    : v === 'leaf'
-                                      ? new T.Vector3(-675, -1050, 555)
-                                      : v === 'nib'
-                                        ? new T.Vector3(250, -580, 620)
-                                        : v === 'press'
-                                          ? new T.Vector3(350, -510, 1180)
-                                          : v === 'top'
-                                            ? new T.Vector3(0, -0.01, 1450)
-                                            : v === 'shoe'
-                                              ? new T.Vector3(395, -820, 245)
-                                              : new T.Vector3(493, -1290, 750),
+                        : v === 'draw'
+                          ? new T.Vector3(780, -1150, 915)
+                          : v === 'nip'
+                            ? new T.Vector3(760, -1020, 335)
+                            : v === 'seal'
+                              ? new T.Vector3(-1020, -360, 385)
+                              : v === 'edge'
+                                ? new T.Vector3(99, -1180, 560)
+                                : v === 'form'
+                                  ? new T.Vector3(790, -950, 495)
+                                  : v === 'profile'
+                                    ? new T.Vector3(-950, -69, 77)
+                                    : v === 'gather'
+                                      ? new T.Vector3(-980, -570, 510)
+                                      : v === 'leaf'
+                                        ? new T.Vector3(-675, -1050, 555)
+                                        : v === 'nib'
+                                          ? new T.Vector3(250, -580, 620)
+                                          : v === 'press'
+                                            ? new T.Vector3(350, -510, 1180)
+                                            : v === 'top'
+                                              ? new T.Vector3(0, -0.01, 1450)
+                                              : v === 'shoe'
+                                                ? new T.Vector3(395, -820, 245)
+                                                : new T.Vector3(493, -1290, 750),
       )
     cam.zoom = 1
     orbit.update()

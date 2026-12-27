@@ -15,7 +15,11 @@ export const frontRod = 37
 export const relief = 0.005
 export function closingStop(i: number) {
   const q = sequence[foldedAt]
-  return { ...q, k: q.k + i, jawK: q.jawK + Math.min(i, fixedAt) }
+  return {
+    ...q,
+    k: q.k + i,
+    jawK: q.jawK + (i > fixedAt + response.spans ? i : Math.min(i, fixedAt)),
+  }
 }
 const n = 225,
   N = n * n

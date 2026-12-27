@@ -9,6 +9,8 @@ Track the four corners of a square through a complete fold. The first model is a
 
 Open `?mode=line&auto=1&run=1` to follow a sheet from the magazine through thickness screening, transfer, folding trials and pickup. The output is a test sheet. Petal closure, reverse forming and the beak remain unfinished. [Installed STEP and three trial STLs](public/line/A01.zip).
 
+Open `?mode=line&inspect=1&draw=1&run=1` for the [two-head traction trial](specs/DRAW.md). Four pairs of clamps follow the sheet. Each edge moves inward by 2.26 mm, leaving a 10.08 mm offset. The interlock prevents turnover. Suction and slip remain unverified. [Installed STEP and two fit-test STLs](public/line/B09-draw.zip).
+
 Add `&double=1` to try a [double pick](specs/FEEDER.md). A 144 μm reading blocks travel to the press. The virtual gauge uses the selected ply count. Real separation and sealing remain untested.
 
 Open `?mode=line&auto=1&seal=1` for the [side pickup preflight](specs/PREFORM.md). Both slides move 1.35 mm lower. Predicted local compression around the front lips ranges from 0.149 to 2.281 mm. Reset, set travel to 2.0 mm and select 直达侧吸 to see the stop before descent. Travel of 2.5 mm is assumed. Sealing remains untested. [Height gauge, travel and assemblies](public/line/B07.zip).

@@ -11,6 +11,8 @@
 
 打开 `?mode=line&auto=1&run=1`，看吸盘从纸仓取纸、测厚、送入 A 站，再到 B 站试折、C 站夹持取件。可直接快进到 B 站、移载或取件。输出是一张带折痕的试件。花瓣折压实、背面成形和折喙尚未完成。[整机 STEP、测厚叉与纸仓 STL](public/line/A01.zip)。
 
+打开 `?mode=line&inspect=1&draw=1&run=1` 看[双侧牵引](specs/DRAW.md)。两只软球头沿纸边向内拉，四对夹指跟随。每侧向中线靠近 2.26 mm，剩余边距 10.08 mm。第 9 步仍禁止翻面。吸力与打滑待实测。[含牵引模块的整机 STEP、导套和支架 STL](public/line/B09-draw.zip)。
+
 打开 `?mode=line&auto=1&double=1&run=1` 看[双张拦截](specs/FEEDER.md)。当测厚叉读到 144 μm 时，机器保持吸附，禁止送纸。厚度信号按提起的层数模拟，实际分张与密封待测。
 
 打开 `?mode=line&auto=1&seal=1` 看[侧吸头预检](specs/PREFORM.md)。两侧下调 1.35 mm，预折时整圈软唇预计压缩 0.149–2.281 mm。点复位，选 2.0 mm 再点「直达侧吸」，可看行程不足时如何在落头前停机。2.5 mm 为试算值，真实密封待测。[对高叉规、行程表和装配图](public/line/B07.zip)。

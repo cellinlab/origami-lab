@@ -7,7 +7,7 @@ import { closingFiles } from '../scripts/closing.ts'
 import { bridge, closingStop, frontGuide, frontRod, relief } from '../src/line/bridge.ts'
 import { foldedAt, sequence } from '../src/line/preform.ts'
 import { unpackForm } from '../src/line/preformSheet.ts'
-import { extendForm, strokes, inspect } from '../src/line/closing.ts'
+import { blocks as manifest, extendForm, strokes, inspect } from '../src/line/closing.ts'
 import { prime, branch, inspectedFrame, inspectionCourse } from '../src/line/inspection.ts'
 import { advanceRun, initial, virtualInput, logCSV } from '../src/line/controller.ts'
 
@@ -258,9 +258,10 @@ test('The rolling load bends the same material and reduces air on every fixed li
   const peak = prime(course, '', 'loaded')
   assert.equal(peak.pos, branch + touch + 145)
   assert.equal(peak.log.at(-1)?.roll?.reduction, best)
-  const bad = blocks.at(-1)!.slice(0)
+  const index = manifest.findIndex(([id]) => id === 'rollingLoad')
+  const bad = blocks[index].slice(0)
   new Int32Array(bad)[5]++
-  assert.throws(() => extendForm(base, [...blocks.slice(0, -1), bad]), /rolling seam/)
+  assert.throws(() => extendForm(base, blocks.with(index, bad)), /rolling seam/)
 })
 
 test('An insufficient force budget blocks entry even with valid positive feedback and fast-forward', () => {
@@ -274,4 +275,63 @@ test('An insufficient force budget blocks entry even with valid positive feedbac
   assert.equal(nipAt(held.pos - branch).y, punch.park)
   assert.equal(prime(course, 'P-368', 'peak').phase, 'tripped')
   assert.equal(prime(inspectionCourse(sheet, 0.95), '', 'loaded').pos, branch + touch + 145)
+})
+
+import { firstDraw, lastDraw } from '../src/line/closing.ts'
+import {
+  drawEnd,
+  drawCenter,
+  drawFrame,
+  drawGates,
+  dockDraw,
+  parkedDraw,
+} from '../src/line/draw.ts'
+import { withFeeder, feedEnd, weighAt } from '../src/line/feeder.ts'
+test('Vacuum fingers engage only after unloading. The existing four clamps track the same sheet', () => {
+  assert.equal(drawEnd, 32)
+  assert.equal(drawFrame(dockDraw).closing, firstDraw)
+  assert.deepEqual(drawCenter(sheet, 0), parkedDraw)
+  assert.deepEqual(drawCenter(sheet, 3), drawCenter(sheet, dockDraw))
+  assert.deepEqual(arm.parts(foldedAt, strokes), arm.parts(foldedAt, firstDraw))
+  assert.deepEqual(sheet.skin(sheet.last + strokes), sheet.skin(sheet.last + firstDraw))
+  assert.throws(() => inspect(sheet, firstDraw - 0.5), RangeError)
+  assert.throws(() => drawFrame(drawEnd + 0.01), RangeError)
+  for (let i = 0; i < drawEnd; i++) {
+    const q = inspectedFrame(branch + clear + i + 0.5, true)
+    assert.equal(q.pressStroke, clear)
+    assert.equal(q.drawStroke, i + 0.5)
+    assert.equal(q.closing, firstDraw + Math.max(0, i + 0.5 - dockDraw))
+    assert.equal(closingStop(q.closing!).angle, 0)
+    const p = inspect(sheet, q.closing!)
+    assert.ok(p.gap !== null && !p.pass)
+    assert.ok(p.rows.every((r) => r.passes.join() === '1,2,3,4'))
+    const a = drawCenter(sheet, i),
+      b = drawCenter(sheet, i + 1)
+    drawCenter(sheet, i + 0.5).forEach((v, j) => assert.ok(Math.abs(v - (a[j] + b[j]) / 2) < 1e-10))
+  }
+  const end = inspect(sheet, lastDraw)
+  assert.ok(Math.abs(end.gap! - 5.50138312) < 1e-7)
+  assert.ok(Math.abs(end.offset - 10.08021754) < 1e-7)
+  assert.equal(end.pass, false)
+})
+test('Traction never skips the caliper, roller return, pressure confirmation or final reject', () => {
+  const trial = inspectionCourse(sheet, 3, true)
+  const plan = withFeeder(trial)
+  const entry = prime(plan, '', 'draw')
+  assert.equal(entry.pos, feedEnd + branch + clear)
+  const result = advanceRun(entry, 1e6, virtualInput('', plan), plan)
+  assert.deepEqual(result, advanceRun(initial(), 1e6, virtualInput('', plan), plan))
+  assert.equal(result.phase, 'tripped')
+  assert.equal(result.pos, 1585)
+  assert.equal(result.log.at(-1)?.result, 'reject')
+  assert.match(logCSV(result, plan), /B09-Q,1585,sheet,.*reject,0,10\.080\d+,5\.501/)
+  for (const id of ['F-8', 'P-' + clear, ...drawGates.map(([i]) => 'D-' + i)]) {
+    const r = advanceRun(prime(plan, id, 'draw'), 1e6, virtualInput(id, plan), plan)
+    assert.equal(r.log.at(-1)?.id, id)
+    assert.equal(r.log.at(-1)?.result, 'timeout')
+    assert.equal(r.phase, 'tripped')
+  }
+  const double = prime(withFeeder(trial, 2), '', 'draw')
+  assert.equal(double.phase, 'tripped')
+  assert.equal(double.pos, weighAt)
 })

@@ -186,7 +186,11 @@ export function columns(path: Kami, k: number, first: number) {
   return scanColumns(point, k)
 }
 
-export function scanColumns(point: (id: number) => Vector3, k: number) {
+export function scanColumns(
+  point: (id: number) => Vector3,
+  k: number,
+  bands?: { x: number; faces: number[][] }[],
+) {
   const scan =
     k > nested.count
       ? recover
@@ -203,7 +207,7 @@ export function scanColumns(point: (id: number) => Vector3, k: number) {
                 : k > previous.count
                   ? feed
                   : rays
-  return scan.bands.map(({ x, faces }) => {
+  return (bands ?? scan.bands).map(({ x, faces }) => {
     const hits: { label: number; z: number }[] = []
     for (const [i, j, h, label] of faces) {
       const a = point(i),
