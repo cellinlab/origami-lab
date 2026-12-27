@@ -14,27 +14,17 @@ import {
 } from './sequence.ts'
 import { type Field } from './feed.ts'
 import { SequenceCut } from './SequenceCut.tsx'
+import { neckLessons } from './neckLessons.ts'
 import './body.css'
 import './wrap.css'
 import './sequence.css'
 
 const nodes = [
-  [0, '展开', '取出将来形成颈部的纸角。红带标出七道折痕的最终位置。'],
-  [24, '6 收拢', '沿角平分线合起两面。在这块纸上只有中缝转动。'],
-  [48, '7–8 预折', '先折正面的斜边。第 8 步的顶角在这块纸之外。'],
-  [72, '9 展开', '把正面斜边打开，回到收拢后的状态。'],
-  [96, '9 提角', '跟着正面提角，两侧向内收。画面只显示颈侧的一道回折，翼尖在画外。'],
-  [120, '10 背面预折', '在背面压出对应的折痕。'],
-  [144, '10 展开', '打开背面的预折。'],
-  [168, '10 提角', '背面的回折合起，正面保持不动。'],
-  [192, '11 收窄', '两层绕同一条轴翻转，外层随转角增加弯曲区的宽度。'],
-  [216, '12 背面收窄', '另一面重复收窄。第 13、14 步立尾时，这个纸角本身不增加折痕。'],
-  [240, '15 打开', '打开中缝，保留两边已经收窄的折痕。'],
-  [straight, '16 立颈', '把中缝反折，收成八层。颈根在画外，这里跟随纸角观察。'],
+  ...neckLessons,
   [folded, '17 预折', '转到 180°，保留宽弯曲区。黄带表示本次斜折的范围。'],
   [tight, '17 压紧', '角度保持 180°，逐渐收窄弯曲区。切到截面，观察里外两层。'],
   [tight + 24, '17 松开', '沿原来的几何路径返回。这里没有预测真实的卸载回弹。'],
-  [done, '17 展开', '预折已经展开。尚未在这个模型上把鹤喙翻入颈部。'],
+  [done, '17 展开', '预折已经展开。点「看开层内翻」查看跳过强压的路径。'],
 ] as const
 const pct = (v: number) => (100 * v).toFixed(2) + '%'
 const modes = ['立体', '侧面', '压痕截面'] as const
@@ -175,6 +165,9 @@ export function SequenceView({ data }: { data: Field }) {
             <span>局部 · 0.071 mm</span>
           </h2>
           <p>{nodes[now][2]}</p>
+          <a className="body-link" href="?mode=tuck">
+            看开层内翻，核对十六层 →
+          </a>
           <div className="seq-jumps">
             {[0, 24, 96, 168, 216, 240, straight, folded, tight].map((v, i) => (
               <button key={v} aria-pressed={k === v} onClick={() => jump(v)}>

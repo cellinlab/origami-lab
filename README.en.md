@@ -30,7 +30,11 @@ Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 (s
 
 ### Follow the same corner from flat stock to the beak precrease
 
-Open `?mode=sequence&step=9` during the lift or `?mode=sequence&cut=1` for the eight-ply cross-section. Compare frames 72–73 and 324–325 at the 2% screening threshold. The revised winding and mesh follow the tutorial direction and pass continuous collision checks across 252 distinct intervals on this crop. **The material screen fails.** Compression at the inner probe reaches 94.87% during forced tightening. The crop stops after opening the precrease, before the inside reverse. See the [motion, rejected mesh and reproduction steps](specs/SEQUENCE.md).
+Open `?mode=sequence&step=9` during the lift or `?mode=sequence&cut=1` for the eight-ply cross-section. Compare frames 72–73 and 324–325 at the 2% screening threshold. The revised winding and mesh follow the tutorial direction and pass continuous collision checks across 252 distinct intervals on this crop. **The material screen fails.** Compression at the inner probe reaches 94.87% during forced tightening. The control sequence stops after opening the precrease. See the [motion, rejected mesh and reproduction steps](specs/SEQUENCE.md).
+
+### Inspect the inside reverse
+
+Open `?mode=tuck`. Select 开中缝 to open the spine, press play and select 层序 to inspect the final stack. This branch releases the broad precrease without tightening it. The refined shell clears 60 additional continuous collision intervals. All 121 sampled lines find eight beak plies between two groups of four neck plies. Sliding the material reduces compression at one mid-surface probe from 60.64% to 21.28%. **The material screen still fails.** With fixed endpoints in the current neck patch, a 4.4 mm line must span at least 5.118 mm. This remains a local simulation without a physical test. See the [inside reverse, layer tracing and length bound](specs/TUCK.md).
 
 ### Test the petal and the beak in cross-section
 

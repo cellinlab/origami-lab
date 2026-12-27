@@ -24,6 +24,9 @@ if (mode === 'feed' || mode === 'sequence') {
         </p>,
       )
     })
+} else if (mode === 'tuck') {
+  root.render(<p role="status">正在追溯原纸和喙尖的层序…</p>)
+  import('./physics/TuckView.tsx').then(({ TuckView }) => root.render(<TuckView />))
 } else if (mode === 'wrap') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
 } else if (mode === 'petal') {

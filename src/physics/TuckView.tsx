@@ -1,0 +1,316 @@
+import { useMemo, useRef, useEffect, useState } from 'react'
+import { Play, Pause, SkipBack, SkipForward, ArrowLeft } from 'lucide-react'
+import { neckLessons } from './neckLessons.ts'
+import { straight, folded } from './sequence.ts'
+import { unfolded, opened, finish } from './tuckMesh.ts'
+import { flow, rootBound } from './tuckSlip.ts'
+import { straddle, station } from './tuckProbe.ts'
+import { tuckScene, tuckModel } from './tuckScene.ts'
+import './body.css'
+import './wrap.css'
+import './sequence.css'
+import './tuck.css'
+
+const nodes = [
+  ...neckLessons,
+  [folded, '17 宽预折', '把八层纸一起斜折到 180°。保留圆弧，跳过对照路线中的强压。'],
+  [unfolded, '17 展开', '沿斜折原路退回直颈，暂不计压痕残留和回弹。'],
+  [opened, '17 打开中缝', '把左右两叠摊开，每侧仍有四层。接下来颈部和喙尖沿中缝朝相反方向合拢。'],
+  [finish, '17 开层内翻', '同时合起两侧。橙色喙尖落到两叠青绿色颈纸之间，黄色标出交界附近的纸带。'],
+] as const
+const stops = [0, 96, straight, folded, unfolded, opened, 423, 438, finish]
+const labels = [
+  '原纸',
+  '9 提角',
+  '16 立颈',
+  '宽预折',
+  '展开',
+  '开中缝',
+  '内翻 ¼',
+  '内翻 ½',
+  '内翻终点',
+]
+const fixedPair = straddle(),
+  slidingPair = straddle((i) => flow(i).local)
+const floor = rootBound()
+const modes = ['立体', '近看', '层序']
+const pct = (v: number) => (100 * v).toFixed(2) + '%'
+function Section({ layers }: { layers: ReturnType<typeof tuckModel>['layers'] }) {
+  const y = (z: number) => 228 - 153 * z
+  return (
+    <div className="wrap-section seq-section tuck-cut">
+      <svg
+        viewBox="0 0 425 456"
+        role="img"
+        aria-label="内翻终点沿紫线的纸层分布，喙尖八层夹在上下两叠颈纸之间"
+      >
+        <path d="M102 5V451" stroke="#5c46a3" strokeWidth="2" />
+        {[-1, 0, 1].map((v) => (
+          <g key={v}>
+            <path d={`M92 ${y(v)}h10`} stroke="#5c46a3" strokeWidth="2" />
+            <text x="83" textAnchor="end" y={y(v) + 5}>
+              {v} mm
+            </text>
+          </g>
+        ))}
+        {layers.map(({ from, to, tip, sector }, i) => (
+          <g key={i}>
+            <rect
+              x="112"
+              width="151"
+              y={y(to)}
+              height={y(from) - y(to)}
+              fill={tip ? '#df6033' : '#177c75'}
+            />
+            <text fontSize="13" x="274" y={y((from + to) * 0.5) + 4}>
+              {sector}
+            </text>
+          </g>
+        ))}
+        {[
+          [0, 3],
+          [4, 11],
+          [12, 15],
+        ].map(([a, b]) => {
+          const top = y(layers[b].to),
+            bottom = y(layers[a].from)
+          return (
+            <g key={a}>
+              <path d={`M299 ${top}h8V${bottom}h-8`} fill="none" stroke="#857f78" />
+              <text x="319" y={(top + bottom) * 0.5 + 5} fontWeight="bold">
+                {a === 4 ? '喙尖 × 8' : '颈部 × 4'}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+      <small>纵向按实长比例 · 数字为原纸扇区编号</small>
+    </div>
+  )
+}
+export function TuckView() {
+  const model = useMemo(tuckModel, [])
+  const [k, set] = useState(finish),
+    [mode, choose] = useState(0),
+    [slip, move] = useState(true),
+    [playing, play] = useState(false)
+  const host = useRef<HTMLDivElement>(null),
+    view = useRef<ReturnType<typeof tuckScene> | null>(null)
+  const now = nodes.findIndex(([i]) => i >= k)
+  const prev = nodes[Math.max(0, now - 1)][0]
+  const next = nodes[Math.min(nodes.length - 1, now + Number(nodes[now][0] === k))][0]
+  const { local, fixed } = flow(Math.max(0, k - opened))
+  const point = slip ? local : fixed
+  const pair = slip ? slidingPair : fixedPair
+  const gap = Math.min(...model.layers.slice(1).map(({ from }, i) => from - model.layers[i].to))
+  useEffect(() => {
+    const v = tuckScene(host.current!, model)
+    view.current = v
+    return () => {
+      view.current = null
+      v.dispose()
+    }
+  }, [model])
+  useEffect(() => {
+    if (mode !== 2) view.current?.update(k, mode === 1, slip)
+  }, [k, mode, slip])
+  useEffect(() => {
+    if (!playing) return
+    if (k === finish) {
+      play(false)
+      return
+    }
+    const id = window.setTimeout(() => set(k + 1), k >= opened ? 65 : 35)
+    return () => clearTimeout(id)
+  }, [k, playing])
+  function jump(i: number) {
+    play(false)
+    set(i)
+    if (i !== finish) choose(0)
+  }
+  function start() {
+    if (playing) {
+      play(false)
+      return
+    }
+    if (k === finish) jump(straight)
+    play(true)
+  }
+  function select(i: number) {
+    if (i) jump(finish)
+    choose(i)
+    if (i === mode && i !== 2) view.current?.update(k, i === 1, slip, true)
+  }
+  return (
+    <main className="body-lab wrap-lab seq-lab tuck-lab">
+      <header>
+        <h1>
+          <img src="./crane.svg" alt="" />
+          折痕实验
+        </h1>
+        <nav>
+          <a href="?mode=petal">整纸提角</a>
+          <a href="?mode=tuck" aria-current="page">
+            喙尖内翻
+          </a>
+        </nav>
+        <a className="mode" href={'?step=' + Math.max(6, Number.parseInt(nodes[now][1]) || 6)}>
+          <ArrowLeft size={16} />
+          返回教程
+        </a>
+      </header>
+      <div className="body-workspace">
+        <div className="body-stage">
+          <div
+            ref={host}
+            className="body-canvas"
+            style={{ visibility: mode === 2 ? 'hidden' : 'visible' }}
+          />
+          {mode === 2 && <Section layers={model.layers} />}
+          <div className="body-tool modes">
+            {modes.map((label, i) => (
+              <button key={label} aria-pressed={mode === i} onClick={() => select(i)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="body-tool views-body">
+            <button onClick={() => jump(0)}>从头看</button>
+            <button onClick={() => jump(opened)}>开中缝</button>
+            <button onClick={() => jump(finish)}>终点</button>
+          </div>
+          <div className="body-controls">
+            <small>
+              {nodes[now][1]} ·{' '}
+              {mode === 2
+                ? '沿紫线从下往上读'
+                : k === finish
+                  ? '紫线为层序测线，可拖动旋转'
+                  : '拖动旋转，滚轮缩放'}
+            </small>
+            <div>
+              <button onClick={() => jump(prev)} disabled={!k} aria-label="上一个动作">
+                <SkipBack size={15} />
+              </button>
+              <button onClick={start} aria-label={playing ? '暂停' : '播放'}>
+                {playing ? <Pause size={18} /> : <Play size={18} />}
+              </button>
+              <button onClick={() => jump(next)} disabled={k === finish} aria-label="下一个动作">
+                <SkipForward size={15} />
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={finish}
+                value={k}
+                aria-label="内翻进度"
+                onChange={(e) => jump(e.currentTarget.valueAsNumber)}
+              />
+              <b>
+                {k} / {finish}
+              </b>
+            </div>
+          </div>
+        </div>
+        <div className="body-readings" role="complementary" aria-label="内翻检查">
+          <h2>
+            {nodes[now][1]}
+            <span>纸角 · 0.071 mm</span>
+          </h2>
+          <p>{k === 0 ? '截取将来形成颈部的纸角，橙色部分将翻成喙尖。' : nodes[now][2]}</p>
+          <div className="seq-jumps">
+            {stops.map((v, i) => (
+              <button key={v} aria-pressed={v === k} onClick={() => jump(v)}>
+                {labels[i]}
+              </button>
+            ))}
+          </div>
+          {k === finish && (
+            <>
+              <h3>
+                终点 · {model.layers.length} 层{' '}
+                <button className="measure-toggle" onClick={() => select(mode === 2 ? 1 : 2)}>
+                  {mode === 2 ? '看测线' : '看层序'}
+                </button>
+              </h3>
+              <div className="tuck-sectors">
+                {model.layers.map(({ tip, sector }, i) => (
+                  <b key={i} className={tip ? 'bill' : ''}>
+                    {sector}
+                  </b>
+                ))}
+              </div>
+              <small>
+                沿紫线从 −z 到 +z 读原纸扇区。测线位置为 ({station.join(', ')}) mm，线上最小层间隙{' '}
+                {(gap * 1000).toFixed(1)} μm。
+              </small>
+            </>
+          )}
+          {k >= opened && (
+            <>
+              <h3>中缝两侧的变形</h3>
+              <div className="wrap-choices">
+                <button onClick={() => move(false)} aria-pressed={!slip}>
+                  固定纸面标记
+                </button>
+                <button onClick={() => move(true)} aria-pressed={slip}>
+                  允许横向错动
+                </button>
+              </div>
+              <div className="body-line">
+                喙与直颈的夹角<b>{((fixed.turn * 180) / Math.PI).toFixed(2)}°</b>
+              </div>
+              <div className="body-line">
+                喙侧横向压缩
+                <b className={point.compression > 0.02 ? 'body-risk' : ''}>
+                  {pct(point.compression)}
+                </b>
+              </div>
+              <div className="body-line">
+                颈侧横向伸长
+                <b className={point.stretch > 0.02 ? 'body-risk' : ''}>{pct(point.stretch)}</b>
+              </div>
+              <small>
+                沿中缝从交点向两端各量 6 mm。读数取中面，立体图的白点追踪中缝两旁各 0.75 mm
+                的原纸位置，可透视。
+              </small>
+            </>
+          )}
+          <div className="seq-threshold">
+            <div>
+              <span>{slip ? '错动' : '固定'}时喙侧越过 2%</span>
+              {pair.map((i, j) => (
+                <button
+                  key={i}
+                  aria-label={'喙侧压缩超限' + (j ? '后' : '前')}
+                  aria-pressed={k === i}
+                  onClick={() => jump(i)}
+                >
+                  {i}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="body-note">
+            <b>材料检查未通过</b>
+            {k === finish && (
+              <p>
+                保持颈侧曲面和两端位置，中面上原长 {floor.width} mm 的横线至少要走{' '}
+                {floor.length.toFixed(3)} mm。即使重新分配错动，也有位置要伸长至少{' '}
+                {(Math.floor(floor.strain * 1000) / 10).toFixed(1)}%。
+              </p>
+            )}
+            <p>
+              这块纸角的内翻运动未检出穿透，但局部变形过大。2%
+              是试算线，真纸极限待测。画面省略纸尖最末 3 mm 和身体，不能据此验收整张纸。
+            </p>
+          </div>
+          <div className="wrap-links">
+            <a href="?mode=sequence&cut=1">对照强压路径</a>
+            <a href="?mode=petal">看第 9 步整纸</a>
+          </div>
+        </div>
+      </div>
+    </main>
+  )
+}

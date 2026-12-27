@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
   read(m);
   read(k);
   int lo = std::stoi(argv[2]), hi = std::stoi(argv[3]);
-  if (n != 73502 || m != 147000 || lo < 0 || hi > k || lo >= hi)
+  if (!((n == 73502 && m == 147000) || (n == 116729 && m == 233454)) || lo < 0 || hi > k || lo >= hi)
     return 2;
   Mesh mesh;
   mesh.faces.resize(m);

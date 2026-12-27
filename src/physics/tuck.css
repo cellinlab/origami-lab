@@ -1,0 +1,33 @@
+.tuck-cut svg {
+  fill: #3d3831;
+  width: min(100%, 540px);
+}
+.tuck-sectors {
+  display: flex;
+  gap: 2px;
+}
+.tuck-sectors b {
+  flex: 1;
+  min-width: 0;
+  background: #d9eeea;
+  color: #12645c;
+  text-align: center;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.tuck-sectors .bill {
+  background: #ffe7d6;
+  color: #a13d26;
+}
+.tuck-lab .body-readings p {
+  margin: 0.4em 0;
+}
+.tuck-lab .body-note p {
+  margin-bottom: 0;
+}
+@media (max-width: 380px) {
+  .tuck-lab nav a:first-child {
+    display: none;
+  }
+}
