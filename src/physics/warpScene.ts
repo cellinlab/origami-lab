@@ -16,9 +16,9 @@ import { rig } from './rig.ts'
 import { axialSign } from './wrap.ts'
 import { spinePlane } from './spineProbe.ts'
 import type { WrapMap } from './spineMesh.ts'
-import { type warpMesh } from './warpMesh.ts'
+import type { Lab } from './warpLayers.ts'
 
-export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
+export function warpScene(host: HTMLElement, lab: Lab) {
   const { mesh, scene, camera, center, controls, fit, recenter, dispose } = rig(host)
   mesh.scale.x = axialSign
   mesh.geometry.dispose()

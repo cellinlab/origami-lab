@@ -50,7 +50,7 @@ export function neck(pitch: number, extended = false) {
   // Positive material angles start at the corner bisector. The second
   // half mirrors z but retains the *same* through-thickness coordinate.
   function ring(r: number) {
-    if (!(extended && pitch <= 0.1 ? r >= 2.98 && r <= 63.01 : r >= bore && r <= end))
+    if (!(extended && pitch <= 0.12 ? r >= 2.98 && r <= 63.01 : r >= bore && r <= end))
       throw RangeError('paper radius')
     const cuts = [0]
     for (let j = 0; j < 4; j++) {

@@ -1,0 +1,70 @@
+.space-pair,
+.space-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.space-steps button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  color: #176765;
+  background: #eef6f3;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.space-steps button:disabled {
+  opacity: 0.45;
+}
+.space-steps {
+  margin-top: 6px;
+}
+.space-arc {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.space-arc svg {
+  width: 100%;
+  display: block;
+  background: #faf8f5;
+  isolation: isolate;
+}
+.space-arc div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 7px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.space-arc strong:not(.body-risk) {
+  color: #175e56;
+}
+.space .body-readings p {
+  font-size: 12px;
+  line-height: 1.65;
+}
+.space .warp-steps {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.space .warp-steps button {
+  white-space: nowrap;
+}
+.space .body-readings a {
+  color: #175e56;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 375px) {
+  .space .body-tool button {
+    font-size: 11px;
+    padding: 6px 3px;
+  }
+  .body-lab.space nav a {
+    font-size: 11px;
+  }
+}

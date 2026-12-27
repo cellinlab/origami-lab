@@ -1,13 +1,19 @@
-import { loadCarrier, loadFlow } from './readReform.ts'
+import { loadSpace, loadCarrier, loadFlow } from './readReform.ts'
 import { history, fieldAt, sourceAt, type Point } from '../../src/physics/warp.ts'
 import { trials } from '../../src/physics/warpLaw.ts'
-import { station } from '../../src/physics/warpLayers.ts'
+import { station, targets } from '../../src/physics/warpLayers.ts'
 import { warpMesh } from '../../src/physics/warpMesh.ts'
 import { writeFileSync, mkdirSync } from 'node:fs'
+import { spaceMesh } from '../../src/physics/space.ts'
+const wide = process.argv.includes('--space')
 const adjust = process.argv.includes('--carrier')
-const root = adjust ? '.work/sequence/carrier/' : '.work/sequence/ply/'
+const root = wide
+  ? '.work/sequence/space/'
+  : adjust
+    ? '.work/sequence/carrier/'
+    : '.work/sequence/ply/'
 mkdirSync(root, { recursive: true })
-const f = adjust ? loadCarrier() : loadFlow(),
+const f = wide ? loadSpace() : adjust ? loadCarrier() : loadFlow(),
   s = history(trials[1], f)
 type Vec = [number, number, number]
 // Higher resolution at the reverse fold. The 1/n² factor preserves
@@ -50,16 +56,19 @@ for (let k = 5; k <= 60; k += 5) {
 }
 
 // Keep the material sector labels stable at the terminal section.
-const rays = station(warpMesh(f), true)
+const rays = station(wide ? spaceMesh(f) : warpMesh(f), true)
 const near = []
 for (const t of [null, ...trials]) {
   const stage = history(t ?? trials[0], f)[468]
   for (const { hits } of rays)
-    for (const { source } of hits) {
+    for (const [i, { source }] of hits.entries()) {
       const p = sourceAt(stage, source, !!t)
       const angle = (Math.atan2(p.y, p.x) * 16) / Math.PI
       const margin = (Math.hypot(p.y, p.x) * Math.abs(angle - Math.round(angle)) * Math.PI) / 16
-      if (margin < 0.3) near.push([p.x, Math.abs(p.y), margin])
+      if (wide) {
+        if (margin < 0.65)
+          near.push([p.x, Math.abs(p.y), Math.abs(Number(targets[1][i >> 1]) - 4.5) - 0.5])
+      } else if (margin < 0.3) near.push([p.x, Math.abs(p.y), margin])
     }
 }
 console.log(near.length, Math.min(...near.map((v) => v[2])))

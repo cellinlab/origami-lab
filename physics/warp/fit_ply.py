@@ -77,6 +77,7 @@ def build(
     alpha=35,
     beta=18000,
     bias=6,
+    wide=False,
 ):
     x, y, Q = adaptive(ds, 60)[:3]
     _, A, B, _, C, D = basis(x, y, pitch)
@@ -88,7 +89,31 @@ def build(
         halo = halo + np.exp(-d)
     W = guide * halo
     R = sp.eye(n) * reg / ds**2
-    if rays:
+    # For the wider packet constrain the two actual sector boundaries.
+    # Each signed distance is affine in the inverse displacement.
+    if wide:
+        pad, prec = 0.012, 0.08
+        data = np.unique(np.array(json.loads((root / "near.json").read_text())), axis=0)
+        x, y, j = data.T
+        F, *_, G, _, _ = basis(x, y, pitch)
+        t1, t2 = j * np.pi / 16, (j + 1) * np.pi / 16
+        K = sp.vstack(
+            [
+                F.multiply(np.sin(t1)[:, None]) - G.multiply(np.cos(t1)[:, None]),
+                G.multiply(np.cos(t2)[:, None]) - F.multiply(np.sin(t2)[:, None]),
+            ]
+        ).tocsr()
+        limit = (
+            np.r_[y * np.cos(t1) - x * np.sin(t1), x * np.sin(t2) - y * np.cos(t2)]
+            - pad
+        )
+        keep = limit < 0.5
+        K = K[keep]
+        KT = K.T
+        limit = limit[keep]
+        extra = K.T @ K
+        Aineq = K
+    elif rays:
         data = np.array(json.loads((root / "near.json").read_text()))
         p, q, margin0 = data.T
         F, *_, G, _, _ = basis(p, q, pitch)
@@ -102,7 +127,10 @@ def build(
         + 2 * H.T @ H.multiply(Q[:, None])
     )
     M = splu(
-        (K + D.T @ D.multiply((W * Q)[:, None]) + R).tocsc(), permc_spec="MMD_AT_PLUS_A"
+        (
+            K + (prec * extra if wide else 0) + D.T @ D.multiply((W * Q)[:, None]) + R
+        ).tocsc(),
+        permc_spec="MMD_AT_PLUS_A",
     )
 
     R = R.tocsr()
@@ -156,6 +184,10 @@ def build(
                 + CT @ (b0 * ia + c1 * ib)
                 + DT @ (b0 * ic + c1 * id)
             )
+            if wide:
+                violation = np.maximum(Aineq @ w - limit - pad * (1 - k / 60), 0)
+                value += 0.5 * rays * (violation @ violation)
+                der += rays * (KT @ violation)
             return value, der
 
         w = np.zeros(n)
@@ -191,6 +223,8 @@ def build(
                     break
                 length *= 0.5
             else:
+                if wide and np.linalg.norm(g) < 1e-4:
+                    break
                 raise ArithmeticError("line search failed")
             s = v - w
             y = b - g
@@ -205,21 +239,39 @@ def build(
     return solve
 
 
+def space_step(k):
+    global root
+    root = Path(".work/sequence/space")
+    solve = build(guide=5, rays=2400, alpha=20, beta=4000, bias=420, wide=True)
+    return solve(k, 450)
+
+
 if __name__ == "__main__":
+    wide = "--space" in sys.argv
     carrier = "--carrier" in sys.argv
     if carrier:
         root = Path(".work/sequence/carrier")
-    solve = (
-        build(guide=120, rays=65, alpha=20, beta=4000, bias=60) if carrier else build()
-    )
     data = bytearray()
-    for k in range(5, 61, 5):
-        x = solve(k, 410) if carrier else solve(k)
+    if wide:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max_workers=6) as pool:
+            values = list(pool.map(space_step, range(5, 61, 5)))
+    else:
+        solve = (
+            build(guide=120, rays=65, alpha=20, beta=4000, bias=60)
+            if carrier
+            else build()
+        )
+        values = [solve(k, 410) if carrier else solve(k) for k in range(5, 61, 5)]
+    for x in values:
         w = np.round(x * 2**15).astype("<i2")
         if not np.max(abs(x - w / 2**15)) <= 2**-16:
             raise ArithmeticError("quantization")
         data.extend(w.tobytes())
-    path = Path("public/physics") / ("carrierSlip.bin" if carrier else "interply.bin")
+    path = Path("public/physics") / (
+        "spaceSlip.bin" if wide else "carrierSlip.bin" if carrier else "interply.bin"
+    )
     print(hashlib.sha256(data).hexdigest())
     if "--write" in sys.argv:
         path.write_bytes(data)

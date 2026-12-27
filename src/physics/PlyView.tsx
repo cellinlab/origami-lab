@@ -258,6 +258,7 @@ export function PlyView({
           <a href="?mode=warp&slip=1" aria-current="page">
             内翻
           </a>
+          <a href="?mode=warp&space=1">放宽折痕</a>
         </nav>
         <a className="mode" href="?step=17">
           <ArrowLeft size={16} />

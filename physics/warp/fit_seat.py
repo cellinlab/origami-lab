@@ -47,8 +47,11 @@ def basis(r, t, n):
     return U, L, A, B, C, D
 
 
+root = Path(".work/sequence")
+
+
 def data(run, first, last):
-    P = np.array(json.loads(Path(f".work/sequence/seat{60 * run}.json").read_text()))[
+    P = np.array(json.loads((root / f"seat{60 * run}.json").read_text()))[
         first : 101 - last
     ]
     sectors = np.tile([0, 0, 3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0], len(P))
@@ -177,11 +180,16 @@ def solve(run, first=0, last=0, guard=0, center=0):
 if __name__ == "__main__":
     # For the limited path, constrain the interior rays and additionally
     # guard the transverse component along four instrumented lines.
-    result = {
-        "limited": [solve(0, 7, 4, 0.014, 0), solve(1, 8, 4, 0.0032, 0.0018)],
-        "full": [solve(0), solve(1)],
-    }
-    dst = Path("src/physics/seat.json")
+    if "--space" in sys.argv:
+        root /= "space"
+        result = [solve(0), solve(1)]
+        dst = Path("src/physics/spaceSeat.json")
+    else:
+        result = {
+            "limited": [solve(0, 7, 4, 0.014, 0), solve(1, 8, 4, 0.0032, 0.0018)],
+            "full": [solve(0), solve(1)],
+        }
+        dst = Path("src/physics/seat.json")
     if "--write" in sys.argv:
         dst.write_text(json.dumps(result, indent=2) + "\n")
     if json.loads(dst.read_text()) != result:

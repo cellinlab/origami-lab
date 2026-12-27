@@ -10,8 +10,8 @@ import { spine } from './spine.ts'
 import { h, apron, relax, type Stock, type Result } from './warpLaw.ts'
 const { abs, min, max } = Math
 export type Point = { x: number; y: number; z: number }
-function bands(step: number) {
-  const { plus, minus } = assembly(step)
+function bands(step: number, pitch?: number) {
+  const { plus, minus } = assembly(step, pitch)
   const mirrored = minus
     .slice(1)
     .reverse()
@@ -30,14 +30,14 @@ export function history(stock: Stock, flow?: Reform, seat?: Seat, slip?: Slip) {
     const index = part === 'first' ? step : part === 'second' ? 168 : 144
     // Even on the reverse arc, prescribe the reference circular
     // fold's shear history. This is not a new force equilibrium.
-    const supports = bands(index)
+    const supports = bands(index, flow?.pitch)
     // Freeze old-crease slip during superposed bending. The reduced
     // straight-section energy does not describe those extra curvatures.
     const update = part === 'first' || step === 0
     if (update) states = supports.map((b, i) => relax(b, stock, states[i]?.u ?? 0))
     return {
       flow,
-      seat: motion(frame, seat),
+      seat: motion(frame, seat ?? (flow?.pitch ? 'full' : undefined), flow?.pitch),
       interply: part === 'tuck' && step ? slip?.frame(step) : undefined,
       frame,
       index,
@@ -78,6 +78,9 @@ function ramp(t: number) {
 export function sectionSlip(stage: Stage, b: Zone, l: number) {
   const s = abs(l)
   const base = b.u * longitudinal(l)
+  // The wide packet has different tangent lines. Use a fixed shear
+  // fraction only where the seven full 1 mm aprons remain disjoint.
+  if (stage.flow?.pitch) return [base * 0.22, apron] as const
   if (!stage.flow?.adaptive || stage.part !== 'tuck' || !stage.step || b.nx === 0)
     return [base, apron] as const
   const width = max(0.05, min(apron, 0.085 * (s - 2.35)))
@@ -110,7 +113,7 @@ export function sourceAt(stage: Stage, p: Point, active: boolean) {
   return stage.interply?.label(mark) ?? stage.seat?.shift?.label(mark) ?? mark
 }
 export function fieldAt(stage: Stage) {
-  const at = assembly(stage.index).at
+  const at = assembly(stage.index, stage.flow?.pitch).at
   const map =
     stage.part === 'tuck'
       ? (stage.flow?.wrap(stage.step) ?? spine(inclination(stage.step)).map)
@@ -125,7 +128,7 @@ export function fieldAt(stage: Stage) {
     const q = active ? relabel(stage, moved) : moved
     if (stage.seat) return stage.seat.at(q)
     if (map) {
-      const [x, y, z] = project(...transport(map, director(q), 2 * h))
+      const [x, y, z] = project(...transport(map, director(q, undefined, at), 2 * h))
       return { x, y, z }
     }
     const v = at(q.x, q.y, q.z)

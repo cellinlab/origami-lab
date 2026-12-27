@@ -1,0 +1,315 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { clearance, pitch, spaceMesh, spaced, spaceHash, spaceSlipHash } from './space.ts'
+import { interply, type Slip } from './interply.ts'
+import type { Reform } from './reform.ts'
+import { history } from './warp.ts'
+import { trials } from './warpLaw.ts'
+import { warpScene } from './warpScene.ts'
+import { materialLine, middleChord, skinGauges } from './warpProbe.ts'
+import { opened, finish } from './tuckMesh.ts'
+import './ply.css'
+import './space.css'
+
+export async function loadSpace(
+  flow: Reform,
+  read: (name: string, hash: string) => Promise<ArrayBuffer>,
+) {
+  const [shape, slip] = await Promise.all([
+    read('space', spaceHash),
+    read('spaceSlip', spaceSlipHash),
+  ])
+  return { flow: spaced(flow, shape), slip: interply(slip, false) }
+}
+
+const stops = [
+  [0, '平纸'],
+  [24, '对折'],
+  [48, '预折'],
+  [72, '还原'],
+  [96, '9 提角'],
+  [120, '背面预折'],
+  [144, '背面还原'],
+  [168, '10 背面'],
+  [192, '11 收窄'],
+  [216, '12 背面'],
+  [240, '15 打开'],
+  [264, '16 合颈'],
+  [324, '17 预折'],
+  [384, '17 展开'],
+  [408, '17 开缝'],
+  [468, '17 内翻'],
+] as const
+const depths = ['内表面', '中面', '外表面']
+const micro = (mm: number) => (1000 * mm).toFixed(2)
+function Arc({ rejected }: { rejected: boolean }) {
+  const { arc, angle, gap } = clearance(rejected)
+  const y = arc.joint[1]
+  // Centre lines with their real 72 µm stroke, looking down the axis.
+  const points = Array.from({ length: 401 }, (_, i) => arc.curve(i * 0.001, 0))
+  const line = Array.from({ length: 201 }, (_, i) => {
+    const a = (Math.PI * i) / 200
+    return [pitch * (1 - 0.5 * Math.cos(a)), y - pitch * 0.5 * Math.sin(a)]
+  })
+  const pt = ([x, y]: number[]) => [x * 1000, -y * 1000].join(',')
+  const q = arc.r + 0.036 + gap / 2
+  const [cx, cy] = [q * Math.sin(angle) * 1000, (arc.r - q * Math.cos(angle)) * 1000]
+  return (
+    <div className="space-arc">
+      <svg
+        viewBox={[cx - 47, cy - 27, 94, 54].join(' ')}
+        role="img"
+        aria-label={rejected ? '合颈时两层相交' : '合颈时两层分开'}
+      >
+        <polyline points={points.map(pt).join(' ')} stroke="#649f94" fill="none" strokeWidth={72} />
+        <polyline
+          points={line.map(pt).join(' ')}
+          stroke="#ea9866"
+          fill="none"
+          strokeWidth={72}
+          style={{ mixBlendMode: 'multiply' }}
+        />
+        <circle
+          cx={cx}
+          cy={cy}
+          r={10}
+          stroke={rejected ? '#922d21' : '#004f48'}
+          strokeWidth=".65"
+          fill="none"
+          strokeDasharray="2 1.5"
+        />
+      </svg>
+      <div>
+        <small>{rejected ? '改前 · 重叠' : '改后 · 净空'}</small>
+        <strong className={rejected ? 'body-risk' : ''}>{micro(Math.abs(gap))} μm</strong>
+      </div>
+    </div>
+  )
+}
+export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
+  const lab = useMemo(() => spaceMesh(flow), [flow])
+  const stages = useMemo(() => history(trials[1], flow, 'full', slip), [flow, slip])
+  const lines = useMemo(() => skinGauges(stages[opened]), [stages])
+  const [k, set] = useState(() =>
+      new URLSearchParams(location.search).get('step') === '9' ? 96 : opened,
+    ),
+    [depth, choose] = useState(2),
+    [mode, look] = useState(5),
+    [playing, play] = useState(false)
+  const host = useRef<HTMLDivElement>(null),
+    view = useRef<ReturnType<typeof warpScene> | null>(null)
+  const values = useMemo(
+    () =>
+      lines.map((line) => ({
+        chord: middleChord(stages[k], line),
+        curve: materialLine(stages[k], line),
+        length: materialLine(stages[k], line, true, 1024).total,
+      })),
+    [stages, lines, k],
+  )
+  const { chord, curve } = values[depth]
+  const stop = stops.filter(([i]) => i <= k).at(-1)!
+  const at = stops.indexOf(stop)
+  const action = k === stop[0] ? stop[1] : stops[at + 1][1]
+  const jump = (i: number) => {
+    play(false)
+    set(i)
+  }
+  useEffect(() => {
+    const rig = warpScene(host.current!, lab)
+    view.current = rig
+    return () => {
+      view.current = null
+      rig.dispose()
+    }
+  }, [lab])
+  useEffect(() => {
+    const grid =
+      mode === 5
+        ? Array.from({ length: 17 }, (_, i) =>
+            i % 8 === 0
+              ? values[i / 8].curve.points
+              : materialLine(stages[k], { ...lines[1], z: lines[0].z * (1 - i / 8) }).points,
+          )
+        : undefined
+    view.current?.update(
+      k,
+      chord.ends,
+      mode,
+      undefined,
+      undefined,
+      curve.points,
+      true,
+      undefined,
+      grid,
+    )
+  }, [mode, k, stages, values, lines, chord, curve])
+  useEffect(() => {
+    if (!playing) return
+    if (k === finish) {
+      play(false)
+      return
+    }
+    const id = window.setTimeout(() => set(k + 1), 55)
+    return () => clearTimeout(id)
+  }, [k, playing])
+  return (
+    <main className="body-lab warp ply space">
+      <header>
+        <h1>
+          <img src="./crane.svg" alt="" />
+          折纸实验室
+        </h1>
+        <nav>
+          <a href="?mode=warp&slip=1&skin=1">84 μm</a>
+          <a aria-current="page" href="?mode=warp&space=1">
+            120 μm
+          </a>
+        </nav>
+        <a className="mode" href={k <= 144 ? '?step=9' : '?step=17'}>
+          <ArrowLeft size={16} />
+          返回教程
+        </a>
+      </header>
+      <div className="body-workspace">
+        <div className="body-stage">
+          <div className="body-canvas" ref={host} />
+          <div className="body-tool modes">
+            {depths.map((name, i) => (
+              <button key={i} aria-pressed={depth === i} onClick={() => choose(i)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="body-tool views-body">
+            {(
+              [
+                ['全景', 0],
+                ['近看', 1],
+                ['截面', 5],
+              ] as const
+            ).map(([name, i]) => (
+              <button
+                key={i}
+                aria-pressed={mode === i}
+                onClick={() => {
+                  look(i)
+                  view.current?.aim(i === 5 ? 6 : i)
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="body-controls">
+            <small>拖动旋转 · 滚轮缩放 · 橙线跟随{depths[depth]}</small>
+            <div>
+              <button
+                aria-label={playing ? '暂停' : '播放'}
+                onClick={() => {
+                  if (k === finish) set(0)
+                  play(!playing)
+                }}
+              >
+                {playing ? <Pause size={17} /> : <Play size={17} />}
+              </button>
+              <button disabled={!k} aria-label="上一帧" onClick={() => jump(k - 1)}>
+                <ChevronLeft size={16} />
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={finish}
+                value={k}
+                aria-label="折叠进度"
+                onChange={(e) => jump(+e.target.value)}
+              />
+              <button disabled={k === finish} aria-label="下一帧" onClick={() => jump(k + 1)}>
+                <ChevronRight size={16} />
+              </button>
+              {k} / {finish}
+            </div>
+          </div>
+        </div>
+        <div role="complementary" className="body-readings">
+          <h2>
+            放宽折痕<span>纸厚 72 μm</span>
+          </h2>
+          <div className="body-line">
+            <span>层距 84 → 120 μm</span>
+            <strong>颈部裁片 · {action}</strong>
+          </div>
+          <div className="warp-steps">
+            {stops.map(([i, v]) => (
+              <button aria-pressed={k === i} key={i} onClick={() => jump(i)}>
+                {v}
+              </button>
+            ))}
+          </div>
+          <div className="space-steps">
+            <button disabled={!k} onClick={() => jump(stops[at - (k === stop[0] ? 1 : 0)][0])}>
+              <ChevronLeft size={14} />
+              上一步
+            </button>
+            <button disabled={k === finish} onClick={() => jump(stops[at + 1][0])}>
+              下一步
+              <ChevronRight size={14} />
+            </button>
+          </div>
+          <h3>
+            旧折痕里的三条线<span>原长 {micro(chord.length)} μm</span>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>第 {k} 帧</th>
+                <th>沿纸长 μm</th>
+                <th>长度变化</th>
+              </tr>
+            </thead>
+            <tbody>
+              {values.map(({ chord: c, length }, i) => {
+                const e = 100 * (length / c.length - 1)
+                return (
+                  <tr key={i} className={i === depth ? 'ply-current' : ''}>
+                    <th>{depths[i]}</th>
+                    <td>{micro(length)}</td>
+                    <td className={Math.abs(e) > 2 ? 'body-risk' : ''}>
+                      {e >= 0.05 ? '+' : ''}
+                      {(Math.abs(e) < 0.05 ? 0 : e).toFixed(1)}%
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          <div className="body-note">
+            <b>仍超出 ±2% 试算线</b>
+            <br />第 9 步提角时，这道折痕的外表面就要拉长 60%。放宽前是
+            85.7%。两次量的是各自的完整折带。
+          </div>
+          <h3>
+            合颈处的干涉<span>第 264 帧 · 局部放大</span>
+          </h3>
+          <div className="space-pair">
+            <Arc rejected />
+            <Arc rejected={false} />
+          </div>
+          <p>绿色是中缝，橙色是回折边。缩短反弧后，裁片的 288 段独立运动通过两套连续碰撞检查。</p>
+          <p>原纸上另取一条 5 mm 中面测线。预折到底时，分成 8192 段后最紧的一小段要拉长 9.4%。</p>
+          <h3>
+            层序检查<span>当前路径</span>
+          </h3>
+          <p>
+            第 9 步在局部窗口由两层叠到三层。第 17 步预折的 101 条线都穿过预期的八层，内翻终点的 121
+            条线都穿过预期的十六层。
+          </p>
+          <p>
+            这里只跟踪原纸的 13.82%。位移由程序指定，未验证受力和实际纸张的回弹。
+            <a href="?mode=kami&layers=1">查看第 9 步整纸仍缺的折边</a>
+          </p>
+        </div>
+      </div>
+    </main>
+  )
+}

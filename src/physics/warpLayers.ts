@@ -6,7 +6,7 @@ import { type warpMesh } from './warpMesh.ts'
 import { finish } from './tuckMesh.ts'
 
 export const targets = ['41236785', '4123321458766785'] as const
-type Lab = ReturnType<typeof warpMesh>
+export type Lab = ReturnType<typeof warpMesh> | ReturnType<typeof import('./space.ts').spaceMesh>
 // Stabilise the rotating section for both the display and the ray test.
 export function sectionFrame(pre: number) {
   const at = drive(pre / knots)
@@ -30,7 +30,7 @@ export function sectionFrame(pre: number) {
   return { local, global }
 }
 
-export function station(mesh: Lab, end: boolean, pre = 0) {
+export function station(mesh: Lab, end: boolean, pre = 0, staggered = false) {
   if (!Number.isInteger(pre) || pre < 0 || pre > knots || (end && pre))
     throw RangeError('invalid section')
   const { positions, faces } = mesh.frame(end ? finish : 264 + pre)
@@ -131,6 +131,14 @@ export function station(mesh: Lab, end: boolean, pre = 0) {
     hits.sort((x, y) => x.depth - y.depth)
     return { a, b, hits, regular, pre, end }
   }
+  // Additional rays between the registration samples, never used
+  // to fit the precrease or reverse-fold material maps.
+  if (staggered)
+    return end
+      ? Array.from({ length: 400 }, (_, i) =>
+          line(A + (Math.floor(i / 20) - 9.5) * 0.005, B + ((i % 20) - 9.5) * 0.005),
+        )
+      : Array.from({ length: 200 }, (_, i) => line(c * (0.1 + (i + 0.5) * 0.015), 0))
   return end
     ? Array.from({ length: 121 }, (_, i) =>
         line(A + (Math.floor(i / 11) - 5) * 0.01, B + ((i % 11) - 5) * 0.01),

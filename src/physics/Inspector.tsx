@@ -77,6 +77,11 @@ export function Inspector({
             )
           )}
           {(step === 9 || step === 17) && (
+            <a className="body-link" href={'?mode=warp&space=1&step=' + step}>
+              查看 72 μm 裁片与合颈处的碰撞修正 →
+            </a>
+          )}
+          {(step === 9 || step === 17) && (
             <a className="body-link" href={'?mode=kami&step=' + step}>
               对照 71 与 72 μm 的纸面变形 →
             </a>

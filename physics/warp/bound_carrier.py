@@ -34,7 +34,7 @@ def radius(p):
     return np.sqrt(np.max(np.sum(p * p, axis=-1), axis=(1, 2, 3)))
 
 
-def check(q, depth=0):
+def check(q, depth=0, offset=0.163):
     # Work in local unit-cell coordinates. Uniform subdivisions affect
     # both squared tangent lengths and second derivatives by the same factor.
     u, l = 3 * np.diff(q, axis=1), 3 * np.diff(q, axis=2)
@@ -48,7 +48,7 @@ def check(q, depth=0):
     ll = radius(2 * np.diff(l, axis=2))
     # ||II||_2 <= ||Hessian||_F. The shape operator's eigenvalues
     # are bounded by the quotient with the least metric eigenvalue.
-    num = 0.163 * np.sqrt(uu * uu + 2 * ul * ul + ll * ll)
+    num = offset * np.sqrt(uu * uu + 2 * ul * ul + ll * ll)
     ok = (lo > 1e-6) & (num < 0.99 * lo**2)
     upper = np.max(num[ok] / lo[ok] ** 2, initial=0.0)
     count = int(ok.sum())
@@ -62,26 +62,30 @@ def check(q, depth=0):
     for chunk in np.array_split(data, 1 + len(data) // 400):
         for j in [1, 2, 3]:
             chunk = np.concatenate([apply(H, chunk, j), apply(H[::-1, ::-1], chunk, j)])
-        n, level, r = check(chunk, depth + 1)
+        n, level, r = check(chunk, depth + 1, offset)
         count += n
         deepest = max(deepest, level)
         upper = max(upper, r)
     return count, deepest, upper
 
 
-def run():
+def run(wide=False):
     nets = np.empty((13, 29, 129, 3))
     nets[1:] = (
-        np.fromfile(Path("public/physics/carrier.bin"), "<i4").reshape(12, 29, 129, 3)
+        np.fromfile(
+            Path("public/physics") / ("space.bin" if wide else "carrier.bin"), "<i4"
+        ).reshape(12, 29, 129, 3)
         / 2**21
     )
-    nets[0, :, :, 0] = 0.126
+    nets[0, :, :, 0] = 0.126 * (0.94 if wide else 1)
     nets[0, :, :, 1] = (np.arange(129) - 88) * 0.5
     nets[0, :, :, 2] = np.arange(29)[:, None] * 0.5
     if np.any(nets[:, 0, :, 2]):
         raise ValueError("asymmetric spine")
-    x, y = np.mgrid[0:26, -85:37]
-    take = x * 0.5 <= (20.682873349706515 - y * 0.5) * np.tan(np.pi / 16) + 0.47
+    x, y = np.mgrid[0:27, -86:38] if wide else np.mgrid[0:26, -85:37]
+    take = x * 0.5 <= (20.682873349706515 - y * 0.5) * np.tan(np.pi / 16) + (
+        0.68 if wide else 0.47
+    )
     x = x[take]
     y = y[take]
     iu = x[:, None, None] + np.arange(-1, 3)[None, :, None]
@@ -92,8 +96,10 @@ def run():
         q = np.moveaxis(v[:, abs(iu), il], 0, 3)
         q[..., 2] *= np.sign(iu)[..., None]
         q = apply(B, apply(B, q, 1), 2)
-        print(k, len(x), *check(q), flush=True)
+        print(k, len(x), *check(q, offset=0.217 if wide else 0.163), flush=True)
 
 
 if __name__ == "__main__":
-    run()
+    import sys
+
+    run("--space" in sys.argv)

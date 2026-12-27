@@ -44,6 +44,7 @@ export function warpStart(source = sequenceMesh()) {
   }
 }
 export function warpMesh(flow?: Reform, bowed = false) {
+  if (flow?.pitch) throw Error('wide packet needs spaceMesh')
   const src = sequenceMesh(),
     start = warpStart(src)
   let end: ReturnType<typeof spineMesh> | undefined

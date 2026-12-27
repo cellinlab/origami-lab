@@ -4,7 +4,7 @@ import { type Local, project, unbase } from './tuck.ts'
 import { openStep, refine, inclination, increments } from './tuckMesh.ts'
 import { gauge } from './prefold.ts'
 import { spine, movingBand, type Band } from './spine.ts'
-const open = assembly(openStep).at
+const defaultOpen = assembly(openStep).at
 
 type BasePoint = { x: number; y: number; z: number }
 type MapPoint = ReturnType<typeof spine>['map']
@@ -19,7 +19,7 @@ function offset(a: Local, b: Local, d: number): Local {
 // In the open pose each depth line is affine. For a mesh vertex anchor
 // it at the inherited point of the old triangulation. For strain analysis
 // use the exact analytical point on the original material chart.
-export function director({ x, y, z }: BasePoint, anchor?: Local) {
+export function director({ x, y, z }: BasePoint, anchor?: Local, open = defaultOpen) {
   function at(d: number) {
     const p = open(x, y, d)
     return unbase(p.a, p.b, p.z)
@@ -75,7 +75,7 @@ export function spineMesh(
   const initial = previous.first.frame(openStep)
   if (thickness !== gauge)
     points.forEach(({ x, y, z }, i) => {
-      const q = open(x, y, z)
+      const q = defaultOpen(x, y, z)
       initial.set([q.a, q.b, q.z], 3 * i)
     })
   const data = refine(initial, previous.first.faces, fine ? 0.12 : Infinity, {

@@ -42,6 +42,11 @@ if (mode === 'feed' || mode === 'sequence') {
   root.render(<p role="status">正在生成 72 μm 纸角和测线…</p>)
   import('./physics/WarpView.tsx')
     .then(async ({ WarpView, loadReform, read }) => {
+      if (new URLSearchParams(location.search).get('space') === '1') {
+        const { SpaceView, loadSpace } = await import('./physics/SpaceView.tsx')
+        root.render(<SpaceView {...await loadSpace(await loadReform(), read)} />)
+        return
+      }
       if (new URLSearchParams(location.search).get('slip') === '1') {
         const { PlyView, loadInterply } = await import('./physics/PlyView.tsx')
         const [flow, options] = await Promise.all([loadReform(), loadInterply(read)])

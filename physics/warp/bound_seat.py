@@ -78,7 +78,9 @@ def envelope(net, sub=10, tiles=96):
 
 
 if __name__ == "__main__":
-    for mode, nets in json.loads(Path("src/physics/seat.json").read_text()).items():
+    modes = json.loads(Path("src/physics/seat.json").read_text())
+    modes["space"] = json.loads(Path("src/physics/spaceSeat.json").read_text())
+    for mode, nets in modes.items():
         for i, net in enumerate(nets):
             lo, hi, norm, shift = envelope(net)
             print(mode, i, lo, hi, norm, shift)

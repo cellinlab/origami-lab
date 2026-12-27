@@ -3,10 +3,12 @@ import { warpMesh } from '../../src/physics/warpMesh.ts'
 import { history, sourceAt } from '../../src/physics/warp.ts'
 import { station } from '../../src/physics/warpLayers.ts'
 import { trials } from '../../src/physics/warpLaw.ts'
-import { loadFlow } from './readReform.ts'
-const flow = loadFlow()
-const mesh = warpMesh(flow, true)
-const dir = '.work/sequence'
+import { loadSpace, loadFlow } from './readReform.ts'
+import { spaceMesh } from '../../src/physics/space.ts'
+const wide = process.argv.includes('--space')
+const flow = wide ? loadSpace() : loadFlow()
+const mesh = wide ? spaceMesh(flow) : warpMesh(flow, true)
+const dir = wide ? '.work/sequence/space' : '.work/sequence'
 mkdirSync(dir, { recursive: true })
 const stocks = trials.map((t) => history(t, flow, 'bow'))
 for (const k of [0, 60]) {

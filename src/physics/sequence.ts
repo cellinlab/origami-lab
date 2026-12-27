@@ -50,7 +50,8 @@ export function position(k: number) {
     step: path[stage] * perTurn + (path[stage + 1] - path[stage]) * offset,
   }
 }
-export function assembly(step: number) {
+export function assembly(step: number, pitch = p) {
+  const scale = pitch / p
   if (!(step >= 0 && step <= 7 * perTurn)) throw RangeError('assembly step')
   const stage = Math.min(states.length - 2, Math.floor(step / perTurn)),
     t = step / perTurn - stage
@@ -65,7 +66,7 @@ export function assembly(step: number) {
       const lo = j === 3 ? start : end - w
       const t = turn[j] * PI,
         k = t / w
-      return { lo, nx, ny, k, w, t }
+      return { lo: lo * scale, nx, ny, k: k / scale, w: w * scale, t }
     })
   }
   const plus = half(front, slimF),

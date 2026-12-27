@@ -1,3 +1,4 @@
+import { spaced, spaceHash, spaceSlipHash } from '../../src/physics/space.ts'
 import { carrier, carrierHash, carrierSlipHash } from '../../src/physics/carrier.ts'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -22,4 +23,12 @@ export function loadCarrier() {
 }
 export function loadCarrierSlip() {
   return interply(read('carrierSlip', carrierSlipHash), false)
+}
+
+export function loadSpace() {
+  return spaced(loadFlow(), read('space', spaceHash))
+}
+
+export function loadSpaceSlip() {
+  return interply(read('spaceSlip', spaceSlipHash), false)
 }

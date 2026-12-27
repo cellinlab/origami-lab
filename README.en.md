@@ -32,6 +32,10 @@ Open `?mode=kami&layers=1` and compare 两次穿过前页 with 看止点. Both c
 
 Open `?mode=kami&layers=1`, select 再次经过 and advance one frame. The probe 11.47 mm from the centreline meets the rim before it crosses four full layers. Choose 上次止点 at frame 94 to see why only the rear leaf reaches the innermost probe. Those 70 intervals clear the 72 μm constant-thickness checks. The inner turn still stops 6.08 mm short of the axis at this section. [Inspect both crossings and reproduce the checks](specs/INFEED.md)
 
+### A wider crease from the petal fold to the beak
+
+Open `?mode=warp&space=1` to follow three fibres in one 72 μm corner sample. Increasing the pitch to 120 μm and reshaping the reverse arc turns 6.49 μm of local overlap into 3.99 μm of clearance. Two continuous collision checks cleared 288 distinct intervals. **The outer fibre still needs 60% extension, and the separate whole-sheet model still misses a layer in step 9.** [Inspect the comparisons and reproduce the checks](specs/SPACE.md)
+
 ### Step 17 · What happens across the paper thickness?
 
 Open `?mode=warp&slip=1&skin=1` to compare the inner skin, middle and outer skin. All three lines start at 131.95 μm. The outer arc already needs 245.04 μm when the neck opens. Changing the shape and slip near the beak reduces the final count of excessive midpoint readings from 12,359 to 389. Two continuous collision checks cleared the neck coupon. **The old creases still exceed the trial strain limit.** [Inspect the cut and reproduce the checks](specs/CARRIER.md)

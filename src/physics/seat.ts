@@ -1,19 +1,27 @@
+import spaceSeat from './spaceSeat.json' with { type: 'json' }
 import coefficients from './seat.json' with { type: 'json' }
 import { assembly } from './sequence.ts'
 import { project, unbase } from './tuck.ts'
 import type { Point } from './warp.ts'
 import { drive } from './feed.ts'
-const open = assembly(144).at
+const standardOpen = assembly(144).at
 const { sin, cos, PI, abs } = Math
 export const width = 0.084 * 1.75 * PI
 // A signed reverse arc, straight bridge, main arc and tangent.
-// The end retains a 0.294 mm half-spacing and a right angle at
+// The end retains 3.5 pitches of half-spacing and a right angle at
 // closure. The three outer returns move as one rigid assembly.
-export function bow(step: number) {
+export function bow(step: number, pitch?: number, rejected = false) {
+  if (pitch !== undefined && pitch !== 0.12) throw RangeError('unfitted bow pitch')
+  const open = pitch ? assembly(144, pitch).at : standardOpen
+  const width = (pitch ?? 0.084) * 1.75 * PI
   if (!Number.isInteger(step) || step < 0 || step > 84) throw RangeError('neck frame')
   const t = Math.min(1, step / 24)
-  const [a, r, s] = [0.547, 0.058, 0.102]
-  const bridge = (0.294 - r * sin(a) - s * (1 + sin(a))) / cos(a)
+  const [a, r, s] = pitch
+    ? rejected
+      ? [0.854, 0.15, 0.15]
+      : [0.638, 0.075, 0.14]
+    : [0.547, 0.058, 0.102]
+  const bridge = ((pitch ? pitch * 3.5 : 0.294) - r * sin(a) - s * (1 + sin(a))) / cos(a)
   const L = r * a,
     M = bridge + L,
     N = M + s * (PI / 2 + a)
@@ -56,10 +64,10 @@ export function bow(step: number) {
             joint[0] + (abs(u) - width) * cos(angle) + v * sin(angle),
             joint[1] + (abs(u) - width) * sin(angle) - v * cos(angle),
           ]
-    const [a, b, z] = project(y, l, Math.sign(p.y) * d)
+    const [a, b, z] = project(y, l + (pitch ? 0.6 * t * t * (3 - 2 * t) : 0), Math.sign(p.y) * d)
     return pre ? pre.map({ a, b, z }) : { x: a, y: b, z }
   }
-  return { at, joint, L, M, N, curve }
+  return { at, joint, L, M, N, curve, r, a }
 }
 export type Seat = 'bow' | 'limited' | 'full'
 export function seatIndex(frame: number) {
@@ -68,8 +76,8 @@ export function seatIndex(frame: number) {
 // The chart at q carries the original label q + d(q). Distances in mm.
 // Cubic cardinal splines in radius. Angular symmetry fixes both cut
 // edges in their normal direction. Both circular rims are stationary.
-export function materialShift(mode: Exclude<Seat, 'bow'>, step: number) {
-  const [a, b] = coefficients[mode]
+export function materialShift(mode: Exclude<Seat, 'bow'>, step: number, wide = false) {
+  const [a, b] = wide && mode === 'full' ? spaceSeat : coefficients[mode]
   const t = Math.min(1, step / 24),
     w = Math.max(0, (step - 24) / 60)
   const X = a.map((v, i) => (t * ((1 - w) * v + w * b[i])) / 1e8)
@@ -119,8 +127,11 @@ export function materialShift(mode: Exclude<Seat, 'bow'>, step: number) {
   return { label, trace }
 }
 
-export function motion(frame: number, mode?: Seat) {
+export function motion(frame: number, mode?: Seat, pitch?: number) {
   const step = seatIndex(frame)
   if (!mode || !step) return
-  return { at: bow(step).at, shift: mode === 'bow' ? undefined : materialShift(mode, step) }
+  return {
+    at: bow(step, pitch).at,
+    shift: mode === 'bow' ? undefined : materialShift(mode, step, !!pitch),
+  }
 }

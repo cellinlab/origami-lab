@@ -76,4 +76,4 @@ export function reform(feed: ArrayBuffer, bytes: ArrayBuffer) {
   }
   return { slip, wrap, plane }
 }
-export type Reform = ReturnType<typeof reform> & { adaptive?: boolean }
+export type Reform = ReturnType<typeof reform> & { adaptive?: boolean; pitch?: 0.12 }

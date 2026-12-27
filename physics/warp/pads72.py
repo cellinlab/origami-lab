@@ -12,10 +12,10 @@ low = np.array([17.5, 1.4])
 high = np.array([19, 2])
 
 
-def stack(faces, poses, k):
+def stack(faces, poses, k, pitch=0.084):
     pts = poses[k]
     heights = (
-        np.array([-0.378, -0.294, 0.294, 0.378])[:, None] + [-0.036, 0.036]
+        pitch * np.array([-4.5, -3.5, 3.5, 4.5])[:, None] + [-0.036, 0.036]
     ).ravel()
     levels = np.arange(*{24: (2, 6), 48: (2, 8), 72: (0, 8)}[k])
     tri = pts[faces][:, :, :2]
@@ -64,7 +64,14 @@ def stack(faces, poses, k):
 
 
 if __name__ == "__main__":
-    f, turn, _, _ = meshes()
+    if "--space" in sys.argv:
+        from verify_space import check
+
+        f, turn = check("spaceStart")
+        pitch = 0.12
+    else:
+        f, turn, _, _ = meshes()
+        pitch = 0.084
     a, q, v = turn[:73].astype(float).transpose(2, 0, 1)
     m = 1.38
     c = np.hypot(1, m)
@@ -72,8 +79,17 @@ if __name__ == "__main__":
         [0.39 * 150 / np.sqrt(8) - (m * a + q) / c, (m * q - a) / c, v], axis=2
     )
     for k, sign in [(24, 1), (48, -1)]:
-        ids = stack(f, pts, k)
+        ids = stack(f, pts, k, pitch)
         outside(
-            f, pts, k, sign, ids, low=low, high=high, base=0, radius=0.294, steps=24
+            f,
+            pts,
+            k,
+            sign,
+            ids,
+            low=low,
+            high=high,
+            base=0,
+            radius=3.5 * pitch,
+            steps=24,
         )
-    stack(f, pts, 72)
+    stack(f, pts, 72, pitch)

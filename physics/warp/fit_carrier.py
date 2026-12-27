@@ -51,7 +51,8 @@ def mat(u, l):
     return out
 
 
-def init(k, u, l):
+def init(k, u, l, factor):
+    u, l = u / factor, l / factor
     X = (
         np.fromfile("public/physics/reform.bin", "<i4").reshape(13, 2, -1)[k // 5]
         / 2**22
@@ -60,7 +61,7 @@ def init(k, u, l):
     v = t * t * (3 - 2 * t)
     A, B = basis(u, l, 16, 0.6)
     u, l = u + v * (A @ X[0]), l + v * (B @ X[1])
-    return bend(u, l, np.full(len(u), -0.126), np.pi * k / 120)
+    return factor * bend(u, l, np.full(len(u), -0.126), np.pi * k / 120)
 
 
 def dot(A, B):
@@ -71,16 +72,17 @@ def norm(A):
     return np.sqrt(dot(A, A))
 
 
-def system(ds=0.25, stiff=0.024, hold=0.0005, pin=140, prox=0.00001):
+def system(ds=0.25, stiff=0.024, hold=0.0005, pin=140, prox=0.00001, factor=1):
     U, L = np.mgrid[0:13.01:ds, -43:19.01:ds]
     use = U < wall(U, L) + 1.45
     u, l = U[use], L[use]
     mats = mat(u, l)
     # smooth local weight distribution, rooted at opened packet
-    x = np.exp(-((u - 3.8) ** 2 / 0.08 + (l - 0.81) ** 2 / 0.06)) + np.exp(
-        -((u - 0.95) ** 2 / 0.42 + (l - 2.245) ** 2 / 0.08)
-    )
-    score = np.maximum(0.015, np.minimum(1, (wall(u, l) - u + 0.72) * 1.5))
+    x = np.exp(
+        -((u / factor - 3.8) ** 2 / 0.08 + (l / factor - 0.81) ** 2 / 0.06)
+    ) + np.exp(-((u / factor - 0.95) ** 2 / 0.42 + (l / factor - 2.245) ** 2 / 0.08))
+    floor, margin = (0.015, 0.72) if factor == 1 else (0.05, 0.86)
+    score = np.maximum(floor, np.minimum(1, (wall(u, l) - u + margin) * 1.5))
     Q = score
     H = (
         Q * (hold + pin * x)
@@ -112,8 +114,8 @@ def system(ds=0.25, stiff=0.024, hold=0.0005, pin=140, prox=0.00001):
     R, F = zip(tri(0), tri(1))
 
     def solve(k, niter=180):
-        goal = init(k, u, l)
-        q0 = init(k, ii, jj)
+        goal = init(k, u, l, factor)
+        q0 = init(k, ii, jj, factor)
         # Evaluate the quadratic relative to the initial net. The absolute
         # constant swamps the last few line-search differences.
         linear = op(R, q0) - op(T(P), H[:, None] * goal) - prox * q0
@@ -200,13 +202,14 @@ def system(ds=0.25, stiff=0.024, hold=0.0005, pin=140, prox=0.00001):
 
 
 if __name__ == "__main__":
-    solve = system()
+    space = "--space" in sys.argv
+    solve = system(factor=0.94 if space else 1)
     coeff = np.stack([solve(k) for k in range(5, 61, 5)])
     if abs(coeff).max() > 80:
         raise ValueError("invalid carrier coefficient")
     data = np.round(coeff * 2**21).astype("<i4").tobytes()
     print(hashlib.sha256(data).hexdigest())
-    path = Path("public/physics/carrier.bin")
+    path = Path("public/physics") / ("space.bin" if space else "carrier.bin")
     if "--write" in sys.argv:
         path.write_bytes(data)
     elif data != path.read_bytes():

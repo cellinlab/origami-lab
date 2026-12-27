@@ -160,6 +160,23 @@ export function field(bytes: ArrayBuffer) {
       const hit = inFace(a, b, a + 1) ?? inFace(b, b + 1, a + 1)
       if (hit) return hit
     }
+    // New angular subdivisions of the 63 mm cut may lie in the
+    // circular segments outside the original inscribed polygon. Extend
+    // by zero only past an actual stationary chord, up to the true rim.
+    const r = hypot(mark.x, mark.y)
+    if (r > outer - 0.01 && r <= outer + 1e-10 && abs(mark.y) <= mark.x + 1e-10) {
+      for (let i = q.length - cols; i < q.length - 1; i++) {
+        const a = q[i],
+          b = q[i + 1]
+        if (a.x * mark.y - a.y * mark.x < -1e-10 || b.x * mark.y - b.y * mark.x > 1e-10) continue
+        if (
+          size(i) === 0 &&
+          size(i + 1) === 0 &&
+          (b.x - a.x) * (mark.y - a.y) - (b.y - a.y) * (mark.x - a.x) <= 1e-10
+        )
+          return mark
+      }
+    }
     throw Error('point outside slip chart')
   }
   const trace = (mark: XY, t: number) => locate(mark, t, 0)

@@ -3,7 +3,7 @@ import { assembly, perTurn, pressing, pressSteps } from './sequence.ts'
 import { gauge } from './prefold.ts'
 const w = 2 * cols - 1
 
-function connect(rows: number) {
+export function connect(rows: number, w = 2 * cols - 1) {
   const faces: number[] = [],
     rim: number[] = []
   const h = (rows + 1) * w

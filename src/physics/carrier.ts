@@ -71,7 +71,7 @@ function surface(grid: Float64Array) {
 // by the cross product of the two exact spline partials.
 const width = 129,
   n = 29 * width * 3
-export function carrier(flow: Reform, bytes: ArrayBuffer): Reform {
+export function carrier(flow: Reform, bytes: ArrayBuffer, scale = 1): Reform {
   if (bytes.byteLength !== n * 12 * 4) throw Error('carrier grid size')
   const data = new DataView(bytes)
   const nets = Array.from({ length: 13 }, (_, step) => {
@@ -79,7 +79,7 @@ export function carrier(flow: Reform, bytes: ArrayBuffer): Reform {
     for (let k = 0; k < n; k += 3) {
       const i = Math.floor(k / 3 / width),
         j = (k / 3) % width
-      if (!step) net.set([0.126, (j - 88) / 2, i / 2], k)
+      if (!step) net.set([0.126 * scale, (j - 88) / 2, i / 2], k)
       else
         for (let r = 0; r < 3; r++)
           net[k + r] = data.getInt32(4 * ((step - 1) * n + k + r), true) / 2 ** 21
