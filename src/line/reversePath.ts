@@ -11,22 +11,23 @@ export const corner = 216,
 export const lipOffset = 1.3
 export const landing = 510
 
-// Each increment is in the original material chart. The untouched part
-// includes both side grips and the entire wing on the rear receiver.
-export function decodeReverse(sheet: Pick<Kami, 'count' | 'poles'>, bytes: ArrayBuffer) {
-  if (sheet.count !== landing || bytes.byteLength < 16) throw Error('missing landing')
+function offsets(
+  seed: Float64Array,
+  bytes: ArrayBuffer,
+  spec: { tag: number; steps: number; sum: number },
+) {
   const [tag, count, minSum, size] = new Uint32Array(bytes, 0, 4)
   const ids: number[][] = []
   for (let i = 0; i < 115; i++) for (let j = i; j < 115; j++) if (i + j >= minSum) ids.push([i, j])
   if (
-    tag !== 0x314b4350 ||
-    count !== stroke ||
-    minSum !== 180 ||
+    tag !== spec.tag ||
+    count !== spec.steps ||
+    minSum !== spec.sum ||
     size !== ids.length ||
     bytes.byteLength !== 16 + count * size * 12
   )
     throw Error('reverse dimensions')
-  const frames = [sheet.poles(landing)]
+  const frames = [seed]
   for (let k = 0; k < count; k++) {
     const delta = new Int32Array(bytes, 16 + k * size * 12, size * 3)
     const p = frames[k].slice()
@@ -50,6 +51,22 @@ export function decodeReverse(sheet: Pick<Kami, 'count' | 'poles'>, bytes: Array
     if (Math.abs(t * count - i) > 1e-9) throw RangeError('expected a knot')
     return chartPose(poles(i), 112, 0, i, kamiGauge)
   }
+  return { poles, count, at }
+}
+export const curlSteps = 81
+export function decodeCurl(back: Pick<ReversePath, 'poles' | 'count'>, bytes: ArrayBuffer) {
+  if (back.count !== stroke) throw Error('missing probe handoff')
+  return offsets(back.poles(stroke), bytes, { tag: 0x314c5243, steps: curlSteps, sum: 170 })
+}
+// Each increment is in the original material chart. The untouched part
+// includes both side grips and the entire wing on the rear receiver.
+export function decodeReverse(sheet: Pick<Kami, 'count' | 'poles'>, bytes: ArrayBuffer) {
+  if (sheet.count !== landing || bytes.byteLength < 16) throw Error('missing landing')
+  const { poles, count, at } = offsets(sheet.poles(landing), bytes, {
+    tag: 0x314b4350,
+    steps: stroke,
+    sum: 180,
+  })
   function pose(k: number) {
     const state = at(k / count)
     function mark(j: number) {

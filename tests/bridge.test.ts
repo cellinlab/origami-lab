@@ -1,3 +1,4 @@
+import { probeForce } from '../src/line/probe.ts'
 import { support, survey } from '../src/line/transit.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -37,6 +38,8 @@ import {
   backInsert,
   backExchange,
   backHold,
+  crestAt,
+  followAt,
   backReturn,
   reseatAt,
   station,
@@ -148,9 +151,9 @@ test('The rear support screen includes offset torsion, self weight and the paper
 
 test('A single 72 micron sheet survives the reverse pickup, dwell and return without resetting the side clamps', () => {
   const full = unpackForm(
-    ...(['preform', 'reverse'].map(
+    ...(['preform', 'reverse', 'curl'].map(
       (name) => Uint8Array.from(gunzipSync(readFileSync('public/physics/' + name + '.bin'))).buffer,
-    ) as [ArrayBuffer, ArrayBuffer]),
+    ) as [ArrayBuffer, ArrayBuffer, ArrayBuffer]),
   )
   const seed = full.skin(full.last)
   const held = tool.pose(s[landedAt]).filter((h) => !h.wing)
@@ -159,7 +162,7 @@ test('A single 72 micron sheet survives the reverse pickup, dwell and return wit
   const mid = (v: Float64Array, i: number) => (v[3 * i + 2] + v[3 * (i + count) + 2]) / 2
   for (let i = wingsOut; i <= reseatAt; i++) {
     const q = s[i]
-    const v = full.skin(q.k, q.reverseK)
+    const v = full.skin(q.k, q.reverseK, q.curlK)
     assert.ok(q.grip && q.paper && q.landed && !(q.tip && q.front))
     assert.deepEqual(
       tool.pose(q).filter((h) => !h.wing),
@@ -170,12 +173,53 @@ test('A single 72 micron sheet survives the reverse pickup, dwell and return wit
         assert.deepEqual(v.slice(3 * side, 3 * side + 3), seed.slice(3 * side, 3 * side + 3))
     assert.ok(Math.abs(mid(seed, count - 1) - mid(v, count - 1) - q.tipRise) < 1e-9)
   }
+  assert.throws(() => full.skin(full.last, 19, 1))
+  assert.throws(() => full.skin(full.last, 20, 82))
   assert.ok(s[backHold].tipRise > 8.91 && s[backHold].tipRise < 8.92)
   assert.ok(!s[backHold].tip && s[backHold].rod)
   assert.equal(s[reseatAt].reverseK, 0)
   assert.ok(s[reseatAt].front)
   assert.throws(() => full.skin(full.last - 1, 1))
   assert.throws(() => full.skin(full.last, 21))
+})
+test('B10 limits the tool inclination and traces the same material back before allowing the head to approach', () => {
+  const data = ['preform', 'reverse', 'curl'].map(
+    (name) => Uint8Array.from(gunzipSync(readFileSync('public/physics/' + name + '.bin'))).buffer,
+  )
+  const full = unpackForm(data[0], data[1], data[2])
+  const pose = (i: number) => {
+    const q = s[i]
+    const v = full.skin(q.k, q.reverseK, q.curlK)
+    // A flipped sheet, second skin. q.ballZ is absolute.
+    const index = 3 * (225 ** 2 + 207 * 226)
+    return new Vector3(-v[index], v[index + 1] - q.ballY, q.sheetZ - v[index + 2] - q.ballZ)
+  }
+  let last = pose(backHold)
+  const start = full.skin(full.last, 20)
+  for (let i = backHold; i <= followAt; i++) {
+    const q = s[i],
+      mirror = s[backHold + followAt - i]
+    assert.equal(q.curlK, Math.min(i - backHold, followAt - i))
+    assert.ok(q.rod && !q.tip && q.grip && q.landed && q.y === -95)
+    assert.equal(q.ballY, mirror.ballY)
+    assert.ok(Math.abs(q.ballZ - mirror.ballZ) < 1e-10)
+    const r = pose(i)
+    assert.ok(Math.abs(r.length() - 3.2) < 1e-9)
+    assert.ok(r.z >= 1.6 && q.tilt <= 60)
+    // Norm of the linearly interpolated relative vector is smallest at
+    // the midpoint for equal-length endpoints.
+    assert.ok(last.add(r).length() / 2 > 3.18)
+    last = r
+    const v = full.skin(q.k, q.reverseK, q.curlK)
+    for (const j of [144, 145]) assert.equal(v[3 * j * 226 + 2], start[3 * j * 226 + 2])
+  }
+  assert.ok(s[crestAt].tipRise > 29.72 && s[crestAt].tilt > 59)
+  assert.ok(Math.abs(s[followAt].tipRise - s[backHold].tipRise) < 1e-10)
+  assert.throws(
+    () => checkTransfer(s[crestAt - 1], { ...s[crestAt], tip: true }, crestAt),
+    /probe stroke/,
+  )
+  assert.throws(() => interlocks({ ...s[crestAt], tilt: 60.1 }), /unsupported/)
 })
 test('Reverse handoffs fail closed on residual vacuum, early withdrawal, lost probe contact and an extended front seat', () => {
   const fail = (i: number, bad: Partial<(typeof s)[number]>) => () =>
@@ -205,6 +249,8 @@ test('Reverse handoffs fail closed on residual vacuum, early withdrawal, lost pr
     backLift,
     backInsert,
     backExchange,
+    crestAt,
+    followAt,
     backReturn,
     reseatAt,
   ]) {
@@ -274,4 +320,13 @@ test('B11 aborts on moving too soon, changing the sheet, and obstructed return',
   assert.ok(support().pass && support().need > 5.67 && support().need < 5.68)
   assert.ok(!support(5).pass && !support(8, 1).pass && !support(8, 2.5, 0.001).pass)
   assert.throws(() => support(8, 0))
+})
+
+test('B10 contact force follows the reverse leaf and stays compressive', () => {
+  const end = probeForce(1, s[crestAt].tilt)
+  assert.ok(end.normal < 2 && end.normal > 1.98)
+  assert.ok(Math.abs(Math.hypot(end.lateral, 1) - end.normal) < 1e-12)
+  assert.ok(end.lateral > 6 * probeForce(1, s[backHold].tilt).lateral)
+  assert.throws(() => probeForce(-1, 0))
+  assert.throws(() => probeForce(1, 60.01))
 })

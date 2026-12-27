@@ -1,4 +1,6 @@
 import { support, survey } from '../src/line/transit.ts'
+import { curlDrive } from './curlDrive.ts'
+import curl from '../src/line/curl.json' with { type: 'json' }
 import { backDrive } from './backDrive.ts'
 import { reverseSheet } from './reverseSheet.ts'
 import { checkContact } from './reverseContact.ts'
@@ -34,6 +36,8 @@ import {
   backInsert,
   backExchange,
   backHold,
+  crestAt,
+  followAt,
   reseatAt,
   open,
   station,
@@ -79,7 +83,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
       ...motion.map(({ q, local, rest }) =>
         [
           [
-            reverse ? 510 + q.reverseK : q.k - open + 148,
+            reverse ? 510 + q.reverseK + q.curlK : q.k - open + 148,
             q.sheetZ,
             Number(q.angle === Math.PI),
           ].join(' '),
@@ -115,7 +119,15 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
       return run.stdout.trim()
     })
   const sweeps = check(grid, 'installed', plan(poses.slice(heldAt, wingsOut + 1), false))
-  const backSweeps = check(backGrid, 'back', plan(poses.slice(landedAt, withdrawAt + 1), true))
+  const probe = curlDrive(path)
+  if (JSON.stringify(probe.drive) !== JSON.stringify(curl)) throw Error('probe drive stale')
+  const curlGrid = dir + 'curl.grid'
+  const curlHash = dump(probe.path, curlGrid, 224)
+  const curlSweeps = check(curlGrid, 'curl', plan(poses.slice(backHold, followAt + 1), true))
+  const backMotion = poses
+    .slice(landedAt, backHold + 1)
+    .concat(poses.slice(followAt + 1, withdrawAt + 1))
+  const backSweeps = check(backGrid, 'back', plan(backMotion, true))
   const carrySweeps = check(backGrid, 'carry', plan(poses.slice(withdrawAt, unloadAt + 1), true))
   const stations = [
     exchangeAt,
@@ -133,6 +145,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     backInsert,
     backExchange,
     backHold,
+    crestAt,
     reseatAt,
     withdrawAt,
     lockAt,
@@ -157,7 +170,7 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         : undefined,
     // Include the real probe carriage and head in both inspection poses.
     tools:
-      i === backInsert || i === backExchange
+      i === backInsert || i === backExchange || i === crestAt
         ? {
             pose: sequence[i],
             probe: poses[i].rest.filter((p) => p.group === 'handoff'),
@@ -188,6 +201,8 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     q.ballY,
     q.ballZ,
     q.reverseK,
+    q.curlK,
+    q.tilt,
     q.tipRise,
     q.gate,
     ...world.filter((p) => /^turn-\d-pad/.test(p.id)).flatMap((p) => p.center),
@@ -218,6 +233,8 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
         'probeY',
         'probeZ',
         'reverseK',
+        'curlK',
+        'inclination_deg',
         'tipRise',
         'fault',
         ...layouts[0].parts
@@ -239,6 +256,9 @@ export function exportBridge(sheet: FormSheet, spline: GatherSpline) {
     deviation,
     sweeps,
     backSweeps,
+    curlSweeps,
+    curlHash,
+    curl: curl.hash,
     carrySweeps,
     coverage,
     reverse: rev,

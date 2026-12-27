@@ -1,4 +1,5 @@
 import { support as holding } from './transit.ts'
+import stroke from './curl.json' with { type: 'json' }
 import rev from './reverse.json' with { type: 'json' }
 import { probeDeflection } from './probe.ts'
 import {
@@ -10,6 +11,8 @@ import {
   backExchange,
   backInsert,
   backHold,
+  crestAt,
+  followAt,
   backReturn,
   withdrawAt,
   splitAt,
@@ -87,13 +90,15 @@ async function compressed(name: string, hash: string) {
   ).arrayBuffer()
 }
 export async function loadForm() {
-  const [main, back] = await Promise.all([
+  const [main, back, curl] = await Promise.all([
     compressed('preform', preData.hash),
     compressed('reverse', rev.hash),
+    compressed('curl', stroke.hash),
   ])
-  return unpackForm(main, back)
+  return unpackForm(main, back, curl)
 }
 export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet }) {
+  const curl = new URLSearchParams(location.search).has('curl')
   const transfer = new URLSearchParams(location.search).has('transfer')
   const back = new URLSearchParams(location.search).has('back')
   const flip = new URLSearchParams(location.search).has('flip')
@@ -106,6 +111,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
+      if (curl) return formStart + crestAt
       if (transfer) return formStart + splitAt + 0.5
       if (back) return formStart + backExchange
       if (flip) return formStart + raisedAt + 0.5
@@ -118,7 +124,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
     }),
     [playing, run] = useState(false),
     [view, select] = useState<View>(
-      relay || back
+      relay || back || curl
         ? 'profile'
         : forming || flip || transfer
           ? 'form'
@@ -142,6 +148,7 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
   const leaf = q.leaf === undefined ? null : leafAt(q.leaf)
   const g = q.gather === undefined ? null : gatherAt(q.gather, spline)
   const carrying = q.form !== undefined && q.form >= withdrawAt && q.form <= rejoinAt + 1
+  const pushing = q.form !== undefined && q.form >= backHold && q.form <= followAt
   const picking = q.form !== undefined && q.form >= landedAt && q.form < withdrawAt
   const form = q.form === undefined ? null : formAt(q.form)
   const [pressure, change] = useState(1)
@@ -247,7 +254,13 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
       if (stopOverload) pos = seatRod
       const retain =
         formStart +
-        (t < formStart + backHold ? backHold : t < formStart + withdrawAt ? withdrawAt : unloadAt)
+        (t < formStart + backHold
+          ? backHold
+          : t < formStart + crestAt
+            ? crestAt
+            : t < formStart + withdrawAt
+              ? withdrawAt
+              : unloadAt)
       const pauseUnload = t < retain && pos >= retain
       if (pauseUnload) pos = retain
       const pauseForm = near && t < stopForm && pos >= stopForm
@@ -459,8 +472,8 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
                           : q.form! > withdrawAt
                             ? '试件已移走 · 空架复位，随后切换至教程目标对照'
                             : picking
-                              ? q.form === backHold
-                                ? '侧夹、后座和球头保持 · 继续播放将沿原路放回纸角'
+                              ? pushing
+                                ? '红点为纸尖，白点为目标横折痕中点 · 仅弯起末端，横折痕尚未翻起'
                                 : view === 'profile'
                                   ? '整纸半剖 · 隐去近侧纸面和夹指，碰撞检查仍覆盖整纸'
                                   : '背面试提 · 保持两侧与后座，前座独立升降'
@@ -501,7 +514,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
               {carrying
                 ? 'B → C · 带纸移载'
                 : picking
-                  ? '第 10 步 · 背面试提'
+                  ? pushing
+                    ? '第 10 步 · 托杆推起'
+                    : '第 10 步 · 背面试提'
                   : form && q.form! >= heldAt
                     ? '第 9–10 步 · 四点翻面'
                     : form && q.form! >= liftAt
@@ -513,7 +528,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
               {carrying
                 ? '托盘接住前叉，后梁脱开，两只吸座与试件同车移载。C 站推杆降到前吸座上方，检查可用空间。'
                 : picking
-                  ? '保留左右两对夹指和后吸座。前座泄压、下降，上吸头只提一页，再让球头从下方接手。'
+                  ? pushing
+                    ? '侧夹和后座固定，托杆推起背面纸角。红点追踪纸尖，白点标出尚未翻起的横折痕。'
+                    : '保留左右两对夹指和后吸座。前座泄压、下降，上吸头只提一页，再让球头从下方接手。'
                   : form && q.form! >= heldAt
                     ? '托杆送到背面后，四对夹指接住纸边。抬离下吸座、收折、翻转，等前后吸座都接住再开夹。'
                     : form && q.form! >= liftAt
@@ -799,6 +816,9 @@ export function Line({ spline, sheet }: { spline: GatherSpline; sheet: FormSheet
             <h3>工序导航</h3>
             <a className="bench-link" href="?mode=line&transfer=1">
               B → C · 托盘带纸移载 ↗
+            </a>
+            <a className="bench-link" href="?mode=line&curl=1">
+              背面托杆 · 看纸尖和横折痕 ↗
             </a>
             <a className="bench-link" href="?mode=line&back=1">
               第 10 步 · 整机背面接力 ↗

@@ -4,7 +4,16 @@ import { type GatherSpline } from './gather.ts'
 import { type FormSheet } from './preformSheet.ts'
 import { drawLine, type View } from './scene.ts'
 import { frame, path, last, formStart, type Stop } from './cycle.ts'
-import { landedAt, heldAt, liftAt, turnedAt, reseatAt, withdrawAt, arriveAt } from './preform.ts'
+import {
+  landedAt,
+  heldAt,
+  liftAt,
+  turnedAt,
+  backHold,
+  reseatAt,
+  withdrawAt,
+  arriveAt,
+} from './preform.ts'
 import {
   advanceRun,
   initial,
@@ -33,6 +42,7 @@ const stages = [
   [formStart, 'B', '侧折与顶折'],
   [formStart + liftAt, 'B', '提层与托杆接力'],
   [formStart + turnedAt - 1, 'B', '翻面与背面试提'],
+  [formStart + backHold, 'B', '托杆推起与回落检查'],
   [formStart + withdrawAt, 'B', '托盘接叉与带纸移载'],
   [formStart + arriveAt, 'C', '前座上方探位'],
   [unload, 'C', '取件与空叉返回'],
@@ -252,6 +262,9 @@ export function AutoLine({ spline, sheet }: { spline: GatherSpline; sheet: FormS
             >
               <ArrowDownToLine size={17} />
               导出本轮确认记录
+            </a>
+            <a className="bench-link" href="?mode=line&curl=1">
+              看背面推起的限位 ↗
             </a>
             <a className="bench-link" href="?mode=line&transfer=1">
               查看带纸移载与探位 ↗

@@ -2,7 +2,8 @@ import { rimBinding } from './reversePath.ts'
 import { bridge, installedWorld } from './bridge.ts'
 import { rotating, rig as rotor } from './turnover.ts'
 import { receivingRims } from './receiver.ts'
-import { landedAt, station, detachAt, backSeal } from './preform.ts'
+import { H } from '../models/crane/pattern.ts'
+import { backHold, followAt, landedAt, station, detachAt, backSeal } from './preform.ts'
 import { probeRig } from './probe.ts'
 import * as T from 'three'
 import type { Part } from './machine.ts'
@@ -167,8 +168,8 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     const l = sequence[Math.floor(t ?? 0)],
       r = sequence[Math.ceil(t ?? 0)],
       f = (t ?? 0) % 1
-    const a = sheet.skin(l.k, l.reverseK),
-      b = sheet.skin(r.k, r.reverseK)
+    const a = sheet.skin(l.k, l.reverseK, l.curlK),
+      b = sheet.skin(r.k, r.reverseK, r.curlK)
     measure.visible = mesh.visible && q.step === 7
     for (const p of dots) p.visible = measure.visible
     if (measure.visible) {
@@ -183,8 +184,28 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       bar.attributes.position.needsUpdate = true
       measure.computeLineDistances()
     }
-    if (mesh.visible && last !== q.k + q.reverseK) {
-      last = q.k + q.reverseK
+    if (mesh.visible && t !== undefined && t >= backHold && t <= followAt) {
+      // Material centreline of the reverse wing. In the flattened square
+      // the segment from the crown to the open corner spans 112 samples.
+      const mark = (dot: T.Mesh, sample: number) => {
+        const k = Math.floor(sample)
+        const point = (j: number, axis: number) => {
+          const i = 3 * j * 226 + axis
+          const mid = (p: Float64Array) => (p[i] + p[i + 3 * 225 ** 2]) / 2
+          return T.MathUtils.lerp(mid(a), mid(b), f)
+        }
+        const read = (axis: number) =>
+          k === 224
+            ? point(k, axis)
+            : T.MathUtils.lerp(point(k, axis), point(k + 1, axis), sample - k)
+        dot.visible = true
+        dot.position.set(0, read(1), q.sheetZ - read(2))
+      }
+      mark(dots[0], 224)
+      mark(dots[1], 112 + 56 * (1 - H))
+    }
+    if (mesh.visible && last !== q.k + q.reverseK + q.curlK) {
+      last = q.k + q.reverseK + q.curlK
       for (let i = 0; i < a.length; i++) pos.array[i] = a[i] + (b[i] - a[i]) * f
       pos.needsUpdate = true
       geo.computeVertexNormals()

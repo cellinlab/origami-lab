@@ -1,4 +1,5 @@
 import { rodHome, fixture as f } from './probe.ts'
+import curl from './curl.json' with { type: 'json' }
 import back from './back.json' with { type: 'json' }
 import input from './preform.json' with { type: 'json' }
 import d from './dimensions.json' with { type: 'json' }
@@ -34,6 +35,8 @@ export const rest = {
   rearOut: 0,
   drop: 0,
   reverseK: 0,
+  curlK: 0,
+  tilt: 0,
   tipRise: 0,
 
   ...rodHome,
@@ -242,12 +245,28 @@ export const backExchange = sequence.length - 1
 mark('背面接力')
 emit('上吸头泄压，保留托杆', { tip: false }, '背面上吸头未释放')
 emit('上吸头退出纸面', { z: rest.z })
-emit('上吸头退出转架', { y: -95 }, '上吸头未退清')
+emit('上吸头退出转架', { y: -95, tilt: curl.knots[0][3] }, '上吸头未退清')
 export const backHold = sequence.length - 1
 mark('托杆保持')
-// Until the back precrease is available the tool returns the trial lift.
+// Contact is unilateral. Return requires the leaf to follow the retreating
+// ball. Verify the return before bringing the vacuum head back in.
+const limit = curl.knots.length - 1
+function roll(curlK: number, returning: boolean) {
+  const [ballY, dz, tipRise, tilt] = curl.knots[curlK]
+  emit(
+    returning ? '托杆退回，检查纸页跟随' : '托杆沿背面推起纸角',
+    { ballY, ballZ: station.land + dz, tipRise, tilt, curlK },
+    curlK === limit ? '纸角偏离托杆' : curlK === 0 ? '纸页未随杆回落' : '',
+  )
+}
+for (let i = 1; i <= limit; i++) roll(i, false)
+export const crestAt = sequence.length - 1
+mark('背面推起')
+for (let i = limit - 1; i >= 0; i--) roll(i, true)
+export const followAt = sequence.length - 1
+mark('回落复核')
 // Reacquire the *same* material and confirm each handoff before moving.
-emit('上吸头返回试提位', { y: up.y })
+emit('上吸头返回试提位', { y: up.y, tilt: 0 })
 emit('重新贴合背面纸角', { z: up.z })
 emit('确认上吸头接手', { tip: true }, '回程未吸住')
 export const backReturn = sequence.length - 1
@@ -337,6 +356,8 @@ export function formAt(t: number, failure?: string): Form {
     'rearOpen',
     'drop',
     'reverseK',
+    'curlK',
+    'tilt',
     'tipRise',
     'axis',
     'angle',

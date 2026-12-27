@@ -23,6 +23,8 @@ import {
   backInsert,
   backExchange,
   backHold,
+  crestAt,
+  followAt,
   reseatAt,
   backReturn,
   foldedAt,
@@ -76,6 +78,7 @@ export function FormPanel({
       .lerp(readSite(b, site), q.k % 1)
       .sub(readSite(sheet.skin(0), site))
   const carrying = time >= withdrawAt && time <= rejoinAt + 1
+  const pushing = time >= backHold && time <= followAt
   const picking = time >= landedAt && time < withdrawAt
   const flipping = time >= heldAt
   const relay = time >= liftAt
@@ -100,7 +103,7 @@ export function FormPanel({
     : picking
       ? [
           ['纸角升高', q.tipRise],
-          ['前座下降', q.drop],
+          pushing ? ['纸面倾角', q.tilt] : ['前座下降', q.drop],
           ['球心 Z', q.ballZ],
         ]
       : flipping
@@ -132,20 +135,32 @@ export function FormPanel({
         <button
           onClick={() =>
             jump(
-              carrying ? withdrawAt : picking ? landedAt : flipping ? heldAt : relay ? liftAt : 0,
+              carrying
+                ? withdrawAt
+                : pushing
+                  ? backHold
+                  : picking
+                    ? landedAt
+                    : flipping
+                      ? heldAt
+                      : relay
+                        ? liftAt
+                        : 0,
               true,
             )
           }
         >
           {carrying
             ? '从接叉播放'
-            : picking
-              ? '从双座接纸播放'
-              : flipping
-                ? '从夹持播放'
-                : relay
-                  ? '从试提播放'
-                  : '从接纸播放'}
+            : pushing
+              ? '重放托杆推起'
+              : picking
+                ? '从双座接纸播放'
+                : flipping
+                  ? '从夹持播放'
+                  : relay
+                    ? '从试提播放'
+                    : '从接纸播放'}
         </button>
         {carrying ? (
           <button onClick={() => jump(surveyAt)}>看 C 站探位</button>
@@ -220,7 +235,8 @@ export function FormPanel({
           <div key={label}>
             <dt>{label}</dt>
             <dd>
-              {Number(value).toFixed(2)} <small>{label === '翻转角' ? '°' : 'mm'}</small>
+              {Number(value).toFixed(2)}{' '}
+              <small>{label === '翻转角' || label === '纸面倾角' ? '°' : 'mm'}</small>
             </dd>
           </div>
         ))}
@@ -255,6 +271,10 @@ export function FormPanel({
             '上吸头继续吸住原页。托杆承载未确认，禁止泄压。'
           ) : fault === '前座残留负压' ? (
             '前座仍有吸力，禁止上吸头抽气。两侧和后座继续保持。'
+          ) : fault === '纸页未随杆回落' ? (
+            '托杆只能推。纸页没有回到接手位置，禁止上吸头进入。'
+          ) : fault === '纸角偏离托杆' ? (
+            '纸角位置异常。停止进给，保留侧夹和后座。'
           ) : fault === '回程未吸住' ? (
             '保持球头承载，禁止撤杆。'
           ) : fault === '接纸失压' ? (
@@ -267,8 +287,12 @@ export function FormPanel({
             '前座降到下限位，给托杆让路。上吸头沿原纸上的同一圈材料点试提。'
           ) : time <= backExchange ? (
             '球头进入后再上抬 7 mm。确认托杆承载后，上吸头才释放。'
-          ) : time <= backHold ? (
-            '后座与侧夹保持，托杆接住纸角。在这里暂停。继续播放可看试提回程，尚未做背面花瓣折。'
+          ) : time < backHold ? (
+            '等上吸头退出，托杆才可推起纸角。'
+          ) : time <= crestAt ? (
+            '球头沿纸背推起末端。接触面接近 60° 时停止，此时法向托力约一半朝上。白点处仍未形成花瓣折。'
+          ) : time <= followAt ? (
+            '回落依赖纸页跟随托杆。此处按预设路径回放，真实回弹量待测。'
           ) : time < reseatAt ? (
             '上吸头再次接住纸角，退杆后沿原路放回。前座升起，等上吸头泄压再接回。'
           ) : time < withdrawAt ? (
@@ -325,7 +349,11 @@ export function FormPanel({
           </a>
         ) : (
           <button className="bench-link" disabled={!!fault} onClick={() => jump(time, true)}>
-            {time < backHold ? '继续到背面托杆保持' : '沿原路放回试件'}
+            {time < backHold
+              ? '继续到背面托杆保持'
+              : time < crestAt
+                ? '推起到倾角限位'
+                : '沿原路放回试件'}
           </button>
         )
       ) : relay ? (
@@ -363,7 +391,9 @@ export function FormPanel({
             <ArrowDownToLine size={18} />
             {carrying ? '前叉 STEP、配合试片 STL 和轴表' : '整机翻面架 STEP、导套和轴表'}
           </a>
-          {q.paper && !carrying && <Grip angle={q.angle} picking={picking} />}
+          {q.paper && !carrying && (
+            <Grip angle={q.angle} picking={picking} tilt={pushing ? q.tilt : undefined} />
+          )}
         </>
       )}
       {((relay && time <= clampAt) || (picking && time <= backReturn)) && (

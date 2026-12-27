@@ -37,6 +37,8 @@ import {
   backLift,
   backExchange,
   backReturn,
+  backHold,
+  followAt,
   reseatAt,
   frontStroke,
   station,
@@ -98,6 +100,16 @@ export function interlocks(q: Form) {
       (!q.tip && !q.rod))
   )
     throw Error('unsupported back pick')
+  if (
+    q.curlK &&
+    (!q.rod ||
+      q.tip ||
+      q.reverseK !== sequence[backLift].reverseK ||
+      q.y !== -95 ||
+      q.z !== d.deck + d.park ||
+      q.tilt > 60)
+  )
+    throw Error('unsupported probe stroke')
   if (q.k < 0 || q.k > lastKnot + 126) throw Error('paper span')
   if (q.k > lastKnot && q.k < lastKnot + 126 && !q.grip) throw Error('unclamped fold')
   if (q.paper && !q.lower && !q.grip && !q.landed) throw Error('unsupported sheet')
@@ -276,6 +288,12 @@ export function checkTransfer(prev: Form, q: Form, t: number) {
   if (t <= detachAt && t > 0 && !prev.lower) throw Error('early base release')
   if (t > landedAt && t <= withdrawAt && (!prev.landed || !q.landed)) throw Error('receiver lost')
   if (t > landedAt && t <= withdrawAt) {
+    const k = Math.max(0, Math.min(t - backHold, followAt - t))
+    if (
+      q.curlK !== k ||
+      (k > 0 && (q.tip || !q.rod || !prev.rod || q.y !== -95 || q.z !== d.deck + d.park))
+    )
+      throw Error('unsafe probe stroke')
     if (t <= reseatAt && (!q.grip || !prev.grip)) throw Error('lost side grip')
     if (t >= wingsOut && (q.rearOpen !== 1 || q.rearOut !== 1)) throw Error('blocked rear jaw')
     if ((t < backSeal - 1 || t >= reseatAt) && !q.front) throw Error('front vacuum lost')

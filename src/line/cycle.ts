@@ -306,6 +306,7 @@ export function previewDelta(t: number, ms: number) {
     if (i > heldAt) {
       if (a.cart !== b.cart) return ms / (b.paper ? 4600 : 2900)
       if (a.cz !== b.cz) return ms / 1800
+      if (a.curlK !== b.curlK) return ms / 68
       if (a.reverseK !== b.reverseK) return ms / 110
       if (a.angle !== b.angle) return ms / 4100
       if (i > gatherAtB && i <= foldedAt) return ms / 45

@@ -20,9 +20,10 @@ int main(int argc, char **argv) {
   const string mode = argc == 3 ? argv[2] : "";
   const bool carry = mode == "carry" || mode == "carry-f32";
   const bool back = mode == "back" || mode == "back-f32";
-  const bool reverse = carry || back || mode == "reverse";
+  const bool curl = mode == "curl" || mode == "curl-f32";
+  const bool reverse = curl || carry || back || mode == "reverse";
   const bool installed = argc == 3 && (string(argv[2]) == "installed" || string(argv[2]) == "installed-f32");
-  const bool gpu = mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
+  const bool gpu = mode == "curl-f32" || mode == "carry-f32" || mode == "installed-f32" || mode == "back-f32";
   if (argc != 2 && !reverse && !installed)
     return 2;
   ifstream f(argv[1], ios::binary);
@@ -33,7 +34,7 @@ int main(int argc, char **argv) {
   array<unsigned, 3> dims;
   read(dims);
   auto [n, m, last] = dims;
-  if (n != 101250 || m != 202496 || last != (reverse ? 20 : installed ? 362 : 510))
+  if (n != 101250 || m != 202496 || last != (curl ? 81 : reverse ? 20 : installed ? 362 : 510))
     throw runtime_error("wrong skin");
   vector<Face> tri(m);
   read(tri);
@@ -41,7 +42,7 @@ int main(int argc, char **argv) {
   cin.exceptions(ios::badbit | ios::failbit);
   int frames, count, hold;
   cin >> frames >> count >> hold;
-  if (carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
+  if (curl ? (frames != 2*int(last)+1 || hold || count<190) : carry ? (frames!=12 || hold || count<190) : back ? (frames != 69 || hold || count < 190) : installed ? (frames != 143 || hold != 0 || count<190) : (frames != (reverse ? 34 : 381) || count != 166 || hold != (reverse ? 0 : 241)))
     throw runtime_error("wrong plan");
   auto step = [&](Step &q) {
     cin >> q.k >> q.z >> q.flipped;
@@ -88,13 +89,15 @@ int main(int argc, char **argv) {
       throw runtime_error("wrong installed pickup");
     if (carry && (!b.flipped || b.z != 124 || b.k != 510))
       throw runtime_error("wrong B11 carrier");
-    if (reverse && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
+    if (curl && (!b.flipped || b.z != 124 || b.k != 530 + min(t,frames-1-t)))
+      throw runtime_error("wrong probe stroke");
+    if (reverse && !curl && !back && !carry && (!b.flipped || b.z != 110 || b.k != 510 + clamp(t - 7, 0, 20)))
       throw runtime_error("wrong reverse motion");
     if (installed && (b.k != 384 + clamp(t - 10, 0, 126) || b.flipped != int(t >= 138)))
       throw runtime_error("wrong installed motion");
-    if (b.k > (reverse ? 530 : 510) || (t && (b.k < a.k - int(back) || b.k > a.k + 1)))
+    if (b.k > (curl ? 530+int(last) : reverse ? 530 : 510) || (t && (b.k < a.k - int(back||curl) || b.k > a.k + 1)))
       throw runtime_error("frame jump");
-    f.seekg(start + streamoff(n * (b.k - (reverse ? 510 : installed ? 148 : 0)) * sizeof(V)));
+    f.seekg(start + streamoff(n * (b.k - (curl ? 530 : reverse ? 510 : installed ? 148 : 0)) * sizeof(V)));
     read(r);
     if(gpu)
       for (auto &v:r)

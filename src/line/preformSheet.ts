@@ -1,4 +1,4 @@
-import { decodeReverse, landing } from './reversePath.ts'
+import { decodeCurl, decodeReverse, landing } from './reversePath.ts'
 import { vertices } from './skins.ts'
 import { sites, material, datum, type Site } from './preformMap.ts'
 import { Vector3 } from 'three'
@@ -8,7 +8,7 @@ const n = 115,
   stride = (3 * n * (n + 1)) / 2
 // Unrounded entry net, forward folds and 362 lift and gathering increments. The
 // unfolding is an exact reversal, including the inserted half step.
-export function unpackForm(data: ArrayBuffer, reverse?: ArrayBuffer) {
+export function unpackForm(data: ArrayBuffer, reverse?: ArrayBuffer, curl?: ArrayBuffer) {
   const [magic, turn, peak, lifts] = new Uint32Array(data, 0, 4)
   if (magic !== 0x33463742 || turn <= 34 || peak <= turn || lifts !== 362) throw Error('B07 header')
   const open = 2 * peak,
@@ -38,16 +38,22 @@ export function unpackForm(data: ArrayBuffer, reverse?: ArrayBuffer) {
     return nets[k <= peak ? k : k <= open ? open - k : k - peak]
   }
   const back = reverse && decodeReverse({ count: landing, poles: () => poles(last) }, reverse)
+  const stroke = back && curl && decodeCurl(back, curl)
   const cache = new Map<number, Float64Array>()
-  function skin(k: number, reverseK = 0) {
+  function skin(k: number, reverseK = 0, curlK = 0) {
     if (!Number.isInteger(k) || k < 0 || k > last || !Number.isInteger(reverseK))
       throw RangeError('invalid skin index')
     if (reverseK && (!back || k !== last || reverseK < 0)) throw Error('invalid continuation')
-    k += reverseK
+    if (!Number.isInteger(curlK) || (curlK && (!back || !stroke || reverseK !== back.count)))
+      throw Error('invalid ball stroke')
+    k += reverseK + curlK
     const i = k <= open ? Math.min(k, open - k) : k
     if (!cache.has(i)) {
       if (cache.size >= 8) cache.delete(cache.keys().next().value!)
-      cache.set(i, vertices(reverseK ? back!.poles(reverseK) : poles(i)))
+      cache.set(
+        i,
+        vertices(curlK ? stroke!.poles(curlK) : reverseK ? back!.poles(reverseK) : poles(i)),
+      )
     }
     return cache.get(i)!
   }

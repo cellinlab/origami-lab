@@ -138,3 +138,12 @@ export function probeDeflection(
   const tip = force * compliance
   return { force, ballGrams, gravity, tip, total: gravity + tip, compliance }
 }
+
+// Frictionless spherical contact. Given an assumed upward load in mN,
+// resolve the normal and the fore-aft reaction for the current inclination.
+export function probeForce(vertical: number, tilt: number) {
+  if (!Number.isFinite(vertical) || vertical < 0 || !(tilt >= 0 && tilt <= 60))
+    throw RangeError('probe force')
+  const angle = (tilt * Math.PI) / 180
+  return { vertical, normal: vertical / Math.cos(angle), lateral: vertical * Math.tan(angle) }
+}

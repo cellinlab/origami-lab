@@ -7,7 +7,9 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
-Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before virtual removal. The neck and beak motions still run empty. Suppress any of 108 virtual inputs to test where the sequence stops. Export the event log as CSV.
+Open `?mode=line&auto=1` locally and press 启动整线 to run the [virtual sequence](specs/COMMISSION.md). The sample moves from A through B to C. The C probe approaches the actual simulated sample before virtual removal. The neck and beak motions still run empty. Suppress any of 110 virtual inputs to test where the sequence stops. Export the event log as CSV.
+
+Open `?mode=line&curl=1` for the [reverse-side ball stroke](specs/BRIDGE.md). The tip rises 29.73 mm. The transverse crease is held fixed during this trial. Return assumes the sheet follows the retreating tool.
 
 Open `?mode=line&transfer=1` to inspect the detachable fork, the loaded 280 mm move and the C probe clearance. [Assembly and bore coupon](public/line/B10-installed.zip).
 
