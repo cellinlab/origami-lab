@@ -60,7 +60,7 @@ const backMark = 1791,
   frontMark = 2119
 const marks = chart().filter((p) => p.y >= 0)
 type Sample = (x: number, y: number, z: number) => Local
-function readMarks(sample: Sample) {
+export function readMarks(sample: Sample) {
   function at(j: number, z: number) {
     const { x, y } = marks[j],
       eps = 1e-5

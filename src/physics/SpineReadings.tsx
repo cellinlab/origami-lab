@@ -68,7 +68,15 @@ function Sections({ step }: { step: number }) {
   )
 }
 
-export function SpineReadings({ frame, jump }: { frame: number; jump: (k: number) => void }) {
+export function SpineReadings({
+  frame,
+  jump,
+  wide = false,
+}: {
+  frame: number
+  wide?: boolean
+  jump: (k: number) => void
+}) {
   const old = traceReturn(frame)
   return (
     <>
@@ -85,26 +93,33 @@ export function SpineReadings({ frame, jump }: { frame: number; jump: (k: number
             <b className={old.extension > screen ? 'body-risk' : ''}>{pct(old.extension)}</b>
           </div>
           <small>
-            立体图的两个白点标出同一道折痕上的原纸位置。点帧号，比较预折和提角时的变化。
+            立体图的两个白点标出同一道折痕上的原纸位置。
+            {wide ? '可追溯到第 9 步。' : '点帧号，比较预折和提角时的变化。'}
           </small>
         </>
       ) : (
         <small>宽预折期间纸层可以错动，暂不显示这两个测点。展开后恢复追踪。</small>
       )}
-      <div className="seq-threshold">
-        {(['7 预折', '9 提角'] as const).map((label, i) => (
-          <div key={label}>
-            <span>{label} · 越过 2%</span>
-            {[24, 25]
-              .map((k) => k + i * 48)
-              .map((k) => (
-                <button key={k} aria-pressed={frame === k} onClick={() => jump(k)}>
-                  {k}
-                </button>
-              ))}
-          </div>
-        ))}
-      </div>
+      {wide ? (
+        <button className="body-link" onClick={() => jump(96)}>
+          追踪白点回到第 9 步 →
+        </button>
+      ) : (
+        <div className="seq-threshold">
+          {(['7 预折', '9 提角'] as const).map((label, i) => (
+            <div key={label}>
+              <span>{label} · 越过 2%</span>
+              {[24, 25]
+                .map((k) => k + i * 48)
+                .map((k) => (
+                  <button key={k} aria-pressed={frame === k} onClick={() => jump(k)}>
+                    {k}
+                  </button>
+                ))}
+            </div>
+          ))}
+        </div>
+      )}
       {frame <= 96 && (
         <small>
           两次动作按帧间直线插值。第 9 步这两个点分别在第 {(72 + onset.back).toFixed(3)} 和{' '}

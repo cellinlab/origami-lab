@@ -18,7 +18,8 @@ int main(int argc, char **argv) {
   int lo = std::stoi(argv[2]), hi = std::stoi(argv[3]);
   const bool known = (n == 73502 && m == 147000) ||
                      (n == 116729 && m == 233454) ||
-                     (n == 244429 && m == 488854);
+                     (n == 244429 && m == 488854) ||
+                     (n == 95310 && m == 190616);
   if (!known || lo < 0 || hi > k || lo >= hi)
     return 2;
   Mesh mesh;

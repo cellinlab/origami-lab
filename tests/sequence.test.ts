@@ -8,6 +8,7 @@ import { base, chart, knots, field, overlap } from '../src/physics/feed.ts'
 import { gauge, screen } from '../src/physics/prefold.ts'
 import report from '../src/physics/feed.json' with { type: 'json' }
 import { neck, axialSign } from '../src/physics/wrap.ts'
+import { broad } from '../src/physics/loose.ts'
 import { sequenceMesh } from '../src/physics/sequenceMesh.ts'
 import {
   crossings,
@@ -244,4 +245,50 @@ test('local screen markers bracket distinct crossings on the existing playback k
   close(-surfaceLine(data, inside.at - straight).inside, screen)
   close(assembly(position(73).step).strains[5], report.returnSurface / 24)
   close(assembly(position(72).step).strains[5], 0)
+})
+
+test('the four flats beside the wide returns keep the tutorial normals, including the reverse trip', () => {
+  // Use a common flat panel as the reference. The whole crop may rotate
+  // in space. Check all four frames in this basis including handedness.
+  function frames(at: (x: number, y: number) => Vector3) {
+    const panel = [-36, -8, 8, 36].map((degrees) => {
+      const theta = (degrees * PI) / 180
+      const x = 45 * cos(theta),
+        y = 45 * sin(theta),
+        o = at(x, y)
+      const u = at(x + 0.05, y)
+        .sub(o)
+        .normalize()
+      const v = at(x, y + 0.05)
+        .sub(o)
+        .normalize()
+      return [u, v, u.clone().cross(v).normalize()]
+    })
+    return panel.flat().flatMap((dir) => panel[2].map((u) => u.dot(dir)))
+  }
+  const lift = (s: number) => {
+    const w = (PI * (1 - cos(PI * s))) / 4
+    return (perTurn * 2 * atan2(sin(PI / 8) * sin(w), cos(w))) / PI
+  }
+  for (const [time, k] of [
+    [5, 0],
+    [5.5, 12],
+    [6.5, 36],
+    [7.6, 48],
+    [8 + 1 / 6, 36],
+    [8.7, 24 + lift(0.55)],
+    [9, 48],
+    [9.125, 60],
+    [9.5, 48],
+    [9.75, 48 + lift(0.5)],
+    [10, 72],
+  ]) {
+    const goal = frames(ideal(time))
+    const { at } = broad(k)
+    const actual = frames((x, y) => {
+      const [a, b, z] = at(x, y)
+      return xyz({ a, b, z })
+    })
+    actual.forEach((v, i) => close(v, goal[i]))
+  }
 })

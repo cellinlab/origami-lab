@@ -32,6 +32,10 @@ Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 (s
 
 Open `?mode=sequence&step=9` during the lift or `?mode=sequence&cut=1` for the eight-ply cross-section. Compare frames 72–73 and 324–325 at the 2% screening threshold. The revised winding and mesh follow the tutorial direction and pass continuous collision checks across 252 distinct intervals on this crop. **The material screen fails.** Compression at the inner probe reaches 94.87% during forced tightening. The control sequence stops after opening the precrease. See the [motion, rejected mesh and reproduction steps](specs/SEQUENCE.md).
 
+### Leave room for the petal fold
+
+Open `?mode=spine&wide=1` at the end of step 9. Switch between 先留宽度 (wide) and 原来窄折 (narrow). The wider fold reduces surface strain at the two markers from 84.52% to 1.77% but leaves a 6.25 mm gap in the projected edge alignment. Select 侧看 (side view), then 10 背面 (back) to see three layers become four in the yellow window. Both continuous collision checks pass for 264 distinct intervals on this crop. **Tightening exceeds the material limit again.** The first readings over 2% occur at frame 170 on the spine and frame 175 at the markers. Step 17 still fails. See the [bend widths, layer order and alignment bounds](specs/LOOSE.md).
+
 ### Inspect the inside reverse
 
 Open `?mode=spine` to follow two marked spots from the beak back to the petal fold. Select 72 and 73 to inspect the lift. Moving the bend along the spine keeps two central strips within the 2% trial limit across their full thickness. After correcting a vertex piercing a face, the refined shell clears both collision checks over 60 intervals. **The crop still fails the material screen.** An earlier crease exceeds the limit during the precrease in step 7 and again in step 9. See the [mark history, counterexample and reproduction steps](specs/SPINE.md).

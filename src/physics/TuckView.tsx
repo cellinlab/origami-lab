@@ -6,6 +6,8 @@ import { unfolded, opened, finish } from './tuckMesh.ts'
 import { flow, rootBound } from './tuckSlip.ts'
 import { straddle } from './tuckProbe.ts'
 import { tuckScene, tuckModel } from './tuckScene.ts'
+import { LooseReadings } from './LooseReadings.tsx'
+import { flankEnd, rejoin, takeUp } from './loose.ts'
 import { SpineReadings } from './SpineReadings.tsx'
 import './body.css'
 import './wrap.css'
@@ -29,6 +31,27 @@ const labels = [
   '开中缝',
   '内翻 ¼',
   '内翻 ½',
+  '内翻终点',
+]
+const wideNodes = nodes.flatMap<readonly [number, string, string]>(([v, label, note]) => {
+  if (v === 24) return [[v, label, '把中缝向背面移约 1.51 mm，给正面提角留出空间。']]
+  if (v === flankEnd)
+    return [
+      [v, label, note],
+      [rejoin, '10 收紧折痕', '保持两面各翻过 180°，逐渐减小弯曲区宽度，回到原来的折痕位置。'],
+    ]
+  return [[v > flankEnd ? v + takeUp : v, label, note]]
+})
+const wideStops = [0, 48, 72, 96, 168, rejoin, straight + takeUp, opened + takeUp, finish + takeUp]
+const wideLabels = [
+  '原纸',
+  '7 预折',
+  '9 展开',
+  '9 提角',
+  '10 背面',
+  '收紧到位',
+  '16 立颈',
+  '开中缝',
   '内翻终点',
 ]
 const fixedPair = straddle(),
@@ -100,18 +123,34 @@ function Section({ layers, moving }: Pick<ReturnType<typeof tuckModel>, 'layers'
     </div>
   )
 }
-export function TuckView({ moving = false }: { moving?: boolean }) {
-  const model = useMemo(() => tuckModel(moving), [moving])
-  const [k, set] = useState(finish),
+export function TuckView({ moving = false, wide = false }: { moving?: boolean; wide?: boolean }) {
+  const model = useMemo(() => tuckModel(moving, wide), [moving, wide])
+  const end = wide ? finish + takeUp : finish
+  const timeline = wide ? wideNodes : nodes
+  const [k, set] = useState(wide ? 96 : end),
+    [compact, compare] = useState(false),
     [mode, choose] = useState(0),
     [slip, move] = useState(true),
     [playing, play] = useState(false)
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof tuckScene> | null>(null)
-  const now = nodes.findIndex(([i]) => i >= k)
-  const prev = nodes[Math.max(0, now - 1)][0]
-  const next = nodes[Math.min(nodes.length - 1, now + Number(nodes[now][0] === k))][0]
-  const { local, fixed } = flow(Math.max(0, k - opened))
+  const early = wide && k <= rejoin
+  const base = early ? Math.min(k, flankEnd) : wide ? k - takeUp : k
+  const shift = wide ? takeUp : 0
+  const refresh = (reorient = false) =>
+    view.current?.update(
+      base,
+      mode === 1,
+      slip,
+      reorient,
+      early ? k : -1,
+      early && compact,
+      mode === 3,
+    )
+  const now = timeline.findIndex(([i]) => i >= k)
+  const prev = timeline[Math.max(0, now - 1)][0]
+  const next = timeline[Math.min(timeline.length - 1, now + Number(timeline[now][0] === k))][0]
+  const { local, fixed } = flow(Math.max(0, base - opened))
   const point = slip ? local : fixed
   const pair = slip ? slidingPair : fixedPair
   const gap = Math.min(...model.layers.slice(1).map(({ from }, i) => from - model.layers[i].to))
@@ -124,34 +163,42 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
     }
   }, [model])
   useEffect(() => {
-    if (mode !== 2) view.current?.update(k, mode === 1, slip)
-  }, [k, mode, slip])
+    if (mode !== 2) refresh()
+  }, [k, mode, slip, compact])
   useEffect(() => {
     if (!playing) return
-    if (k === finish) {
+    if (k === end) {
       play(false)
       return
     }
-    const id = window.setTimeout(() => set(k + 1), k >= opened ? 65 : 35)
+    const id = window.setTimeout(
+      () => {
+        if (mode === 3 && k === rejoin) choose(0)
+        set(k + 1)
+      },
+      base >= opened ? 65 : 35,
+    )
     return () => clearTimeout(id)
-  }, [k, playing])
+  }, [k, playing, mode])
   function jump(i: number) {
     play(false)
+    compare(false)
     set(i)
-    if (i !== finish) choose(0)
+    if (mode === 3 ? i > rejoin : i !== end) choose(0)
   }
   function start() {
     if (playing) {
       play(false)
       return
     }
-    if (k === finish) jump(straight)
+    if (k === end) jump(wide ? 0 : straight)
+    compare(false)
     play(true)
   }
   function select(i: number) {
-    if (i) jump(finish)
+    if (i === 1 || i === 2) jump(end)
     choose(i)
-    if (i === mode && i !== 2) view.current?.update(k, i === 1, slip, true)
+    if (i === mode && i !== 2) refresh(true)
   }
   return (
     <main className="body-lab wrap-lab seq-lab tuck-lab">
@@ -162,11 +209,14 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
         </h1>
         <nav>
           <a href="?mode=petal">整纸提角</a>
-          <a href={moving ? '?mode=spine' : '?mode=tuck'} aria-current="page">
-            {moving ? '移动弯曲区' : '喙尖内翻'}
+          <a
+            href={wide ? '?mode=spine&wide=1' : moving ? '?mode=spine' : '?mode=tuck'}
+            aria-current="page"
+          >
+            {wide ? '宽折与收紧' : moving ? '移动弯曲区' : '喙尖内翻'}
           </a>
         </nav>
-        <a className="mode" href={'?step=' + Math.max(6, Number.parseInt(nodes[now][1]) || 6)}>
+        <a className="mode" href={'?step=' + Math.max(6, Number.parseInt(timeline[now][1]) || 6)}>
           <ArrowLeft size={16} />
           返回教程
         </a>
@@ -180,6 +230,11 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
           />
           {mode === 2 && <Section layers={model.layers} moving={moving} />}
           <div className="body-tool modes">
+            {early && (
+              <button aria-pressed={mode === 3} onClick={() => select(3)}>
+                侧看
+              </button>
+            )}
             {modes.map((label, i) => (
               <button key={label} aria-pressed={mode === i} onClick={() => select(i)}>
                 {label}
@@ -188,15 +243,15 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
           </div>
           <div className="body-tool views-body">
             <button onClick={() => jump(0)}>从头看</button>
-            <button onClick={() => jump(opened)}>开中缝</button>
-            <button onClick={() => jump(finish)}>终点</button>
+            <button onClick={() => jump(opened + shift)}>开中缝</button>
+            <button onClick={() => jump(end)}>终点</button>
           </div>
           <div className="body-controls">
             <small>
-              {nodes[now][1]} ·{' '}
+              {timeline[now][1]} ·{' '}
               {mode === 2
                 ? '沿紫线从下往上读'
-                : k === finish
+                : k === end
                   ? '紫线为层序测线，可拖动旋转'
                   : '拖动旋转，滚轮缩放'}
             </small>
@@ -207,41 +262,53 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
               <button onClick={start} aria-label={playing ? '暂停' : '播放'}>
                 {playing ? <Pause size={18} /> : <Play size={18} />}
               </button>
-              <button onClick={() => jump(next)} disabled={k === finish} aria-label="下一个动作">
+              <button onClick={() => jump(next)} disabled={k === end} aria-label="下一个动作">
                 <SkipForward size={15} />
               </button>
               <input
                 type="range"
                 min={0}
-                max={finish}
+                max={end}
                 value={k}
                 aria-label="内翻进度"
                 onChange={(e) => jump(e.currentTarget.valueAsNumber)}
               />
               <b>
-                {k} / {finish}
+                {k} / {end}
               </b>
             </div>
           </div>
         </div>
         <div className="body-readings" role="complementary" aria-label="内翻检查">
           <h2>
-            {nodes[now][1]}
-            <span>{moving ? <b className="body-risk">材料未通过</b> : '纸角 · 0.071 mm'}</span>
+            {timeline[now][1]}
+            <span>
+              {moving ? (
+                early && !compact && k <= flankEnd ? (
+                  <b className="loose-ok">局部 · 伸缩通过</b>
+                ) : (
+                  <b className="body-risk">材料未通过</b>
+                )
+              ) : (
+                '纸角 · 0.071 mm'
+              )}
+            </span>
           </h2>
           <p>
             {k === 0
               ? '截取将来形成颈部的纸角，纸厚 0.071 mm。橙色部分将翻成喙尖。'
-              : nodes[now][2]}
+              : early && compact
+                ? '对照原来的窄折。收紧期间对照组保持原有角度和半径。'
+                : timeline[now][2]}
           </p>
           <div className="seq-jumps">
-            {stops.map((v, i) => (
+            {(wide ? wideStops : stops).map((v, i) => (
               <button key={v} aria-pressed={v === k} onClick={() => jump(v)}>
-                {labels[i]}
+                {(wide ? wideLabels : labels)[i]}
               </button>
             ))}
           </div>
-          {k === finish && (
+          {k === end && (
             <>
               <h3>
                 终点 · {model.layers.length} 层{' '}
@@ -262,8 +329,32 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
               </small>
             </>
           )}
-          {moving ? (
-            <SpineReadings frame={k} jump={jump} />
+          {early ? (
+            <>
+              <div className="wrap-choices loose-choice">
+                <button
+                  aria-pressed={!compact}
+                  onClick={() => {
+                    play(false)
+                    compare(false)
+                  }}
+                >
+                  先留宽度
+                </button>
+                <button
+                  aria-pressed={compact}
+                  onClick={() => {
+                    play(false)
+                    compare(true)
+                  }}
+                >
+                  原来窄折
+                </button>
+              </div>
+              <LooseReadings frame={k} jump={jump} compact={compact} />
+            </>
+          ) : moving ? (
+            <SpineReadings frame={base} wide={wide} jump={jump} />
           ) : (
             k >= opened && (
               <>
@@ -314,8 +405,8 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
             </div>
           )}
           <div className="body-note">
-            <b>材料检查未通过</b>
-            {!moving && k === finish && (
+            <b>完整路径的材料检查未通过</b>
+            {!moving && k === end && (
               <p>
                 保持颈侧曲面和两端位置，中面上原长 {floor.width} mm 的横线至少要走{' '}
                 {floor.length.toFixed(3)} mm。即使重新分配错动，也有位置要伸长至少{' '}
@@ -327,6 +418,11 @@ export function TuckView({ moving = false }: { moving?: boolean }) {
               是试算线，真纸极限待测。画面省略纸尖最末 3 mm 和身体，不能据此验收整张纸。
             </p>
           </div>
+          {moving && (
+            <a className="body-link" href={wide ? '?mode=spine' : '?mode=spine&wide=1'}>
+              {wide ? '查看原来窄折的完整过程' : '第 9 步先留宽度再收紧'} →
+            </a>
+          )}
           <a className="body-link" href={moving ? '?mode=tuck' : '?mode=spine'}>
             {moving ? '对照原来的固定弯曲区' : '查看移动弯曲区的修正'} →
           </a>

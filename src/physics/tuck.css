@@ -31,3 +31,12 @@
     display: none;
   }
 }
+.loose-choice {
+  margin-bottom: 14px;
+}
+.loose-ok {
+  color: #176256;
+}
+.tuck-lab .body-line + svg {
+  margin-top: 12px;
+}

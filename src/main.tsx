@@ -27,7 +27,12 @@ if (mode === 'feed' || mode === 'sequence') {
 } else if (mode === 'tuck' || mode === 'spine') {
   root.render(<p role="status">正在追溯原纸和喙尖的层序…</p>)
   import('./physics/TuckView.tsx').then(({ TuckView }) =>
-    root.render(<TuckView moving={mode === 'spine'} />),
+    root.render(
+      <TuckView
+        moving={mode === 'spine'}
+        wide={mode === 'spine' && new URLSearchParams(location.search).get('wide') === '1'}
+      />,
+    ),
   )
 } else if (mode === 'wrap') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))

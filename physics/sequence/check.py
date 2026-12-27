@@ -65,7 +65,34 @@ def winding(faces, x, axes):
         raise ValueError("vertex link does not wind once")
 
 
-def orientation(name, faces, P):
+def positive_projection(faces, pole, normals):
+    # A normal average is only an initial guess. At a skinny fan a
+    # different direction may see all faces positively over the step.
+    # Search using separating half-spaces. Accept only the final explicit
+    # dot products with ALL three coefficients of ALL incident faces.
+    failed = np.unique(
+        np.concatenate(
+            [ids[dot(pole[ids], n) <= 0] for ids in faces.T for n in normals]
+        )
+    )
+    for i in failed:
+        adjacent = (faces == i).any(axis=1)
+        rays = np.vstack([n[adjacent] for n in normals])
+        v = pole[i].copy()
+        for _ in range(256):
+            dots = rays @ v
+            j = np.argmin(dots)
+            if dots[j] >= 0.05 * np.linalg.norm(v):
+                break
+            v += rays[j]
+        length = np.linalg.norm(v)
+        if not length > 0:
+            raise ValueError("no link direction")
+        pole[i] = v / length
+    return min(dot(pole[ids], n).min() for ids in faces.T for n in normals)
+
+
+def orientation(name, faces, P, *, search=False):
     volumes = []
     worst = 1.0
     bound = 1.0
@@ -95,10 +122,14 @@ def orientation(name, faces, P):
             # Strict positivity prevents neighboring triangles crossing
             # inside the star, including pairs skipped by ordinary CCD.
             pole = unit(previous_axes + axes)
-            for ids in faces.T:
-                p = pole[ids]
-                for control in (old, mid, normal):
-                    bound = float(np.minimum(bound, dot(p, unit(control)).min()))
+            normals = [unit(old), unit(mid), direction]
+            if search:
+                local = positive_projection(faces, pole, normals)
+            else:
+                local = min(dot(pole[ids], n).min() for ids in faces.T for n in normals)
+            if not local > 0:
+                raise ValueError("nonpositive vertex link")
+            bound = min(bound, float(local))
         previous = e, w, normal, axes
     print(
         name,

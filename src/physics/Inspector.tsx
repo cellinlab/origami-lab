@@ -81,6 +81,11 @@ export function Inspector({
               追踪同一纸角的七道回折与斜折 →
             </a>
           )}
+          {step === 9 && (
+            <a className="body-link" href="?mode=spine&wide=1">
+              比较宽折、窄折和收紧后的纸边 →
+            </a>
+          )}
           {step === 17 && (
             <a className="body-link" href="?mode=spine">
               看喙尖翻入颈部，核对十六层 →
