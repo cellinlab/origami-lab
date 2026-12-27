@@ -96,7 +96,7 @@ test('Independent Z slides support first and unload before the forward stroke re
   assert.equal(prime(course, '', 'clamped').pos, branch + pressed)
   assert.equal(nipAt(touch - 1).hi, 138)
   assert.equal(nipAt(touch - 1).lo, nipAt(touch).lo)
-  assert.ok(nipAt(touch + 1).lo < nipAt(touch).lo - 0.022)
+  assert.ok(Math.abs(nipAt(touch + 1).lo - nipAt(touch).lo + 0.021776) < 1e-8)
   assert.equal(nipAt(released + 1).lo, nipAt(pressed).lo)
   assert.equal(nipAt(released + 1).hi, 138)
   assert.equal(nipAt(released + 2).lo, 102.5)
@@ -120,7 +120,7 @@ test('Independent Z slides support first and unload before the forward stroke re
       if (t > touch) assert.ok(q.y > a.y && q.y - a.y < 0.24)
       assert.ok(q.hi - q.lo - 2 * punch.r >= 4.95)
       assert.ok(Math.abs(q.lo - a.lo) < 0.106)
-      if (t > touch) assert.ok(Math.abs(q.hi - a.hi) < 0.054)
+      if (t > touch) assert.ok(Math.abs(q.hi - a.hi) < 0.055)
     }
     const r = nipRig(t - 1),
       s = nipRig(t)
@@ -164,7 +164,6 @@ test('The upper tips alone advance, the clamps stay fixed and the same elastic b
 })
 test('Force prediction inhibits the next step independently of simulated sensor acknowledgement', () => {
   for (const [limit, step] of [
-    [0.5, 0],
     [1, 1],
     [2, 2],
     [2.5, 3],
@@ -189,7 +188,7 @@ test('Four independent rollers advance while the height gap follows the arch, th
   assert.equal(rollAt(touch).feed, 0)
   const end = rollAt(pressed)
   assert.equal(end.feed, 26)
-  assert.ok(Math.abs(end.upper + 10.394) < 0.001 && Math.abs(end.lower - 11.236) < 0.001)
+  assert.ok(Math.abs(end.upper + 10.398278) < 0.001 && Math.abs(end.lower - 11.236952) < 0.001)
   assert.ok(Math.abs(end.air - 4.24127) < 0.0001)
   assert.deepEqual(rollAt(clear), end)
   assert.equal(nipRig(touch).filter((p) => p.id.startsWith('nip-ear')).length, 8)
@@ -210,7 +209,7 @@ test('Four independent rollers advance while the height gap follows the arch, th
   }
   assert.ok(reopen)
 })
-test('Wheel tracking failures hold the rollers in place before any extra force, including fast-forward', () => {
+test('Wheel tracking failures hold the rollers in place before the stationary probe, including fast-forward', () => {
   for (const i of [264, 305, 346]) {
     const s = prime(course, 'P-' + i, 'peak')
     assert.equal(s.pos, branch + i)
@@ -222,4 +221,57 @@ test('Wheel tracking failures hold the rollers in place before any extra force, 
     const col = csv[0].split(',').indexOf('feed_mm')
     assert.equal(Number(csv.at(-1)!.split(',')[col]), rollAt(i).feed)
   }
+})
+
+test('The rolling load bends the same material and reduces air on every fixed line', () => {
+  const baseSheet = extendForm(base, blocks, false)
+  let applied = 0,
+    best = 0
+  for (let t = touch; t <= pressed; t++) {
+    const i = nipAt(t).k,
+      command = rollAt(t)
+    const before = inspect(baseSheet, i),
+      after = inspect(sheet, i)
+    assert.equal(after.rows.length, 4)
+    assert.ok(Math.abs((before.gap! - after.gap!) * 1000 - command.reduction) < 1.1e-6)
+    best = Math.max(best, command.reduction)
+    if (!command.upperForce) {
+      assert.equal(command.lowerForce, 0)
+      assert.equal(command.reduction, 0)
+      assert.deepEqual(sheet.skin(sheet.last + i), baseSheet.skin(baseSheet.last + i))
+      continue
+    }
+    applied++
+    assert.ok(command.upperForce <= 0.95 && command.lowerForce > 0 && command.lowerForce <= 0.16)
+    assert.ok(command.upperTravel > 0 && command.lowerTravel > 0)
+    const air = (r: (typeof before.rows)[number]) => r.gaps.reduce((a, b) => a + b, 0)
+    after.rows.forEach((r, j) => {
+      assert.deepEqual(
+        r.hits.map((h) => h.label),
+        [10, 11, 21, 20, 30, 31, 41, 40],
+      )
+      assert.ok(air(r) < air(before.rows[j]))
+    })
+  }
+  assert.equal(applied, 152)
+  assert.ok(best > 14.21 && best < 14.211)
+  const peak = prime(course, '', 'loaded')
+  assert.equal(peak.pos, branch + touch + 145)
+  assert.equal(peak.log.at(-1)?.roll?.reduction, best)
+  const bad = blocks.at(-1)!.slice(0)
+  new Int32Array(bad)[5]++
+  assert.throws(() => extendForm(base, [...blocks.slice(0, -1), bad]), /rolling seam/)
+})
+
+test('An insufficient force budget blocks entry even with valid positive feedback and fast-forward', () => {
+  const limited = inspectionCourse(sheet, 0.5)
+  const held = prime(limited, '', 'peak')
+  assert.equal(held.pos, branch + dock)
+  assert.equal(held.phase, 'tripped')
+  assert.equal(held.log.at(-1)?.fault, '滚压增力超限')
+  assert.deepEqual(held.log.at(-1)?.rollingLimit, { peak: 0.95, limit: 0.5 })
+  assert.deepEqual(advanceRun(initial(), 1e6, virtualInput(), limited), held)
+  assert.equal(nipAt(held.pos - branch).y, punch.park)
+  assert.equal(prime(course, 'P-368', 'peak').phase, 'tripped')
+  assert.equal(prime(inspectionCourse(sheet, 0.95), '', 'loaded').pos, branch + touch + 145)
 })

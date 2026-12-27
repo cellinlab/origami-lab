@@ -15,6 +15,7 @@ files = [
     "B09-force.csv",
     "B09-cross.stl",
     "B09-rolling.csv",
+    "B09-rolling-load.csv",
     "B09-wheel.step",
     "B09-yoke.step",
 ]

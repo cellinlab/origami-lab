@@ -11,6 +11,7 @@ import squeeze from '../physics/squeeze.json' with { type: 'json' }
 import settle from '../physics/settle.json' with { type: 'json' }
 import nest from '../physics/nest.json' with { type: 'json' }
 import recover from '../physics/recover.json' with { type: 'json' }
+import rollingLoad from './rollingLoad.json' with { type: 'json' }
 import deflection from './deflection.json' with { type: 'json' }
 import { vertices } from './skins.ts'
 import { edgeX, type FormSheet } from './preformSheet.ts'
@@ -26,15 +27,48 @@ export const blocks = Object.entries({
   nest,
   recover,
   deflection,
+  rollingLoad,
 })
 export const strokes = recover.count - first.count
 export const screenMM = 1
-export function extendForm(base: FormSheet, bytes: ArrayBuffer[]) {
+// Each increment references its own guided pose. Never accumulate it
+// across stations. The rolling pass must meet both neighbouring actions.
+function superpose(nets: Float64Array[], bytes: ArrayBuffer) {
+  const n = 115,
+    size = (3 * n * (n + 1)) / 2
+  const offset = rollingLoad.first - first.count
+  if (
+    rollingLoad.parent !== recover.hash ||
+    rollingLoad.count !== recover.count ||
+    offset + rollingLoad.spans !== strokes ||
+    bytes.byteLength !== 4 * size * (rollingLoad.spans + 1)
+  )
+    throw Error('B09 rolling source')
+  const delta = new Int32Array(bytes)
+  let p = 0
+  for (let j = 0; j <= rollingLoad.spans; j++) {
+    const q = nets[offset + j]
+    for (let i = 0; i < n; i++)
+      for (let k = i; k < n; k++)
+        for (let d = 0; d < 3; d++) {
+          const v = delta[p++] / 2 ** 22
+          if (v && (!j || j === rollingLoad.spans || (i === k && d === 0)))
+            throw Error('rolling seam')
+          q[3 * (i * n + k) + d] += v
+          if (i !== k) q[3 * (k * n + i) + d] += d === 0 ? -v : v
+        }
+  }
+}
+export function extendForm(base: FormSheet, bytes: ArrayBuffer[], withForce = true) {
   if (base.last !== closingStop(0).k || bytes.length !== blocks.length)
     throw Error('B09 closure input')
   const nets = [base.poles(base.last)]
   let hash = first.hash
-  blocks.forEach(([, report], j) => {
+  blocks.forEach(([name, report], j) => {
+    if (name === 'rollingLoad') {
+      if (withForce) superpose(nets, bytes[j])
+      return
+    }
     if (hash !== report.parent) throw Error('B09 parent')
     const count = first.count + nets.length - 1
     const next = closureNets({ count, poles: () => nets.at(-1)! }, bytes[j])

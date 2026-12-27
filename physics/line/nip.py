@@ -13,10 +13,9 @@ x, y, travel_radius = 8.5, -10.15, 2.46
 root = Path(".work/line")
 
 
-def high(v, tri, sign, X=x, Y=y):
+def high(v, tri, sign, X=x, Y=y, r=travel_radius):
     """Highest centre along a vertical ray. Reflect z for the lower tool."""
     origin = np.array([X, Y, 0])
-    r = travel_radius
     # A long edge can straddle the disk without a vertex in it. Reject
     # only triangles separated by an axis-aligned plane.
     for axis, c in enumerate((X, Y)):
@@ -83,21 +82,30 @@ def feed(k):
     return round(y - 26 * (1 - u * u * (3 - 2 * u)), 6)
 
 
+def centres(v, f, k, compression):
+    row = []
+    records = []
+    for sign, loss in zip([-1, 1], compression, strict=True):
+        radius = travel_radius - loss
+        z, n, ids = high(v, f, sign, x, feed(k), radius)
+        assert np.all(ids % 225 > 1) and np.all((ids % 50625) // 225 > 1)
+        assert abs(n[0] * radius) < 1.8
+        records.append([z, *n])
+        row.append(round(120 + z, 6))
+    return records, [*row, feed(k)]
+
+
 def track():
     g, f = read()
     table = []
     records = []
-    for i in range(start, len(g)):
-        row = []
-        r = []
-        for sign in [-1, 1]:
-            z, n, ids = high(g[i], f, sign, x, feed(i))
-            assert np.all(ids % 225 > 1) and np.all((ids % 50625) // 225 > 1)
-            assert abs(n[0] * travel_radius) < 1.8
-            r.append([z, *n])
-            row.append(round(120 + z, 6))
-        records.append(r)
-        table.append([*row, feed(i)])
+    loads = json.loads(Path("src/line/rollingLoad.json").read_text())
+    for i, cmd in zip(range(start, len(g)), loads["rows"], strict=True):
+        response, position = centres(
+            g[i], f, i, np.array(cmd[:2]) / (1000 * loads["pad"])
+        )
+        records.append(response)
+        table.append(position)
     return np.array(records), np.array(table)
 
 

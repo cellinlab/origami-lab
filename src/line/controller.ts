@@ -33,6 +33,7 @@ export type Request = {
   fault: string
   lip?: { min: number; max: number; travel: number }
   roll?: ReturnType<typeof rollAt>
+  rollingLimit?: { peak: number; limit: number }
   probe?: { um: number; upper: number; lower: number; next: number; limit: number }
 }
 export const precheck = formStart + 4
@@ -158,6 +159,9 @@ export function advanceRun(
     if (ok && gate.lip && (!(gate.lip.min > 0) || !(gate.lip.max <= gate.lip.travel))) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '侧吸唇行程不足' }
       s.phase = 'tripped'
+    } else if (ok && gate.rollingLimit && gate.rollingLimit.peak > gate.rollingLimit.limit) {
+      s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '滚压增力超限' }
+      s.phase = 'tripped'
     } else if (ok && gate.probe && gate.probe.next > gate.probe.limit) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '下一档将超过限力' }
       s.phase = 'tripped'
@@ -197,7 +201,7 @@ export function logCSV(run: Run, course: Course = commissioning) {
     [
       'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms' +
         (course.finish
-          ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN,feed_mm,rolling_air_mm,lower_rad,upper_rad,lower_slip_mm,upper_slip_mm'
+          ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN,feed_mm,rolling_air_mm,lower_rad,upper_rad,lower_slip_mm,upper_slip_mm,roll_upper_mN,roll_lower_mN,roll_reduction_um,roll_peak_mN,roll_limit_mN'
           : '') +
         ',lip_min_mm,lip_max_mm,lip_travel_mm',
       ...run.log.map((e) =>
@@ -224,6 +228,11 @@ export function logCSV(run: Run, course: Course = commissioning) {
                 e.roll?.upper,
                 e.roll?.lowerSlip,
                 e.roll?.upperSlip,
+                e.roll?.upperForce,
+                e.roll?.lowerForce,
+                e.roll?.reduction,
+                e.rollingLimit?.peak,
+                e.rollingLimit?.limit,
               ]
             : []),
           e.lip?.min,

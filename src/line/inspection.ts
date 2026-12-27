@@ -20,6 +20,12 @@ import type { FormSheet } from './preformSheet.ts'
 export const branch = formStart + foldedAt
 export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
   if (!(limit > 0 && limit <= 3)) throw RangeError('invalid incremental force limit')
+  const maxLoad = Math.max(
+    ...Array.from({ length: pressed - touch + 1 }, (_, i) => {
+      const r = rollAt(touch + i)
+      return Math.max(r.lowerForce, r.upperForce)
+    }),
+  )
   const gates = commissioning.gates.filter((g) => g.at <= branch)
   if (gates.at(-1)?.at !== branch) throw Error('missing clamp feedback')
   return {
@@ -30,6 +36,7 @@ export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
         at: branch + i,
         signal,
         fault,
+        rollingLimit: i === dock ? { peak: maxLoad, limit } : undefined,
         roll: i >= touch && i <= pressed ? rollAt(i) : undefined,
         probe:
           i >= pressed && i <= released
@@ -59,7 +66,7 @@ export function inspectionCourse(sheet: FormSheet, limit = 3): Course {
 export function prime(
   course: Course,
   fault = '',
-  target: 'edge' | 'press' | 'roll' | 'clamped' | 'peak' = 'edge',
+  target: 'edge' | 'press' | 'roll' | 'loaded' | 'clamped' | 'peak' = 'edge',
 ) {
   if (!course.finish) throw Error('inspection only')
   const prior = advanceRun(initial(), 1e6, virtualInput(fault, course), {
@@ -69,13 +76,15 @@ export function prime(
         branch +
           (target === 'peak'
             ? peak
-            : target === 'roll'
-              ? touch
-              : target === 'clamped'
-                ? pressed
-                : target === 'press'
-                  ? dock
-                  : 0),
+            : target === 'loaded'
+              ? touch + 145
+              : target === 'roll'
+                ? touch
+                : target === 'clamped'
+                  ? pressed
+                  : target === 'press'
+                    ? dock
+                    : 0),
     ),
     times: course.times,
   })

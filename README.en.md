@@ -11,6 +11,8 @@ Start at `?mode=line&auto=1` and select 启动整线 to follow the workpiece thr
 
 Open `?mode=line&auto=1&seal=1` for the [side pickup preflight](specs/PREFORM.md). Both slides move 1.35 mm lower. Predicted local compression around the front lips ranges from 0.149 to 2.281 mm. Reset, set travel to 2.0 mm and select 直达侧吸 to see the stop before descent. Travel of 2.5 mm is assumed. Sealing remains untested. [Height gauge, travel and assemblies](public/line/B07.zip).
 
+Open `?mode=line&inspect=1&load=1` for the [moving load response](specs/NIP.md). At the same carriage position, the largest of four fixed air columns decreases by up to 14.21 μm. Removing the extra force restores the guided shape.
+
 Open `?mode=line&inspect=1&roll=1` and select 继续 for the [26 mm rolling pass](specs/NIP.md). Four clamps hold the sheet as the opposed crowned wheels advance. Estimated wheel rotation follows the moving paper and allows lateral slip. Select P-305 to simulate a stalled wheel.
 
 Open `?mode=line&inspect=1&probe=1` at the peak of the [elastic probe](specs/NIP.md). The upper tips move a further 40 μm with the jaws and lower fork fixed. A whole-sheet linear shell model predicts a reduction in the largest summed air gap from 6.164 to 6.128 mm. Releasing this increment restores the original gap. The material and pad stiffnesses remain uncalibrated.

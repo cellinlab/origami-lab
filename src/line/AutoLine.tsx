@@ -78,6 +78,35 @@ const acceptance = [
   ...route.filter(([i]) => i < branch),
   [branch, 'B', '第 9 步 · 收边验收'],
 ] as const
+const loadTrace = Array.from({ length: pressed - touch + 1 }, (_, i) => rollAt(touch + i))
+const curves = (['upperForce', 'lowerForce'] as const).map((key) =>
+  loadTrace.map((r) => [r.feed * 10, 36 - 32 * r[key]].join(',')).join(' '),
+)
+
+function RollingChart({ sample }: { sample: ReturnType<typeof rollAt> }) {
+  return (
+    <svg
+      className="rolling-chart"
+      viewBox="-2 0 264 40"
+      role="img"
+      aria-label="滚压全程增力曲线，绿线上轮，橙线下轮"
+    >
+      <path d="M0 4H260 M0 20H260 M0 36H260" fill="none" stroke="#c4d9d3" strokeDasharray="3 3" />
+      {curves.map((points, i) => (
+        <polyline
+          key={i}
+          points={points}
+          fill="none"
+          stroke={i ? '#b56521' : '#167366'}
+          strokeWidth={2}
+        />
+      ))}
+      <line x1={sample.feed * 10} x2={sample.feed * 10} y1={0} y2={40} stroke="#163d37" />
+      <circle cx={sample.feed * 10} cy={36 - 32 * sample.upperForce} r={2.5} fill="#163d37" />
+    </svg>
+  )
+}
+
 export function AutoLine({
   spline,
   sheet,
@@ -99,15 +128,17 @@ export function AutoLine({
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
   const [state, set] = useState(() =>
-    quality && new URLSearchParams(location.search).get('roll') === '1'
-      ? prime(course, '', 'roll')
-      : quality && new URLSearchParams(location.search).get('probe') === '1'
-        ? prime(course, '', 'peak')
-        : quality && new URLSearchParams(location.search).get('press') === '1'
-          ? prime(course, '', 'clamped')
-          : new URLSearchParams(location.search).has('seal')
-            ? atLip(course)
-            : initial(),
+    quality && new URLSearchParams(location.search).has('load')
+      ? prime(course, '', 'loaded')
+      : quality && new URLSearchParams(location.search).get('roll') === '1'
+        ? prime(course, '', 'roll')
+        : quality && new URLSearchParams(location.search).get('probe') === '1'
+          ? prime(course, '', 'peak')
+          : quality && new URLSearchParams(location.search).get('press') === '1'
+            ? prime(course, '', 'clamped')
+            : new URLSearchParams(location.search).has('seal')
+              ? atLip(course)
+              : initial(),
   )
   const [playing, play] = useState(false)
   const [speed, rate] = useState(new URLSearchParams(location.search).has('roll') ? 4 : 8)
@@ -136,6 +167,7 @@ export function AutoLine({
         lip.sz,
       )
     : undefined
+  const rollReject = failureEntry?.result === 'reject' && failureEntry.rollingLimit
   const limited = !failedShape && failureEntry?.result === 'reject'
   const reason = failureEntry?.fault ?? gate?.fault
   const reading = q.closing === undefined ? undefined : inspect(sheet, q.closing)
@@ -323,43 +355,49 @@ export function AutoLine({
             <small className={alarm ? 'attention' : ''}>{status}　/　虚拟信号 · 未连接硬件</small>
             <h2>{stage}</h2>
             <p>
-              {shortLip
-                ? '先保持顶角和下吸座。预计软唇最多需压缩 ' +
-                  seal.max.toFixed(3) +
-                  ' mm，超过所选的 ' +
-                  travel.toFixed(1) +
-                  ' mm。侧吸头还未下降。'
-                : compression && !alarm
-                  ? '右侧吸头沿纸面起伏压缩。切换特写，拖动查看软唇与纸边的接触位置。'
-                  : failedShape
-                    ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
-                    : rolling && !alarm
-                      ? '滚轮从已叠合的四层纸向纸拱推进。浅色线标示转角，夹指始终保持。'
-                      : alarm
-                        ? limited
-                          ? '夹指保持。下一档预计增加 ' +
-                            failureEntry!.probe!.next.toFixed(2) +
-                            ' mN，超过设定的 ' +
-                            limit +
-                            ' mN。'
-                          : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
-                        : quality
-                          ? probing
-                            ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
-                            : tools && pose !== clear
-                              ? '下叉先托，上叉再压。轮面间距包含纸厚和层间空气，撤叉时夹指继续保持。'
-                              : reading
-                                ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
-                                : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
-                          : done
-                            ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
-                            : loaded
-                              ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
-                              : material === 'unknown'
-                                ? '等待取件区清空确认。'
-                                : material === 'gripped'
-                                  ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
-                                  : '试件由前方夹架保持。后续为空载行程。'}
+              {rollReject
+                ? '保持夹指，压叉留在停车位。预计单轮峰值 ' +
+                  rollReject.peak +
+                  ' mN，超过 ' +
+                  rollReject.limit +
+                  ' mN 上限。'
+                : shortLip
+                  ? '先保持顶角和下吸座。预计软唇最多需压缩 ' +
+                    seal.max.toFixed(3) +
+                    ' mm，超过所选的 ' +
+                    travel.toFixed(1) +
+                    ' mm。侧吸头还未下降。'
+                  : compression && !alarm
+                    ? '右侧吸头沿纸面起伏压缩。切换特写，拖动查看软唇与纸边的接触位置。'
+                    : failedShape
+                      ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
+                      : rolling && !alarm
+                        ? '四对夹指保持，滚轮向纸拱推进。橙色轮上的浅线标示转角。'
+                        : alarm
+                          ? limited
+                            ? '夹指保持。下一档预计增加 ' +
+                              failureEntry!.probe!.next.toFixed(2) +
+                              ' mN，超过设定的 ' +
+                              limit +
+                              ' mN。'
+                            : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
+                          : quality
+                            ? probing
+                              ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
+                              : tools && pose !== clear
+                                ? '下叉先托，上叉再压。轮面间距包含纸厚和层间空气，撤叉时夹指继续保持。'
+                                : reading
+                                  ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
+                                  : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
+                            : done
+                              ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
+                              : loaded
+                                ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
+                                : material === 'unknown'
+                                  ? '等待取件区清空确认。'
+                                  : material === 'gripped'
+                                    ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
+                                    : '试件由前方夹架保持。后续为空载行程。'}
             </p>
             {!state.pos && !playing && (
               <>
@@ -424,7 +462,7 @@ export function AutoLine({
                   value={limit}
                   onChange={(e) => setLimit(+e.target.value)}
                 >
-                  {[1, 2, 3].map((n) => (
+                  {[0.5, 1, 2, 3].map((n) => (
                     <option key={n} value={n}>
                       {n} mN
                     </option>
@@ -467,17 +505,30 @@ export function AutoLine({
               </div>
             )}
             {quality && !state.pos && (
-              <button
-                className="jump-close"
-                disabled={playing}
-                onClick={() => {
-                  set(prime(course, fault, 'roll'))
-                  select('auto')
-                  play(false)
-                }}
-              >
-                直达滚压起点
-              </button>
+              <div className="jump-row">
+                <button
+                  className="jump-close"
+                  disabled={playing}
+                  onClick={() => {
+                    set(prime(course, fault, 'roll'))
+                    select('auto')
+                    play(false)
+                  }}
+                >
+                  直达滚压起点
+                </button>
+                <button
+                  className="jump-close"
+                  disabled={playing}
+                  onClick={() => {
+                    set(prime(course, fault, 'loaded'))
+                    select('auto')
+                    play(false)
+                  }}
+                >
+                  看滚压增力
+                </button>
+              </div>
             )}
             {quality && reading && (
               <div className="inspection">
@@ -501,15 +552,28 @@ export function AutoLine({
                       </b>
                     </div>
                     <div>
-                      累计横滑{' '}
+                      上压 / 下托行程{' '}
                       <b>
-                        {rolling.upperSlip.toFixed(2)} / {rolling.lowerSlip.toFixed(2)} mm
+                        {rolling.upperTravel.toFixed(1)} / {rolling.lowerTravel.toFixed(1)} μm
                       </b>
                     </div>
                     <div>
                       轮心线空气总长 <b>{rolling.air.toFixed(2)} mm</b>
                     </div>
-                    <small>按纸面运动估算转角。轮心测线随动，下方验收测线固定。</small>
+                    <div>
+                      <span>
+                        <span style={{ color: '#167366' }}>上轮</span> /{' '}
+                        <span style={{ color: '#9a531a' }}>下轮</span>增力
+                      </span>{' '}
+                      <b>
+                        {rolling.upperForce.toFixed(3)} / {rolling.lowerForce.toFixed(3)} mN
+                      </b>
+                    </div>
+                    <RollingChart sample={rolling} />
+                    <div>
+                      固定测线最大间隙缩小 <b>{rolling.reduction.toFixed(1)} μm</b>
+                    </div>
+                    <small>相对同位置的预压纸形 · 弹性增量，节点间插值</small>
                   </section>
                 )}
                 {rolling && (

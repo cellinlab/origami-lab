@@ -119,3 +119,28 @@ class PressKit(TestCase):
                 slip = float(fit[-1][side + "_slip_mm"])
                 self.assertGreater(slip, 0.9)
                 self.assertLess(slip, 0.07 * float(fit[-1][side + "_locked_mm"]))
+
+    def test_rolling_increments_use_fixed_material_gauges_and_match_both_kits(self):
+        root = Path(__file__).resolve().parents[1]
+        record = json.loads((root / "src/line/rollingLoad.json").read_text())
+        with (
+            ZipFile(root / "public/line/B10-installed.zip") as kit,
+            ZipFile(root / "public/line/Line-01.zip") as line,
+        ):
+            key = "B09-rolling-load.csv"
+            self.assertEqual(kit.read(key), line.read(key))
+            rows = list(csv.DictReader(kit.read(key).decode().splitlines()))
+            self.assertEqual(len(rows), 164)
+            count = 0
+            for i, (r, cmd) in enumerate(zip(rows, record["rows"], strict=True)):
+                self.assertEqual(int(r["stroke"]), 219 + i)
+                for k, value in zip(list(r)[1:7], cmd, strict=True):
+                    self.assertAlmostEqual(float(r[k]), value, places=8)
+                if cmd[1]:
+                    count += 1
+                    self.assertGreater(cmd[4], cmd[5])
+                    for field in list(r)[7:11]:
+                        self.assertGreater(float(r[field]), 0)
+                else:
+                    self.assertEqual(cmd[4], cmd[5])
+            self.assertEqual(count, 152)

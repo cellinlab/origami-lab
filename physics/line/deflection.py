@@ -94,15 +94,15 @@ def stiffness(q, P, nodes):
     return energy(A, Z, R, c) + energy(J, K, L, c * h * h / 12)
 
 
-def touches(q, v, f, P):
+def touches(q, v, f, P, station=y):
     """Linearize each contact at the closest material point on the skin.
     Include change of surface normal from both tangents at each vertex.
     """
     out = []
     norms = []
     for s in [-1, 1]:
-        z, n, idx = high(v, f, s)
-        pt = n * travel_radius + [x, y, z]
+        z, n, idx = high(v, f, s, x, station)
+        pt = n * travel_radius + [x, station, z]
         w = np.linalg.lstsq(np.c_[v[idx], np.ones(3)].T, np.r_[pt, 1], rcond=None)[0]
         assert w.min() > -1e-8
         S, U, V = basis(idx % 225, idx % 50625 // 225, 2)[:3]
@@ -125,13 +125,13 @@ def solve(H, F):
     return np.array(b)
 
 
-def response(q, v, faces, nodes):
+def modes(q, v, faces, nodes, station):
     _, _, _, P, _, pos, _ = grid()
     # Ideal no-slip point pivots. One wing and one front site on the
     # positive side, plus their mirrors. Independent of the punches.
     S = basis(np.array([34, 221]), np.array([17, 60]), 2)[0]
     G = sp.block_diag([S] * 3, format="csr") @ P
-    A, n = touches(q, v, faces, P)
+    A, n = touches(q, v, faces, P, station)
     H = stiffness(q, P, nodes)
     # Stabilise the free rigid modes only on the constrained subspace.
     # Eliminate the six reaction components with G X = 0, so G.T G
@@ -144,6 +144,12 @@ def response(q, v, faces, nodes):
     C = A @ X
     np.testing.assert_allclose(C, C.T, atol=1e-8)
     assert np.linalg.eigvalsh(C).min() > 0
+
+    return C, n, X, R, pos, A, H
+
+
+def response(q, v, faces, nodes):
+    C, n, X, R, pos, A, H = modes(q, v, faces, nodes, y)
 
     def drive(lower, upper, modulus=E, spring=pad):
         # Command measured tip travel, positive inward on both sides.

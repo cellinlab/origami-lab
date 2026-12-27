@@ -1,6 +1,7 @@
 // B09-P. A front slide carries two independently driven Z beams. The
 // existing support rod passes under the parked beams. All units in mm.
 import contact from './nip.json' with { type: 'json' }
+import rollingLoad from './rollingLoad.json' with { type: 'json' }
 import rolling from './rolling.json' with { type: 'json' }
 import response from './deflection.json' with { type: 'json' }
 import type { Part, XYZ } from './machine.ts'
@@ -38,6 +39,7 @@ export const gates = [
   [touch + 41, '核对上下滚轮转向', '滚轮未随动'],
   [touch + 82, '检查滚轮中段角位移', '滚轮中途卡滞'],
   [touch + 123, '轮架位置与夹持同步', '左右滚轮不同步'],
+  [touch + 145, '核对双侧轮压与夹持', '滚压力偏差'],
   [pressed, '四点压合到位', '压合超限'],
   [pressed + 1, '确认 10 μm 的压头载荷', '首段刚度异常'],
   [pressed + 2, '确认 20 μm 的压头载荷', '底层失去支撑'],
@@ -79,10 +81,19 @@ export function rollAt(t: number) {
     const a = rolling[Math.floor(k)][i]
     return a + (k % 1) * (rolling[Math.ceil(k)][i] - a)
   }
+  const load = (i: number) => {
+    const a = rollingLoad.rows[Math.floor(k)][i]
+    return a + (k % 1) * (rollingLoad.rows[Math.ceil(k)][i] - a)
+  }
   const feed = nipAt(k + touch).y - contact[0][2]
   return {
     feed,
     air: value(0),
+    upperForce: load(1),
+    lowerForce: load(0),
+    upperTravel: load(3),
+    lowerTravel: load(2),
+    reduction: (load(4) - load(5)) * 1000,
     lower: value(1),
     upper: value(2),
     lowerSlip: value(3),
