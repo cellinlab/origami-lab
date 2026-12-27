@@ -49,7 +49,12 @@ def reference(p, ids, labels):
     return hits[order]
 
 
-def window(pos, faces, gpu, start):
+def window(pos, faces, gpu, start, *, depth=None):
+    bounds = HALF.copy()
+    if depth is not None:
+        if not np.isfinite(depth) or depth < HALF[2]:
+            raise ValueError("can only extend the prism")
+        bounds[2] = depth
     z = unit(CENTRES[1] - CENTRES[0])
     y = unit(np.cross(z, [1, 0, 0]))
     matrix = np.array([np.cross(y, z), y, z]).T
@@ -78,7 +83,7 @@ def window(pos, faces, gpu, start):
         # of these six endpoints. Include every possible prism contact.
         lo = np.minimum(p, q)[faces].min(axis=1)
         hi = np.maximum(p, q)[faces].max(axis=1)
-        ids = faces[((lo <= HALF + MARGIN) & (hi >= -HALF - MARGIN)).all(axis=1)]
+        ids = faces[((lo <= bounds + MARGIN) & (hi >= -bounds - MARGIN)).all(axis=1)]
         total += len(ids)
         tags = labels[ids]
         if not np.all(tags == tags[:, 0, None]) or set(tags[:, 0]) != {0, 1, 2, 3}:
@@ -86,7 +91,7 @@ def window(pos, faces, gpu, start):
         max_radius = max(max_radius, radius[ids].max())
         a, b = p[ids], q[ids]
         max_depth = max(max_depth, abs(a[:, :, 2]).max(), abs(b[:, :, 2]).max())
-        if max_depth >= HALF[2] - MARGIN or max_radius >= 8:
+        if max_depth >= bounds[2] - MARGIN or max_radius >= 8:
             raise ValueError("prism cap or material boundary")
         # Bernstein coefficients of the signed projected double area.
         e, f = a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]

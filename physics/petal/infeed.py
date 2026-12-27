@@ -16,7 +16,7 @@ from motion import D
 from scipy import sparse as sp
 
 
-def getq(name="closure", start=510, spans=24):
+def getq(name="closure", start=510, spans=24, *, since=None):
     report = json.loads(Path(f"src/physics/{name}.json").read_text())
     raw = Path(f"public/physics/{name}.bin").read_bytes()
     if hashlib.sha256(raw).hexdigest() != report["hash"]:
@@ -24,10 +24,15 @@ def getq(name="closure", start=510, spans=24):
     data = gzip.decompress(raw)
     if tuple(np.frombuffer(data, "<u4", 4)) != (0x31534C43, start, spans, 20010):
         raise ValueError("unexpected previous path dimensions")
-    net = (
-        np.frombuffer(data, dtype="<i4", offset=16).reshape(spans + 1, -1, 3).sum(0)
-        / scale
-    )
+    deltas = np.frombuffer(data, dtype="<i4", offset=16).reshape(spans + 1, -1, 3)
+    if since is None:
+        return expand(deltas.sum(0) / scale)
+    if not 0 <= since <= spans:
+        raise ValueError("invalid first span")
+    return [expand(q / scale) for q in deltas.cumsum(0)[since:]]
+
+
+def expand(net):
     idx = np.triu_indices(115)
     out = np.zeros((115, 115, 3))
     out[idx] = net

@@ -306,7 +306,7 @@ export function SpaceView({ flow, slip }: { flow: Reform; slip: Slip }) {
           </p>
           <p>
             这里只跟踪原纸的 13.82%。位移由程序指定，未验证受力和实际纸张的回弹。
-            <a href="?mode=kami&layers=1">查看第 9 步整纸仍缺的折边</a>
+            <a href="?mode=kami&layers=1">查看第 9 步整纸的层序和空隙</a>
           </p>
         </div>
       </div>

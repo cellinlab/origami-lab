@@ -24,9 +24,13 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Step 9 · Four layers, still far apart
+
+Open `?mode=kami&layers=1` and switch between 三层到位, 切边经过, 四层到位 and 看止点. The front edge moves from 10.59 to 2.86 mm off axis. The 80 additional whole-sheet intervals clear the continuous collision and trial stretch checks. Four plies keep their order over a 13.36 × 1.40 mm area for the last 30 intervals. **The probe still crosses 12.37 mm of air under the flap. The hub and wing tip end farther from their targets.** [Inspect the gaps and reproduce the checks](specs/REACH.md)
+
 ### Does the probe cross the same leaf twice?
 
-Open `?mode=kami&layers=1` and compare 两次穿过前页 with 看止点. Both cuts have six intersections at 3.17 mm. Only the second cut reaches three distinct regions. The 76 new intervals correct a compression peak between poses and clear the continuous checks at 72 μm. The return is still missing at this probe and the wing tip is 31.25 mm short of its target. [Inspect the material order and reproduce the checks](specs/TURN.md)
+Open `?mode=kami&layers=1` and compare 两次穿过前页 with 三层到位. Both cuts have six intersections at 3.17 mm. Only the second cut reaches three distinct regions. The 76 new intervals correct a compression peak between poses and clear the continuous checks at 72 μm. The return is still missing at this probe and the wing tip is 31.25 mm short of its target. [Inspect the material order and reproduce the checks](specs/TURN.md)
 
 ### Where is the missing paper in step 9?
 
@@ -34,7 +38,7 @@ Open `?mode=kami&layers=1`, select 再次经过 and advance one frame. The probe
 
 ### A wider crease from the petal fold to the beak
 
-Open `?mode=warp&space=1` to follow three fibres in one 72 μm corner sample. Increasing the pitch to 120 μm and reshaping the reverse arc turns 6.49 μm of local overlap into 3.99 μm of clearance. Two continuous collision checks cleared 288 distinct intervals. **The outer fibre still needs 60% extension, and the separate whole-sheet model still misses a layer in step 9.** [Inspect the comparisons and reproduce the checks](specs/SPACE.md)
+Open `?mode=warp&space=1` to follow three fibres in one 72 μm corner sample. Increasing the pitch to 120 μm and reshaping the reverse arc turns 6.49 μm of local overlap into 3.99 μm of clearance. Two continuous collision checks cleared 288 distinct intervals. **The outer fibre still needs 60% extension, and the two steps have yet to join on one continuous sheet.** [Inspect the comparisons and reproduce the checks](specs/SPACE.md)
 
 ### Step 17 · What happens across the paper thickness?
 

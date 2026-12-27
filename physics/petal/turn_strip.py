@@ -5,6 +5,8 @@ ray anchors depth order. Check every triangle that can meet the strip, so
 sweeping the ray inward changes its stack only at the two free-edge curves.
 """
 
+import sys
+
 import numpy as np
 from closure_check import read
 from closure_order import M, N, coeff, station_y, xs
@@ -33,14 +35,17 @@ def edges(q, start):
     # Restrict the rim to the rows which can actually meet the plane.
     p = q[:, np.array([0, N])[:, None] + M * np.arange(M), :2] - [0, station_y]
     y = p[..., 1]
+    crossings = (y > 0).sum(-1)
+    lo, hi = int(crossings.min()) - 1, int(crossings.max())
     if not (
-        (y[:, :, :156] > EPS).all()
-        and (y[:, :, 158:] < -EPS).all()
-        and (np.diff(y[:, :, 155:159], axis=-1) < -EPS).all()
+        0 <= lo < hi < M
+        and (y[:, :, : lo + 1] > EPS).all()
+        and (y[:, :, hi:] < -EPS).all()
+        and (np.diff(y[:, :, lo : hi + 1], axis=-1) < -EPS).all()
     ):
         raise ValueError("rim not monotone across section")
     # Split whenever the triangle owning a rim hit changes.
-    r = p[:, :, 155:159]
+    r = p[:, :, lo : hi + 1]
     dy = np.diff(r[..., 1], axis=0)
     inside = r[:-1, ..., 1] * r[1:, ..., 1] < 0
     k, i, j = inside.nonzero()
@@ -90,7 +95,7 @@ def edges(q, start):
     )
 
 
-def strip(q, faces, left):
+def strip(q, faces, left, *, rim_limit=None):
     right = xs[-1]
     lo, hi = q[:, :, :2].min(0)[faces].min(1), q[:, :, :2].max(0)[faces].max(1)
     ids = faces[
@@ -110,8 +115,27 @@ def strip(q, faces, left):
         raise ValueError("different sector")
     lines = [a - 75, a + b - 150, a - (150 - b) * (np.sqrt(2) - 1)]
     for r in lines:
-        if np.any((r.min(1) < -EPS) & (r.max(1) > EPS)):
-            raise ValueError("material boundary across triangle")
+        for i in np.flatnonzero((r.min(1) < -EPS) & (r.max(1) > EPS)):
+            # Clip the material triangle on each side of the seam.
+            # A triangle touching the strip need not bring the seam into it.
+            # Permit only a single side to reach the strip throughout motion.
+            a, b = np.triu_indices(3, 1)
+            split = r[i, a] * r[i, b] < 0
+            a, b = a[split], b[split]
+            if len(a) != 2 or abs(r[i]).min() <= EPS:
+                raise ValueError("ambiguous seam clip")
+            v = tri[:, i : i + 1]
+            t = r[i, a] / (r[i, a] - r[i, b])
+            seam = v[:, :, a] + t[:, None] * (v[:, :, b] - v[:, :, a])
+            signs = []
+            for side in (-1, 1):
+                part = np.concatenate([v[:, :, r[i] * side > 0], seam], axis=2)
+                low, high = through(part)
+                if np.any((low <= right + EPS) & (high >= left - EPS)):
+                    signs.append(side)
+            if len(signs) != 1:
+                raise ValueError("material boundary across strip")
+            r[i] = signs[0]
         # Some triangles touch the original crease on an edge or vertex.
         # Prove that even these points cannot enter the strip.
         for i in np.where((abs(r) < EPS).any(1))[0]:
@@ -122,12 +146,7 @@ def strip(q, faces, left):
     u, v, w = [r.mean(1) for r in lines]
     group = np.select([u > 0, v > 0, w < 0], [4, 3, 1], 2)
     rim = np.ptp(ids // N, axis=1) > 0
-    if (
-        not rim.any()
-        or not (
-            ((ids[rim] % M) == 0) & np.isin(ids[rim] % N // M, [155, 156, 157, 158])
-        ).all()
-    ):
+    if not rim.any() or not ((ids[rim] % M) == 0).all():
         raise ValueError("unexpected cut edge")
     tags = 10 * group + np.where(rim, 2, ids[:, 0] // N)
     # The whole mesh is a closed oriented 2-manifold. Like signs on both
@@ -138,7 +157,8 @@ def strip(q, faces, left):
     if low <= EPS:
         raise ValueError(("projection folds inside strip", low))
     print("strip", left, right, len(ids), use.sum(), "area coefficient", low)
-    edges(q, left)
+    # The rim may pass the innermost probe without crossing the centre.
+    edges(q, left if rim_limit is None else rim_limit)
 
 
 if __name__ == "__main__":
@@ -154,3 +174,10 @@ if __name__ == "__main__":
             strip(q, f, left)
             if name == "turn":
                 strip(np.stack([(q[-2] + q[-1]) / 2, q[-1]]), f, xs[0])
+    if "--reach" in sys.argv:
+        _, faces, xyz = read("reach")
+        if not np.array_equal(xyz[0], end) or not np.array_equal(faces, f):
+            raise ValueError("different mesh or seam")
+        for kind in ["<f8", "<f4"]:
+            print("reach", kind)
+            strip(xyz.astype(kind).astype("<f8"), faces, xs[0], rim_limit=0)

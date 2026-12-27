@@ -37,6 +37,7 @@
     "physics:space:readings": "node physics/warp/space_report.ts --all",
     "physics:carrier": "node physics/warp/reform.ts --carrier",
     "physics:carrier:readings": "node physics/warp/carrier_report.ts",
+    "physics:reach": "node physics/petal/closure.ts --reach",
     "physics:turn": "node physics/petal/closure.ts --turn",
     "physics:infeed": "node physics/petal/closure.ts --infeed",
     "physics:closure": "node physics/petal/closure.ts",

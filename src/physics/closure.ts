@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import rays from './closureRays.json' with { type: 'json' }
 import feed from './infeedRays.json' with { type: 'json' }
+import reach from './reachRays.json' with { type: 'json' }
+import turn from './turn.json' with { type: 'json' }
 import bounds from './turnRays.json' with { type: 'json' }
 import prior from './infeed.json' with { type: 'json' }
 import previous from './closure.json' with { type: 'json' }
@@ -134,13 +136,18 @@ function material(i: number, j: number, k: number, r: number, s: number, t: numb
   const row = (id: number) => Math.floor((id % 50625) / 225)
   const b = ((r * row(i) + s * row(j) + t * row(k)) * 150) / 224
   if (a >= b || b <= 75) throw Error('unclassified material')
+  const skin = Math.floor(i / 50625)
+  if ([j, k].some((v) => Math.floor(v / 50625) !== skin)) {
+    if (i % 225 || j % 225 || k % 225) throw Error('unexpected cut edge')
+    return 12
+  }
   const group = a > 75 ? 4 : a + b > 150 ? 3 : a < (150 - b) * (Math.SQRT2 - 1) ? 1 : 2
-  return 10 * group + Math.floor(i / 50625)
+  return 10 * group + skin
 }
 
 export function columns(path: Kami, k: number, first: number) {
   const point = sample(path, k, first)
-  const scan = k > prior.count ? bounds : k > previous.count ? feed : rays
+  const scan = k > turn.count ? reach : k > prior.count ? bounds : k > previous.count ? feed : rays
   return scan.bands.map(({ x, faces }) => {
     const hits: { label: number; z: number }[] = []
     for (const [i, j, h, label] of faces) {
@@ -173,7 +180,21 @@ export function columns(path: Kami, k: number, first: number) {
         passes.push(u === 12 || v === 12 ? -1 : u === v ? -2 : Math.floor(v / 10) !== id ? -3 : id)
       }
     const layers = [1, 2, 3, 4].map((id) => passes.includes(id))
-    return { x, hits: ordered, rim, tangent, passes, layers, count: layers.filter(Boolean).length }
+    // Air lengths along this one ray. Even four complete regions can be far apart.
+    const gaps =
+      !tangent && passes.join() === '1,2,3,4'
+        ? [1, 3, 5].map((i) => ordered[i].z - ordered[i + 1].z)
+        : []
+    return {
+      x,
+      hits: ordered,
+      gaps,
+      rim,
+      tangent,
+      passes,
+      layers,
+      count: layers.filter(Boolean).length,
+    }
   })
 }
 
@@ -184,7 +205,7 @@ export function section(path: Kami, k: number) {
   const contours: number[][] = []
   const edge: number[][] = []
   let bend = Infinity
-  for (const face of bounds.section) {
+  for (const face of k > turn.count ? reach.section : bounds.section) {
     const segment: number[] = []
     for (let i = 0; i < 3; i++) {
       const u = face[i],

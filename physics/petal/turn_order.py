@@ -14,10 +14,13 @@ from closure_check import read
 from closure_order import M, N, coeff, cross, station_y, xs
 
 
-def lines(faces):
+def lines(faces, reach):
     a = (faces % M) * 150 / (M - 1)
     b = (faces % N // M) * 150 / (M - 1)
-    if not np.all((a < b) & (b > 75)) or np.any(np.ptp(faces // N, axis=1)):
+    rim = np.ptp(faces // N, axis=1) > 0
+    if not np.all((a < b) & (b > 75)) or (
+        rim.any() and (not reach or np.any(a[rim] != 0))
+    ):
         raise ValueError("probe could meet another packet or a cut edge")
     return np.stack([a - 75, a + b - 150, a - (150 - b) * (np.sqrt(2) - 1)], axis=-1)
 
@@ -68,12 +71,12 @@ def zeros(poly):
             yield int(k), int(i), int(j), float(t)
 
 
-def probe(faces, xyz, x):
+def probe(faces, xyz, x, reach=False):
     p = xyz - [-x, station_y, 0]
     lo, hi = p[:, :, :2].min(0)[faces].min(1), p[:, :, :2].max(0)[faces].max(1)
     ids = faces[((lo <= 1e-6) & (hi >= -1e-6)).all(1)]
-    regions = lines(ids)
-    skin = ids[:, 0] // N
+    regions = lines(ids, reach)
+    skin = np.where(np.ptp(ids // N, axis=1), 2, ids[:, 0] // N)
     tri = p[:, ids]
     # The three signed subareas are unnormalised barycentric weights.
     r = coeff(tri[:, :, [1, 2, 0], :2], tri[:, :, [2, 0, 1], :2])
@@ -108,7 +111,8 @@ def probe(faces, xyz, x):
     seq = stack(tri[0], regions, skin)
     initial = seq
     inner = [21, 20, 30, 31, 41, 40]
-    if initial != ([41, 40] if x == xs[0] else [10, 11, *inner]):
+    incoming = inner if reach else [41, 40]
+    if initial != (incoming if x == xs[0] else [10, 11, *inner]):
         raise ValueError("wrong incoming stack")
     for k, span in enumerate(roots):
         cut = [0, *sorted(span.values()), 1]
@@ -136,17 +140,31 @@ def probe(faces, xyz, x):
         if x == xs[0]
         else []
     )
+    if reach and x == xs[0]:
+        expected = [[12, 11, *inner], [10, 11, *inner]]
     if [event[1] for event in events] != expected:
         raise ValueError(("unexpected layer transition", x, events))
     print(x, len(ids), sum(map(len, roots)), initial, events, flush=True)
     return {"x": x, "faces": ids.tolist(), "events": events}
 
 
-def audit(faces, xyz):
-    return [probe(faces, xyz, x) for x in xs]
+def audit(faces, xyz, reach=False):
+    return [probe(faces, xyz, x, reach) for x in xs]
 
 
-def full_section(faces, xyz):
+def full_section(faces, xyz, reach):
+    if reach:
+        _, f, segment = read("turn")
+        if not np.array_equal(f, faces) or not np.array_equal(segment[-1], xyz[0]):
+            raise ValueError("turn mesh or seam differs")
+        # Earlier frames keep their existing face list.
+        xy = xyz[:, :, :2]
+    else:
+        return prior_section(faces, xyz)
+    return section_faces(faces, xy)
+
+
+def prior_section(faces, xyz):
     _, f, first = read()
     _, g, second = read("infeed")
     if not (
@@ -157,6 +175,10 @@ def full_section(faces, xyz):
     ):
         raise ValueError("different mesh or seam")
     xy = np.concatenate([x[:, :, :2] for x in (first, second, xyz)])
+    return section_faces(faces, xy)
+
+
+def section_faces(faces, xy):
     lo, hi = xy.min(0)[faces].min(1), xy.max(0)[faces].max(1)
     hit = (
         (lo[:, 0] <= 1e-6)
@@ -168,18 +190,24 @@ def full_section(faces, xyz):
 
 
 if __name__ == "__main__":
-    _, faces, xyz = read("turn")
-    bands = audit(faces, xyz)
-    low = audit(faces, xyz.astype("<f4").astype("<f8"))
+    reach = "--reach" in sys.argv
+    name = "reach" if reach else "turn"
+    _, faces, xyz = read(name)
+    bands = audit(faces, xyz, reach)
+    low = audit(faces, xyz.astype("<f4").astype("<f8"), reach)
     for a, b in zip(bands, low, strict=True):
         if a["faces"] != b["faces"]:
             raise ValueError("changed faces")
         for (x, left), (y, right) in zip(a["events"], b["events"], strict=True):
             if abs(x - y) > 0.0001 or left != right:
                 raise ValueError("unstable event")
-    result = {"y": station_y, "bands": bands, "section": full_section(faces, xyz)}
+    result = {
+        "y": station_y,
+        "bands": bands,
+        "section": full_section(faces, xyz, reach),
+    }
     print("strip", len(result["section"]))
-    file = Path("src/physics/turnRays.json")
+    file = Path(f"src/physics/{name}Rays.json")
     if "--record" in sys.argv:
         file.write_text(json.dumps(result, separators=(",", ":")) + "\n")
     elif json.loads(file.read_text()) != result:

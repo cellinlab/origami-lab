@@ -207,3 +207,24 @@
   background: #bb5731;
   height: 100%;
 }
+.kami .ray-gaps {
+  margin-top: 14px;
+  font-size: 14px;
+  color: #67402d;
+}
+.ray-gaps > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 8px;
+  padding: 10px 0;
+  border-block: 1px solid #e2dbd3;
+  color: #706a66;
+  font-size: 12px;
+}
+.ray-gaps b {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #27231f;
+}

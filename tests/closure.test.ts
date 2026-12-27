@@ -22,6 +22,8 @@ import {
 import { foldAtMarks } from '../src/physics/relieve.ts'
 import base from '../src/physics/relieve.json' with { type: 'json' }
 import kami from '../src/physics/kami.json' with { type: 'json' }
+import reach from '../src/physics/reach.json' with { type: 'json' }
+import arrival from '../src/physics/reachRays.json' with { type: 'json' }
 import scan from '../src/physics/turnRays.json' with { type: 'json' }
 import turn from '../src/physics/turn.json' with { type: 'json' }
 import feed from '../src/physics/infeed.json' with { type: 'json' }
@@ -337,4 +339,94 @@ test('the moving rim separates the entire three- and four-region intervals in th
       }
     }
   }
+})
+
+const approachData = read('reach', reach.hash)
+const reached = extendKami(turned, approachData)
+test('the new approach and squeeze keep the original net and account for marker drift', () => {
+  assert.equal(reach.parent, turn.hash)
+  assert.equal(reached.count, 760)
+  assert.equal(reached.count, reach.count)
+  assert.equal(reached.count - turned.count, reach.spans)
+  assert.deepEqual(reached.poles(680), turned.poles(680))
+  assert.throws(() => extendKami(fed, approachData), /dimensions/)
+  const bad = approachData.slice(0)
+  new Int32Array(bad, 16)[74]++
+  assert.throws(() => extendKami(turned, bad), /seam/)
+  assert.deepEqual(
+    [680, 730, 760].map((k) => ({
+      ...residual(reached, k),
+      angles: foldAtMarks(reached.at(k / reached.count)).map((v) => v.angle),
+    })),
+    reach.markers,
+  )
+  const [base, high, end] = reach.markers
+  assert.ok(end.tip > base.tip && end.tip < high.tip && end.hub > base.hub && end.hub < high.hub)
+  assert.ok(
+    end.neck < base.neck && end.back < base.back && end.angles.every((v, i) => v > base.angles[i]),
+  )
+  assert.ok(sideError(reached, 760) < 30.21 && sideError(reached, 680) > 33.6)
+})
+
+test('the cut edge arrives before both skins, with no material swap at the other three rays', () => {
+  const [rim, face] = arrival.bands[0].events.map((e) => Number(e[0]))
+  assert.ok(Math.abs(rim - 48.03041555) < 1e-6 && Math.abs(face - 48.43685864) < 1e-6)
+  assert.deepEqual(
+    arrival.bands.map((b) => b.events.length),
+    [2, 0, 0, 0],
+  )
+  const inner = [21, 20, 30, 31, 41, 40],
+    full = [10, 11, ...inner],
+    bevel = [12, 11, ...inner]
+  assert.deepEqual(
+    arrival.bands[0].events.map((e) => e[1]),
+    [bevel, full],
+  )
+  for (const t of [
+    ...Array.from({ length: 321 }, (_, i) => i / 4),
+    rim - 1e-5,
+    rim + 1e-5,
+    face - 1e-5,
+    face + 1e-5,
+    48.234,
+  ]) {
+    const k = 680 + t
+    const rows = columns(reached, k, start)
+    const first = t < rim ? inner : t < face ? bevel : full
+    assert.deepEqual(
+      rows.map((r) => r.hits.map((h) => h.label)),
+      [first, full, full, full],
+    )
+    assert.equal(rows[0].rim, first === bevel)
+    assert.equal(rows[0].count, first === full ? 4 : 3)
+    const { edge, contours } = section(reached, k)
+    assert.equal(-edge[0][0] < 3.17, first === full)
+    assert.equal(-edge[1][0] < 3.17, first !== inner)
+    for (const row of rows) {
+      const x = -row.x
+      const z = contours
+        .flatMap(([a, b, c, d]) => (a > x === c > x ? [] : [b + ((d - b) * (x - a)) / (c - a)]))
+        .sort((a, b) => b - a)
+      assert.equal(z.length, row.hits.length)
+      row.hits.forEach((hit, i) => assert.ok(Math.abs(z[i] - hit.z) < 1e-8))
+      if (row.count === 4) {
+        assert.equal(row.gaps.length, 3)
+        row.gaps.forEach((g, i) =>
+          assert.ok(g > 0 && Math.abs(z[2 * i + 1] - z[2 * i + 2] - g) < 1e-8),
+        )
+      } else assert.deepEqual(row.gaps, [])
+    }
+  }
+})
+
+test('the four plies still have millimetres of air between them', () => {
+  const { edge, bend } = section(reached, reached.count)
+  assert.ok(Math.abs(edge[0][0] + 2.8602677) < 1e-6)
+  assert.ok(bend > 2.74 && bend < 2.75)
+  const at = (k: number) => columns(reached, k, start)[0].gaps
+  const final = at(760)
+  ;[12.367003, 2.862373, 0.410973].forEach((target, i) =>
+    assert.ok(Math.abs(final[i] - target) < 1e-6),
+  )
+  assert.ok(at(730)[0] > final[0])
 })
