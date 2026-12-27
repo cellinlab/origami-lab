@@ -14,6 +14,7 @@ import { ClosurePanel } from './ClosurePanel.tsx'
 import closure from './closure.json' with { type: 'json' }
 import feed from './infeed.json' with { type: 'json' }
 import turn from './turn.json' with { type: 'json' }
+import recover from './recover.json' with { type: 'json' }
 import nest from './nest.json' with { type: 'json' }
 import settle from './settle.json' with { type: 'json' }
 import squeeze from './squeeze.json' with { type: 'json' }
@@ -37,8 +38,9 @@ export async function loadPaper() {
     if (reach.parent !== turn.hash) throw Error('wrong reach parent')
     if (squeeze.parent !== reach.hash) throw Error('wrong squeeze parent')
     if (settle.parent !== squeeze.hash) throw Error('wrong settle parent')
+    if (recover.parent !== nest.hash) throw Error('wrong recover parent')
     if (nest.parent !== settle.hash) throw Error('wrong nest parent')
-    const [first, second, third, fourth, fifth, sixth, seventh] = await Promise.all([
+    const [first, second, third, fourth, fifth, sixth, seventh, eighth] = await Promise.all([
       read('closure', closure.hash),
       read('infeed', feed.hash),
       read('turn', turn.hash),
@@ -46,6 +48,7 @@ export async function loadPaper() {
       read('squeeze', squeeze.hash),
       read('settle', settle.hash),
       read('nest', nest.hash),
+      read('recover', recover.hash),
     ])
     const next = extendKami(path, first)
     if (next.count !== closure.count || next.count - path.count !== closure.spans)
@@ -68,7 +71,10 @@ export async function loadPaper() {
     const nested = extendKami(settled, seventh)
     if (nested.count !== nest.count || nested.count - settled.count !== nest.spans)
       throw Error('wrong nest path')
-    return { path: nested, parent, extended: true }
+    const corrected = extendKami(nested, eighth)
+    if (corrected.count !== recover.count || corrected.count - nested.count !== recover.spans)
+      throw Error('wrong recover path')
+    return { path: corrected, parent, extended: true }
   }
   return { path, parent, extended: false }
 }

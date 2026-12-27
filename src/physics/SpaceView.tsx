@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { Vector3 } from 'three'
+import { resolved, locate, stack, plies } from './shearStack.ts'
+import recorded from './stack.json' with { type: 'json' }
+import extra from './stackFine.json' with { type: 'json' }
 import { laminated } from './laminate.ts'
 import { LayerStudy } from './LayerStudy.tsx'
 import sector from './sector.json' with { type: 'json' }
@@ -30,7 +34,8 @@ export async function loadSpace(
   read: (name: string, hash: string) => Promise<ArrayBuffer>,
 ) {
   const params = new URLSearchParams(location.search)
-  const split = params.get('laminate') === '1'
+  const detailed = params.get('stack') === '1'
+  const split = detailed || params.get('laminate') === '1'
   const relaxed = split || params.get('relax') === '1'
   const balanced = relaxed || params.get('balance') === '1'
   const [shape, slip] = await Promise.all([
@@ -41,7 +46,14 @@ export async function loadSpace(
         ? read('balanceSlip', balanceSlipHash)
         : read('spaceSlip', spaceSlipHash),
   ])
-  return { split, balanced, relaxed, flow: spaced(flow, shape), slip: interply(slip, false) }
+  return {
+    detailed,
+    split,
+    balanced,
+    relaxed,
+    flow: spaced(flow, shape),
+    slip: interply(slip, false),
+  }
 }
 
 const stops = [
@@ -114,7 +126,9 @@ export function SpaceView({
   balanced,
   relaxed,
   split,
+  detailed,
 }: {
+  detailed: boolean
   split: boolean
   flow: Reform
   slip: Slip
@@ -122,10 +136,13 @@ export function SpaceView({
   relaxed: boolean
 }) {
   const lab = useMemo(() => spaceMesh(flow), [flow])
+  const [fine, refine] = useState(detailed)
+  const [which, focus] = useState<'short' | 'long'>('short')
+  const layers = fine ? plies : split ? 3 : 1
+  const data = useMemo(() => history(trials[1], flow, 'full', slip), [flow, slip])
   const stages = useMemo(() => {
-    const data = history(trials[1], flow, 'full', slip)
-    return split ? data.map((s) => laminated(s)) : data
-  }, [flow, slip, split])
+    return fine ? data.map((s) => resolved(s)) : split ? data.map((s) => laminated(s)) : data
+  }, [data, split, fine])
   const local = useMemo(
     () => stages.slice(opened).map((stage) => trackRoot(stage, relaxed)),
     [stages, relaxed],
@@ -135,18 +152,29 @@ export function SpaceView({
       new URLSearchParams(location.search).get('step') === '9' ? 96 : balanced ? finish : opened,
     ),
     [depth, choose] = useState(2),
-    [mode, look] = useState(5),
+    [mode, look] = useState(detailed ? 0 : 5),
     [playing, play] = useState(false)
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof warpScene> | null>(null)
+  const localMap = useMemo(() => (fine ? stack(data[k], plies, 1100) : undefined), [data, k, fine])
+  const stage = useMemo(
+    () => (localMap ? resolved(data[k], undefined, localMap) : stages[k]),
+    [data, k, stages, localMap],
+  )
+  const dense = extra.find((x) => x.frame === k)
+  const sample = dense ?? recorded[k]
+  const point = useMemo(
+    () => (localMap ? locate(data[k], sample[which], localMap) : undefined),
+    [data, k, which, localMap, sample],
+  )
   const values = useMemo(
     () =>
       lines.map((line) => ({
-        chord: middleChord(stages[k], line),
-        curve: materialLine(stages[k], line),
-        length: materialLine(stages[k], line, true, 1024).total,
+        chord: middleChord(stage, line),
+        curve: materialLine(stage, line),
+        length: materialLine(stage, line, true, 1024).total,
       })),
-    [stages, lines, k],
+    [stage, lines],
   )
   const reading = sector[relaxed ? 1 : 0][k - opened]
   const { chord, curve } = values[depth]
@@ -158,44 +186,58 @@ export function SpaceView({
     set(i)
   }
   useEffect(() => {
-    const rig = warpScene(host.current!, lab, split)
+    const rig = warpScene(host.current!, lab, layers)
     view.current = rig
     return () => {
       view.current = null
       rig.dispose()
     }
-  }, [lab, split])
+  }, [lab, layers])
   useEffect(() => {
     const grid =
       mode === 5
-        ? split
-          ? ([-1, 0, 1] as const).flatMap((j) => {
-              const fixed = laminated(stages[k], j)
-              return Array.from({ length: 5 }, (_, n) => {
-                const i = 5 * (j + 1) + n
-                if (i % 7 === 0) return values[i / 7].curve.points
-                const z = (lines[2].z * (2 * j + (n - 2) / 2)) / 3
-                return materialLine(fixed, { ...lines[1], z }).points
+        ? localMap
+          ? Array.from({ length: plies }, (_, i) => {
+              const j = i - localMap.mid
+              const fixed = resolved(data[k], j, localMap)
+              return [-1, 0, 1].map((side) => {
+                const row = i * 3 + side + 1
+                const step = (3 * plies - 1) / 2
+                if (row % step === 0) return values[row / step].curve.points
+                return materialLine(fixed, {
+                  ...lines[1],
+                  z: (lines[2].z * (2 * j + side)) / plies,
+                }).points
               })
-            })
-          : Array.from({ length: 17 }, (_, i) =>
-              i % 8 === 0
-                ? values[i / 8].curve.points
-                : materialLine(stages[k], { ...lines[1], z: lines[0].z * (1 - i / 8) }).points,
-            )
+            }).flat()
+          : split
+            ? ([-1, 0, 1] as const).flatMap((j) => {
+                const fixed = laminated(stages[k], j)
+                return Array.from({ length: 5 }, (_, n) => {
+                  const i = 5 * (j + 1) + n
+                  if (i % 7 === 0) return values[i / 7].curve.points
+                  const z = (lines[2].z * (2 * j + (n - 2) / 2)) / 3
+                  return materialLine(fixed, { ...lines[1], z }).points
+                })
+              })
+            : Array.from({ length: 17 }, (_, i) =>
+                i % 8 === 0
+                  ? values[i / 8].curve.points
+                  : materialLine(stages[k], { ...lines[1], z: lines[0].z * (1 - i / 8) }).points,
+              )
         : undefined
     view.current?.update(
       k,
       chord.ends,
       mode,
       undefined,
-      undefined,
-      curve.points,
-      true,
+      point ? new Vector3(point.world.x, point.world.y, point.world.z) : undefined,
+      mode === 4 ? undefined : curve.points,
+      mode !== 4,
       undefined,
       grid,
     )
-  }, [mode, k, stages, values, lines, chord, curve, split])
+  }, [mode, k, stages, values, lines, chord, curve, split, localMap, data, point, layers])
   useEffect(() => {
     if (!playing) return
     if (k === finish) {
@@ -269,7 +311,12 @@ export function SpaceView({
             ))}
           </div>
           <div className="body-controls">
-            <small>拖动旋转 · 滚轮缩放 · 橙线跟随{depths[depth]}</small>
+            <small>
+              拖动旋转 · 滚轮缩放 ·{' '}
+              {point && mode !== 5
+                ? '红点标出本帧' + (which === 'short' ? '压缩' : '拉伸') + '峰值'
+                : '橙线跟随' + depths[depth]}
+            </small>
             <div>
               <button
                 aria-label={playing ? '暂停' : '播放'}
@@ -330,7 +377,85 @@ export function SpaceView({
               <ChevronRight size={14} />
             </button>
           </div>
-          {split && <LayerStudy frame={k} jump={jump} />}
+          {split && (
+            <>
+              <div className="space-steps resolution">
+                <button
+                  aria-pressed={!fine}
+                  onClick={() => {
+                    play(false)
+                    refine(false)
+                    look(5)
+                  }}
+                >
+                  3 层近似
+                </button>
+                <button
+                  aria-pressed={fine}
+                  onClick={() => {
+                    play(false)
+                    refine(true)
+                    look(0)
+                  }}
+                >
+                  15 层细分
+                </button>
+              </div>
+              <LayerStudy
+                frame={k}
+                detailed={fine}
+                jump={(i) => {
+                  jump(i)
+                  if (fine) {
+                    focus(i === 324 ? 'long' : 'short')
+                    look(4)
+                  }
+                }}
+              />
+              {fine && (
+                <section className="point-control">
+                  <h3>
+                    定位本帧峰值<span>{dense ? '240 个半径' : '25 个半径'}</span>
+                  </h3>
+                  <div className="space-steps resolution">
+                    <button
+                      disabled={!sample.long.length}
+                      aria-pressed={which === 'long' && mode === 4}
+                      onClick={() => {
+                        play(false)
+                        focus('long')
+                        look(4)
+                      }}
+                    >
+                      定位拉伸
+                    </button>
+                    <button
+                      disabled={!sample.short.length}
+                      aria-pressed={which === 'short' && mode === 4}
+                      onClick={() => {
+                        play(false)
+                        focus('short')
+                        look(4)
+                      }}
+                    >
+                      定位压缩
+                    </button>
+                  </div>
+                  {point ? (
+                    <p>
+                      红点可透过纸面显示。{which === 'short' ? '压缩' : '拉伸'}{' '}
+                      {((which === 'short' ? 1 - sample.low : sample.high - 1) * 100).toFixed(2)}
+                      %，原纸坐标 ({point.mark.x.toFixed(3)}, {point.mark.y.toFixed(3)})
+                      mm，距中面有符号深度 {(1000 * point.mark.z).toFixed(1)}{' '}
+                      μm。层号从负面起算，为第 {point.l + 8} 层。每帧重新寻找峰值。
+                    </p>
+                  ) : (
+                    <p>当前帧没有可定位的峰值。</p>
+                  )}
+                </section>
+              )}
+            </>
+          )}
           {balanced && (
             <section className="root-history">
               <h3>
@@ -458,9 +583,11 @@ export function SpaceView({
           <div className="body-note">
             <b>仍超出 ±2% 试算线</b>
             <br />
-            {split
-              ? '第 9 步提角时，这条外表面测线仍拉长 17.8%。表里是整条线的长度变化，局部变形可能更大。'
-              : '第 9 步提角时，这道折痕的外表面就要拉长 60%。放宽前是 85.7%。两次量的是各自的完整折带。'}
+            {fine
+              ? '第 9 步提角时，这条外表面测线拉长 7.8%。同一条线上的局部变形可能更大。'
+              : split
+                ? '第 9 步提角时，这条外表面测线仍拉长 17.8%。表里是整条线的长度变化，局部变形可能更大。'
+                : '第 9 步提角时，这道折痕的外表面就要拉长 60%。放宽前是 85.7%。两次量的是各自的完整折带。'}
           </div>
           <h3>
             合颈处的干涉<span>第 264 帧 · 局部放大</span>

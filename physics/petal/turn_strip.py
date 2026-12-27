@@ -174,7 +174,10 @@ if __name__ == "__main__":
             strip(q, f, left)
             if name == "turn":
                 strip(np.stack([(q[-2] + q[-1]) / 2, q[-1]]), f, xs[0])
-    if any(f in sys.argv for f in ("--reach", "--squeeze", "--settle", "--nest")):
+    if any(
+        f in sys.argv
+        for f in ("--reach", "--squeeze", "--settle", "--nest", "--recover")
+    ):
         _, faces, xyz = read("reach")
         if not np.array_equal(xyz[0], end) or not np.array_equal(faces, f):
             raise ValueError("different mesh or seam")
@@ -183,7 +186,9 @@ if __name__ == "__main__":
             strip(xyz.astype(kind).astype("<f8"), faces, xs[0], rim_limit=0)
 
         for name in (
-            ["squeeze", "settle", "nest"]
+            ["squeeze", "settle", "nest", "recover"]
+            if "--recover" in sys.argv
+            else ["squeeze", "settle", "nest"]
             if "--nest" in sys.argv
             else ["squeeze", "settle"]
             if "--settle" in sys.argv

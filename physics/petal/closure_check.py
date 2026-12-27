@@ -28,7 +28,9 @@ if __name__ == "__main__":
     from display import verify
 
     data, faces, xyz = read(
-        "nest"
+        "recover"
+        if "--recover" in sys.argv
+        else "nest"
         if "--nest" in sys.argv
         else "settle"
         if "--settle" in sys.argv
@@ -44,12 +46,21 @@ if __name__ == "__main__":
     )
     for gpu in (False, True):
         verify(data, len(xyz) - 1, 224, gpu=gpu)
+        if "--recover" in sys.argv:
+            from edge_pair import check_pair, check_rejected
+
+            if not gpu:
+                check_rejected()
+
+            check_pair(xyz.astype("<f4") if gpu else xyz)
         window(
             xyz,
             faces,
             gpu,
             0,
-            depth=9.0
+            depth=10.0
+            if "--recover" in sys.argv
+            else 9.0
             if "--settle" in sys.argv or "--nest" in sys.argv
             else 8.5
             if any(f in sys.argv for f in ("--reach", "--squeeze"))

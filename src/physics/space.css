@@ -79,3 +79,7 @@
 .root-history .body-note p {
   margin-bottom: 0;
 }
+.space-steps.resolution button[aria-pressed='true'] {
+  background: #185d56;
+  color: white;
+}

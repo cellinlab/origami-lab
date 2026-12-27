@@ -1,6 +1,15 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import nested from './nest.json' with { type: 'json' }
 import settled from './settle.json' with { type: 'json' }
-import { gapProfile, columns, residual, section, sideError, type Kami } from './closure.ts'
+import {
+  diagonal,
+  gapProfile,
+  columns,
+  residual,
+  section,
+  sideError,
+  type Kami,
+} from './closure.ts'
 import report from './closure.json' with { type: 'json' }
 import feed from './infeed.json' with { type: 'json' }
 import turn from './turn.json' with { type: 'json' }
@@ -143,7 +152,14 @@ export function ClosurePanel({
   const pressing = k >= approach.count
   const settling = k >= pressed.count
   const nesting = k >= settled.count
-  const from = nesting ? settled.count : settling ? pressed.count : approach.count
+  const correcting = k >= nested.count
+  const from = correcting
+    ? nested.count
+    : nesting
+      ? settled.count
+      : settling
+        ? pressed.count
+        : approach.count
   const oldGaps = pressing ? columns(path, from, start)[station].gaps : []
   const area = (at: number) => gapProfile(section(path, at).contours)
   const old = pressing ? area(from) : null
@@ -214,6 +230,8 @@ export function ClosurePanel({
         <button onClick={() => at(pressed.count - start, true)}>慢放调整</button>
         <button onClick={() => at(settled.count - start)}>同步收拢前</button>
         <button onClick={() => at(settled.count - start, true)}>慢放同步收拢</button>
+        <button onClick={() => at(nested.count - start)}>校正前</button>
+        <button onClick={() => at(nested.count - start, true)}>慢放校正</button>
         <button onClick={() => at(path.count - start)}>看止点</button>
       </div>
       {row.gaps.length > 0 && (
@@ -231,7 +249,7 @@ export function ClosurePanel({
           {pressing && (
             <>
               <p>
-                “原”是{nesting ? '同步收拢' : settling ? '调整' : '收拢'}
+                “原”是{correcting ? '校正' : nesting ? '同步收拢' : settling ? '调整' : '收拢'}
                 前的空隙。用下表对照整段截面。
               </p>
               <div className="area-comparison">
@@ -249,6 +267,12 @@ export function ClosurePanel({
                   </span>
                 ))}
               </div>
+              {correcting && (
+                <p>
+                  颈尖、尾尖相对提角前各偏移 {nested.markers[1].neck.toFixed(3)} →{' '}
+                  {now.neck.toFixed(3)} mm。收拢过程中，单点空隙可能回升。
+                </p>
+              )}
               {present && old && <GapPlot current={present} prior={old} station={row.x} />}
               <p>在截面上，从 3.17 到 16.53 mm，沿四层轮廓累加三道空隙。</p>
             </>
@@ -256,6 +280,7 @@ export function ClosurePanel({
           <p>沿紫线量相邻两层之间的空隙。这是测线方向的距离，不能当作纸厚或最小间隙。</p>
         </div>
       )}
+      {correcting && <EdgeGap path={path} k={k} go={go} />}
       <Profile path={path} k={k} row={row} />
       <p>
         色条只量 16.53 到 3.17 mm 之间连续四层的宽度。最后 {path.count - approach.count + 30}{' '}
@@ -319,7 +344,7 @@ export function ClosurePanel({
       </div>
       <div className="corner-links">
         <a href="?mode=kami">回看整纸提角</a>
-        <a href="?mode=warp&space=1&laminate=1">第 17 步裁片 →</a>
+        <a href="?mode=warp&space=1&stack=1">第 17 步裁片 →</a>
       </div>
     </>
   )
@@ -386,5 +411,80 @@ function GapPlot({
         {peak.distance.toFixed(2)} mm 处最宽，达 {peak.gaps[2].toFixed(3)} mm。
       </p>
     </figure>
+  )
+}
+
+function EdgeGap({
+  path,
+  k,
+  go,
+}: {
+  path: Kami
+  k: number
+  go: (t: number, start?: boolean) => void
+}) {
+  const first = nested.count + 13
+  const last = first + 6
+  const here = Math.max(first, k)
+  const rows = useMemo(
+    () => Array.from({ length: 61 }, (_, i) => diagonal(path, first + i / 10)),
+    [path, first],
+  )
+  const x = (i: number) => 40 + i * 4
+  const y = (v: number) => 62 - v * 7
+  const value = diagonal(path, here)
+  return (
+    <>
+      <h3>两条网格边的间距（μm）</h3>
+      <div className="kami-graph">
+        <svg
+          viewBox="0 0 300 134"
+          role="img"
+          aria-label="候选轨迹的斜边穿过另一纸层，校正后的两条边始终分开"
+        >
+          {[-8, -4, 0, 4].map((v) => (
+            <g key={v}>
+              <path d={'M40 ' + y(v) + 'H280'} stroke={v ? '#d3dcd9' : '#60706d'} />
+              <text x={30} y={y(v) + 4} textAnchor="end">
+                {v}
+              </text>
+            </g>
+          ))}
+          <path d={'M' + x(10 * (here - first)) + ' 12V120'} stroke="#7355b2" />
+          {(['rejected', 'current'] as const).map((key, i) => (
+            <g key={key} stroke={i ? '#147565' : '#c05232'}>
+              <polyline
+                strokeWidth={2}
+                strokeDasharray={i ? undefined : '4 3'}
+                fill="none"
+                points={rows.map((row, j) => [x(j), y(row[key])].join(',')).join(' ')}
+              />
+              <circle
+                cx={x(10 * (here - first))}
+                cy={y(value[key])}
+                r={3}
+                fill={i ? '#147565' : '#c05232'}
+              />
+            </g>
+          ))}
+        </svg>
+        <input
+          type="range"
+          aria-label="末段网格边间距"
+          min={0}
+          max={600}
+          value={Math.round(100 * (here - first))}
+          onChange={(e) => go(path.labels[first] + Number(e.target.value) / 100)}
+        />
+      </div>
+      <div className="body-line">
+        <span style={{ color: '#b6462a' }}>原方案 {value.rejected.toFixed(2)}</span>
+        <b style={{ color: '#147565' }}>校正后 {value.current.toFixed(2)} μm</b>
+      </div>
+      <p>
+        {k < first ? '图中显示末段起点。' : ''}
+        虚线低于零时，两条斜边已穿过彼此。拖动滑块看校正后的动作。这一对边的间距只反映局部。
+      </p>
+    </>
   )
 }

@@ -1,8 +1,11 @@
 import { Vector3 } from 'three'
+import rejectedEdges from './rejectedEdges.json' with { type: 'json' }
 import rays from './closureRays.json' with { type: 'json' }
 import feed from './infeedRays.json' with { type: 'json' }
 import pressed from './squeeze.json' with { type: 'json' }
 import settled from './settle.json' with { type: 'json' }
+import nested from './nest.json' with { type: 'json' }
+import recover from './recoverRays.json' with { type: 'json' }
 import nest from './nestRays.json' with { type: 'json' }
 import settle from './settleRays.json' with { type: 'json' }
 import squeeze from './squeezeRays.json' with { type: 'json' }
@@ -135,6 +138,26 @@ function sample(path: Kami, k: number, first: number) {
   return point
 }
 
+// Distance between the two supporting lines with the starting orientation.
+// Identical edge ordering is used by physics/petal/edge_pair.py.
+export function diagonal(path: Kami, k: number) {
+  const first = nested.count + 13
+  if (k < first || k > first + 6) throw RangeError('outside correction')
+  const j = Math.floor(k) - first
+  const point = sample(path, k, first)
+  function separation([a, b, c, d]: Vector3[]) {
+    const n = b.clone().sub(a).cross(d.clone().sub(c)).normalize()
+    return c.clone().sub(a).dot(n) * 1000
+  }
+  const original = rejectedEdges[j].map((p, i) =>
+    new Vector3(...p).lerp(new Vector3(...rejectedEdges[Math.min(6, j + 1)][i]), k % 1),
+  )
+  return {
+    rejected: separation(original),
+    current: separation([90725, 90949, 92653, 92877].map(point)),
+  }
+}
+
 // Interpolate the original chart at the actual ray hit. A triangle may
 // straddle a sector boundary, and one sector may occur more than once.
 function material(i: number, j: number, k: number, r: number, s: number, t: number) {
@@ -154,19 +177,21 @@ function material(i: number, j: number, k: number, r: number, s: number, t: numb
 export function columns(path: Kami, k: number, first: number) {
   const point = sample(path, k, first)
   const scan =
-    k > settled.count
-      ? nest
-      : k > pressed.count
-        ? settle
-        : k > approach.count
-          ? squeeze
-          : k > turn.count
-            ? reach
-            : k > prior.count
-              ? bounds
-              : k > previous.count
-                ? feed
-                : rays
+    k > nested.count
+      ? recover
+      : k > settled.count
+        ? nest
+        : k > pressed.count
+          ? settle
+          : k > approach.count
+            ? squeeze
+            : k > turn.count
+              ? reach
+              : k > prior.count
+                ? bounds
+                : k > previous.count
+                  ? feed
+                  : rays
   return scan.bands.map(({ x, faces }) => {
     const hits: { label: number; z: number }[] = []
     for (const [i, j, h, label] of faces) {
@@ -224,15 +249,17 @@ export function section(path: Kami, k: number) {
   const contours: number[][] = []
   const edge: number[][] = []
   let bend = Infinity
-  for (const face of k > settled.count
-    ? nest.section
-    : k > pressed.count
-      ? settle.section
-      : k > approach.count
-        ? squeeze.section
-        : k > turn.count
-          ? reach.section
-          : bounds.section) {
+  for (const face of k > nested.count
+    ? recover.section
+    : k > settled.count
+      ? nest.section
+      : k > pressed.count
+        ? settle.section
+        : k > approach.count
+          ? squeeze.section
+          : k > turn.count
+            ? reach.section
+            : bounds.section) {
     const segment: number[] = []
     for (let i = 0; i < 3; i++) {
       const u = face[i],

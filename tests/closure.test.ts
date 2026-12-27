@@ -538,3 +538,36 @@ test('all three air areas fall together, including the bulge between registratio
     assert.ok(nest.markers[1][id] < nest.markers[0][id])
   assert.ok(nest.markers[1].neck > nest.markers[0].neck)
 })
+
+import corrected from '../src/physics/recover.json' with { type: 'json' }
+import { diagonal } from '../src/physics/closure.ts'
+test('registration recovers at both tips while all three integrated gaps decrease', () => {
+  const nested = extendKami(settled, read('nest', nest.hash))
+  const p = extendKami(nested, read('recover', corrected.hash))
+  assert.equal(corrected.parent, nest.hash)
+  assert.equal(p.count, 892)
+  assert.equal(p.count - nested.count, corrected.spans)
+  assert.deepEqual(p.poles(873), nested.poles(873))
+  for (const id of ['tip', 'side', 'hub', 'back', 'neck'] as const)
+    assert.ok(residual(p, p.count)[id] < residual(p, nested.count)[id])
+  assert.ok(sideError(p, p.count) < 25.265)
+  let last = [Infinity, Infinity, Infinity]
+  for (let k = nested.count; k <= p.count; k += 0.25) {
+    const { areas, profile } = gapProfile(section(p, k).contours)
+    assert.ok(areas.every((a, i) => a < last[i]))
+    assert.ok(profile.every((v) => v.gaps.every((g) => g > 0)))
+    for (const row of columns(p, k, start))
+      assert.deepEqual(
+        row.hits.map((h) => h.label),
+        [10, 11, 21, 20, 30, 31, 41, 40],
+      )
+    last = areas
+  }
+  assert.ok(Math.abs(last.reduce((a, b) => a + b) - 59.006136425) < 1e-7)
+  assert.ok(columns(p, p.count, start)[0].gaps[2] > columns(p, nested.count, start)[0].gaps[2])
+  for (let k = p.count - 5; k <= p.count; k += 1 / 64) assert.ok(diagonal(p, k).current > 1.4)
+  assert.ok(diagonal(p, 888).rejected > 0)
+  assert.ok(diagonal(p, 889).rejected < 0)
+  assert.ok(Math.abs(diagonal(p, p.count).rejected + 7.85698) < 1e-5)
+  assert.throws(() => diagonal(p, 885))
+})

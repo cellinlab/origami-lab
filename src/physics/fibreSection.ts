@@ -18,14 +18,15 @@ import { axialSign } from './wrap.ts'
 // The cut is a separate rendering of the mapped material, not a new
 // collision surface. Each column samples a line through the original
 // thickness. After shear that line need no longer be straight.
-export function fibreSection(split = false) {
+export function fibreSection(layers = 1) {
   const group = new Group()
   group.scale.x = axialSign
   const n = 128,
-    m = split ? 14 : 16
-  // Duplicate the two contact surfaces. Never draw triangles or
+    per = layers === 3 ? 5 : layers === 1 ? 17 : 3,
+    m = layers * per - 1
+  // Duplicate all contact surfaces. Never draw triangles or
   // material lines between independent sides of a sliding interface.
-  const linked = (j: number) => j > 0 && (!split || (j !== 5 && j !== 10))
+  const linked = (j: number) => j % per !== 0
   const fill = new BufferGeometry()
   const position = new Float32BufferAttribute(new Float32Array(3 * (n + 1) * (m + 1)), 3)
   const ink = new Float32BufferAttribute(new Float32Array(position.array.length), 3)
@@ -33,7 +34,7 @@ export function fibreSection(split = false) {
   const inner = new Color(0x89c9bd),
     outer = new Color(0xf6d5a1)
   for (let j = 0; j <= m; j++) {
-    const col = inner.clone().lerp(outer, split ? Math.floor(j / 5) / 2 : j / m)
+    const col = inner.clone().lerp(outer, layers > 1 ? Math.floor(j / per) / (layers - 1) : j / m)
     for (let i = 0; i <= n; i++) {
       const q = j * (n + 1) + i
       ink.setXYZ(q, col.r, col.g, col.b)

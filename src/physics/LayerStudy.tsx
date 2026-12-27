@@ -1,35 +1,54 @@
+import refined from './stack.json' with { type: 'json' }
+import dense from './stackFine.json' with { type: 'json' }
 import fine from './laminateFine.json' with { type: 'json' }
 import history from './laminate.json' with { type: 'json' }
 const scale = (ratio: number) => (Math.abs(1 - ratio) * 100).toFixed(1) + '%'
 const y = (n: number) => 62 - (n - 1) * 79
 const x = (i: number) => 36 + (i * 274) / (history.length - 1)
-const paths = [0, 1].map((i) =>
-  ['high', 'low'].map((key) =>
-    history
-      .map(({ frame, stats }) =>
-        [x(frame).toFixed(2), y(key === 'high' ? stats[i].high : stats[i].low).toFixed(2)].join(
-          ',',
-        ),
-      )
-      .join(' '),
-  ),
+const paths = [history.map((v) => v.stats[0]), history.map((v) => v.stats[1]), refined].map(
+  (data) =>
+    ['high', 'low'].map((key) =>
+      data
+        .map((row, frame) =>
+          [x(frame).toFixed(2), y(key === 'high' ? row.high : row.low).toFixed(2)].join(','),
+        )
+        .join(' '),
+    ),
 )
-export function LayerStudy({ frame, jump }: { frame: number; jump: (i: number) => void }) {
-  const extra = fine.find((x) => x.frame === frame)?.stats[1]
-  const { stats, jump: offset } = history[frame]
+export function LayerStudy({
+  frame,
+  jump,
+  detailed,
+}: {
+  frame: number
+  detailed: boolean
+  jump: (i: number) => void
+}) {
+  const extra = detailed
+    ? dense.find((x) => x.frame === frame)
+    : fine.find((x) => x.frame === frame)?.stats[1]
+  const row = refined[frame]
+  const stats = detailed ? [history[frame].stats[1], row] : history[frame].stats
+  const offset = detailed ? row.jump : history[frame].jump
   return (
     <section className="root-history">
       <h3>
         纸内部的局部变形<span>第 {frame} 帧</span>
       </h3>
       <p>
-        同一张纸，沿厚度分为三层，每层 24
-        μm。允许两道界面滑动。三维图里只显示选中折带上的纸点，层间错开处有相邻的纸补入。
+        {detailed
+          ? '把 72 μm 分成 15 个计算层，每层 4.8 μm。灰线是三层试算，橙线是细分结果。计算层数不代表纸的实际结构。'
+          : '同一张纸，沿厚度分为三层，每层 24 μm。允许两道界面滑动。'}
+        截面只显示选中折带的纸点。
       </p>
       <svg
         viewBox="0 0 322 136"
         role="img"
-        aria-label="各帧局部拉伸与压缩峰值。灰线为原模型，橙线为三层试算"
+        aria-label={
+          detailed
+            ? '局部拉伸与压缩峰值。灰线为三层，橙线为十五层。'
+            : '各帧局部拉伸与压缩峰值。灰线为原模型，橙线为三层试算'
+        }
       >
         {[-0.6, 0, 0.6].map((t) => (
           <g key={t}>
@@ -40,7 +59,7 @@ export function LayerStudy({ frame, jump }: { frame: number; jump: (i: number) =
             </text>
           </g>
         ))}
-        {paths.map((g, i) => (
+        {paths.slice(detailed ? 1 : 0, detailed ? 3 : 2).map((g, i) => (
           <g key={i} stroke={i ? '#bd4a25' : '#839391'} fill="none" strokeWidth="1.6">
             {g.map((points, j) => (
               <polyline key={j} points={points} />
@@ -60,7 +79,7 @@ export function LayerStudy({ frame, jump }: { frame: number; jump: (i: number) =
       <table>
         <thead>
           <tr>
-            <th>同位置对照</th>
+            <th>各帧峰值</th>
             <th>拉伸</th>
             <th>压缩</th>
           </tr>
@@ -68,7 +87,7 @@ export function LayerStudy({ frame, jump }: { frame: number; jump: (i: number) =
         <tbody>
           {stats.map((v, i) => (
             <tr key={i} style={{ color: i ? '#ad401f' : '#596865' }}>
-              <th>{i ? '三层试算' : '原模型'}</th>
+              <th>{detailed ? (i ? '15 层' : '3 层') : i ? '三层试算' : '原模型'}</th>
               <td>{scale(v.high)}</td>
               <td>{scale(v.low)}</td>
             </tr>
@@ -86,7 +105,8 @@ export function LayerStudy({ frame, jump }: { frame: number; jump: (i: number) =
       </p>
       {extra && (
         <p>
-          这一帧另查 240 个半径，三层模型的峰值为拉伸 {scale(extra.high)}、压缩 {scale(extra.low)}
+          这一帧另查 240 个半径，{detailed ? '15 层' : '三层'}模型的峰值为拉伸 {scale(extra.high)}
+          、压缩 {scale(extra.low)}
           。加密结果单列，未混入曲线。
         </p>
       )}

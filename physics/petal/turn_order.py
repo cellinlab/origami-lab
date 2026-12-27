@@ -154,10 +154,14 @@ def audit(faces, xyz, reach=False, squeeze=False):
     return [probe(faces, xyz, x, reach, squeeze) for x in xs]
 
 
-def full_section(faces, xyz, reach, squeeze=False, settle=False, nest=False):
+def full_section(
+    faces, xyz, reach, squeeze=False, settle=False, nest=False, recover=False
+):
     if reach:
         _, f, segment = read(
-            "settle"
+            "nest"
+            if recover
+            else "settle"
             if nest
             else "squeeze"
             if settle
@@ -200,12 +204,15 @@ def section_faces(faces, xy):
 
 
 if __name__ == "__main__":
-    nest = "--nest" in sys.argv
+    recover = "--recover" in sys.argv
+    nest = recover or "--nest" in sys.argv
     settle = nest or "--settle" in sys.argv
     squeeze = settle or "--squeeze" in sys.argv
     reach = squeeze or "--reach" in sys.argv
     name = (
-        "nest"
+        "recover"
+        if recover
+        else "nest"
         if nest
         else "settle"
         if settle
@@ -227,7 +234,7 @@ if __name__ == "__main__":
     result = {
         "y": station_y,
         "bands": bands,
-        "section": full_section(faces, xyz, reach, squeeze, settle, nest),
+        "section": full_section(faces, xyz, reach, squeeze, settle, nest, recover),
     }
     print("strip", len(result["section"]))
     file = Path(f"src/physics/{name}Rays.json")

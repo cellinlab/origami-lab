@@ -180,7 +180,11 @@ def solve(run, first=0, last=0, guard=0, center=0):
 if __name__ == "__main__":
     # For the limited path, constrain the interior rays and additionally
     # guard the transverse component along four instrumented lines.
-    if "--laminate" in sys.argv:
+    if "--stack" in sys.argv:
+        root /= "stack"
+        result = [solve(0), solve(1)]
+        dst = Path("src/physics/stackSeat.json")
+    elif "--laminate" in sys.argv:
         root /= "laminate"
         result = [solve(0), solve(1)]
         dst = Path("src/physics/laminateSeat.json")

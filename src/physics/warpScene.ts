@@ -18,7 +18,7 @@ import { spinePlane } from './spineProbe.ts'
 import type { WrapMap } from './spineMesh.ts'
 import type { Lab } from './warpLayers.ts'
 
-export function warpScene(host: HTMLElement, lab: Lab, split = false) {
+export function warpScene(host: HTMLElement, lab: Lab, layers = 1) {
   const { mesh, scene, camera, center, controls, fit, recenter, dispose } = rig(host)
   mesh.scale.x = axialSign
   mesh.geometry.dispose()
@@ -60,7 +60,7 @@ export function warpScene(host: HTMLElement, lab: Lab, split = false) {
     new BufferGeometry(),
     new LineBasicMaterial({ color: 0xf34517, depthTest: false, transparent: true }),
   )
-  const section = fibreSection(split)
+  const section = fibreSection(layers)
   scene.add(section.group)
   const dot = new Points(
     points,
@@ -150,7 +150,7 @@ export function warpScene(host: HTMLElement, lab: Lab, split = false) {
       trace.needsUpdate = true
     }
     mesh.visible = !cut && !detail
-    dot.visible = core.visible = !cut
+    dot.visible = core.visible = !cut && !(layers > 3 && mode === 4 && peak)
     hot.visible = !!peak && !cut && mode !== 5
     if (peak) {
       peak.toArray(hit.array)

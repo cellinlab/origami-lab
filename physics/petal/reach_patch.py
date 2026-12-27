@@ -193,7 +193,9 @@ if __name__ == "__main__":
     import sys
 
     for name in (
-        ["squeeze", "settle", "nest"]
+        ["squeeze", "settle", "nest", "recover"]
+        if "--recover" in sys.argv
+        else ["squeeze", "settle", "nest"]
         if "--nest" in sys.argv
         else ["squeeze", "settle"]
         if "--settle" in sys.argv

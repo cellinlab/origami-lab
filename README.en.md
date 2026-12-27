@@ -24,6 +24,12 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Steps 9 and 17 · Does the display mesh pass the same checks?
+
+Open `?mode=kami&layers=1` and select 慢放校正. Two pairs of mesh edges crossed in a trial trajectory. After correction they stay more than 1.4 μm apart during the last five intervals. The cross-sectional area of the three gaps fell from 67.53 to 59.01 mm². The sheet is still open.
+
+Use `?mode=warp&space=1&stack=1` to locate the peak stretch and compression in a 15-slice model of the neck. Local strains still reach +19.65% and −31.22% in the refined samples. See the [counterexample, checks and material assumptions](specs/STACK.md) (Chinese).
+
 ### Steps 9 and 17 · Can the paper tolerate a tighter fold?
 
 In `?mode=kami&layers=1`, select 慢放同步收拢. The next 28 intervals reduce the air area in the four-ply section from 92.60 to 67.53 mm². The wing tip remains 31.67 mm from its target.

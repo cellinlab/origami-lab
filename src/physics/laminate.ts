@@ -6,37 +6,7 @@ const { abs, sin, cos, asin, PI, hypot, atan2 } = Math
 export function chart(stage: Stage, L = 0.9) {
   if (stage.flow?.pitch !== 0.12 || !(L > 0) || !Number.isFinite(L))
     throw RangeError('unfitted slip section')
-  // Discretise the angular direction on the undeformed corner, in mm.
-  // The six side returns and the counterbend all have explicit tangencies.
-
-  const spans: { offset: number; delta: number; k: number }[] = []
-  function end(offset: number, delta: number, k = 0) {
-    spans.push({ offset, delta, k })
-  }
-  end(-PI / 4, 0)
-  function band(j: number) {
-    const b = stage.zones[j],
-      m = j < 3 ? -1 : 1
-    const t = ((j - 3) * PI) / 16
-    end(t, m * (b.lo + (m === 1 ? 0 : b.width)))
-    end(t, m * (b.lo + (m === 1 ? b.width : 0)), b.angle / b.width)
-  }
-  for (let j = 0; j < 3; j++) band(j)
-  const seam = stage.zones[3],
-    w = seam.width / 2
-  const { L: tip, M, N, r } = bow(24, 0.12)
-  const t = Math.min(seatIndex(stage.frame) / 24, 1)
-  const k = stage.frame >= 240 && stage.frame <= 408 ? 0 : seam.angle / seam.width
-  end(0, -w)
-  end(0, -N, k)
-  end(0, -M, k - t / 0.14)
-  end(0, -tip, k)
-  end(0, tip, k + t / r)
-  end(0, M, k)
-  end(0, N, k - t / 0.14)
-  end(0, w, k)
-  for (let j = 4; j < 7; j++) band(j)
-  end(PI / 4, 0)
+  const spans = arcs(stage)
   // Solve for slip per unit depth at prescribed curvature. The three
   // axial fields (-f,0,f) reduce to one strictly convex tridiagonal
   // problem. Both cut edges are pinned, the two internal interfaces
@@ -122,4 +92,41 @@ export function laminated(s: Stage, ply?: -1 | 0 | 1, c = chart(s)): Stage {
       return c.relocate(p, j * ((2 * h) / 3), inverse)
     },
   }
+}
+
+// Use the same geometric tangencies for both transfer models.
+export function arcs(stage: Stage) {
+  if (stage.flow?.pitch !== 0.12) throw RangeError('unfitted slip section')
+  // Discretise the angular direction on the undeformed corner, in mm.
+  // The six side returns and the counterbend all have explicit tangencies.
+
+  const spans: { offset: number; delta: number; k: number }[] = []
+  function end(offset: number, delta: number, k = 0) {
+    spans.push({ offset, delta, k })
+  }
+  end(-PI / 4, 0)
+  function band(j: number) {
+    const b = stage.zones[j],
+      m = j < 3 ? -1 : 1
+    const t = ((j - 3) * PI) / 16
+    end(t, m * (b.lo + (m === 1 ? 0 : b.width)))
+    end(t, m * (b.lo + (m === 1 ? b.width : 0)), b.angle / b.width)
+  }
+  for (let j = 0; j < 3; j++) band(j)
+  const seam = stage.zones[3],
+    w = seam.width / 2
+  const { L: tip, M, N, r } = bow(24, 0.12)
+  const t = Math.min(seatIndex(stage.frame) / 24, 1)
+  const k = stage.frame >= 240 && stage.frame <= 408 ? 0 : seam.angle / seam.width
+  end(0, -w)
+  end(0, -N, k)
+  end(0, -M, k - t / 0.14)
+  end(0, -tip, k)
+  end(0, tip, k + t / r)
+  end(0, M, k)
+  end(0, N, k - t / 0.14)
+  end(0, w, k)
+  for (let j = 4; j < 7; j++) band(j)
+  end(PI / 4, 0)
+  return spans
 }

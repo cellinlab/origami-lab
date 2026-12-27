@@ -43,10 +43,8 @@ phases = [
 
 
 class Nest(Settle):
-    def step(self, q):
-        H, g, C, x = super().step(q)
-        _, w, w0, u, v, r, vel, d, _ = phases[self.mode]
-        uv, air = self.section(q, grid, gaps=True)
+    def gap_rates(self, q, stations):
+        uv, air = self.section(q, stations, gaps=True)
         S, U, V = basis(*uv.reshape(-1, 2).T, 1)[:3]
         N = np.cross(U @ q, V @ q)
         N /= N[:, 2:]
@@ -54,8 +52,13 @@ class Nest(Settle):
             sp.hstack([S.multiply(e[:, None]) for e in N.T], format="csr")
             @ self.grid[3]
         )
-        ids = np.arange(len(grid) * 4).reshape(-1, 4)[:, :3].ravel()
-        A = T[ids] - T[ids + 1]
+        ids = np.arange(len(stations) * 4).reshape(-1, 4)[:, :3].ravel()
+        return T[ids] - T[ids + 1], air
+
+    def step(self, q):
+        H, g, C, x = super().step(q)
+        _, w, w0, u, v, r, vel, d, _ = phases[self.mode]
+        A, air = self.gap_rates(q, grid)
         W = A.T.multiply(np.tile([w0, w0, w], len(grid)))
         rate = -np.minimum([u, u, v], np.maximum(0, air - 0.08) * 0.23)
         H += W @ A
