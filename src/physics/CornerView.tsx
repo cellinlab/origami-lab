@@ -222,6 +222,9 @@ export function CornerView({ wing, neck }: { wing: Corner; neck: Corner }) {
             </button>
             <button onClick={() => jump(end, metric)}>查看步末</button>
           </div>
+          <a href={'?mode=wrap&step=' + step}>
+            {step === 9 ? '对照完整横痕的局部翻转' : '对照保留七道折边的八层预折'}
+          </a>
           <h3>{step === 9 ? '翼尖' : '颈尖'}与教程的偏差</h3>
           <div className="body-line">
             尖端距离<b>{fmt(errors.tip)} mm</b>

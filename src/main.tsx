@@ -6,7 +6,9 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'petal') {
+if (mode === 'wrap') {
+  import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
+} else if (mode === 'petal') {
   root.render(<p role="status">正在核对整纸运动数据…</p>)
   import('./physics/PetalView.tsx')
     .then(async ({ PetalView, loadPetal }) => {

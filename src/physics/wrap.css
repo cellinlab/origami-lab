@@ -1,0 +1,65 @@
+.wrap-lab .body-stage {
+  background: radial-gradient(ellipse at 50% 44%, #fffefa 0%, #f3f1ec 80%);
+}
+.wrap-lab .body-canvas {
+  inset: 66px 0 104px;
+}
+.wrap-lab .body-controls b {
+  min-width: 40px;
+}
+.wrap-choices {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: 1fr 1fr;
+  margin: 16px 0;
+}
+.wrap-choices button {
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-weight: 600;
+  background: #f4f2ef;
+}
+.wrap-choices button[aria-pressed='true'] {
+  color: white;
+  background: #242321;
+}
+.wrap-lab .body-note {
+  margin-bottom: 10px;
+}
+.wrap-lab small {
+  display: block;
+  margin-top: 8px;
+}
+.wrap-links {
+  display: flex;
+  gap: 16px;
+  margin: 22px 0;
+  color: #145750;
+  font-weight: 600;
+}
+@media (max-width: 410px) {
+  .wrap-lab .body-tool button {
+    padding: 6px 3px;
+  }
+  .wrap-lab .body-tool {
+    gap: 1px;
+  }
+}
+.wrap-section {
+  position: absolute;
+  inset: 70px 10px 102px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.wrap-section svg {
+  width: min(100%, 760px);
+  min-height: 0;
+}
+.wrap-section small {
+  font-size: 13px;
+  color: #655f58;
+}

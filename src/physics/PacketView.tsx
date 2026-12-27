@@ -73,11 +73,14 @@ export function PacketView({ step }: { step: Step }) {
       className="comparison packet"
       open={new URLSearchParams(location.search).get('packet') === '1'}
     >
-      <summary>{neck ? '鹤喙预折能转满 180° 吗？' : '花瓣折的横痕够宽吗？'}</summary>
+      <summary>{neck ? '单条截线能放下八层半圆吗？' : '花瓣折的横痕够宽吗？'}</summary>
       <p>
         {neck ? '从直颈开始，垂直预折线截取八层。' : '只取横痕右半边抬起的一层。'}
         这里把纸边放开，单独检查弯曲空间。下方滑块只改变截面。
       </p>
+      <a href={'?mode=wrap&step=' + step}>
+        {neck ? '查看保留七道折边的三维预折' : '查看整块前页的三维提角'}
+      </a>
       <Cut section={section} count={chart.plies} />
       <div className="body-line">
         两端转角 / 目标
@@ -131,7 +134,7 @@ export function PacketView({ step }: { step: Step }) {
         <b>{d.toFixed(3)} mm</b>
       </label>
       <div className="body-line">
-        <button onClick={() => setAngle(limit)}>折到可用角度</button>
+        <button onClick={() => setAngle(limit)}>刚好放下圆弧</button>
         <button onClick={() => setAngle(Math.PI)}>试折 180°</button>
         <button
           onClick={() => {
@@ -153,7 +156,7 @@ export function PacketView({ step }: { step: Step }) {
         外层两侧各需<b>{(section.needed / 2).toFixed(2)} mm</b>
       </div>
       <p>
-        {fits ? '这处能容纳指定圆弧。' : '可用长度不足，弯折还没转完就到达测区边缘。'}
+        {fits ? '这处能容纳指定圆弧。' : '这条截线装不下完整圆弧，其他位置的纸仍可继续弯折。'}
         {neck && chart.needed > chart.maxChord && (
           <>
             {' '}

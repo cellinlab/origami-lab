@@ -30,9 +30,11 @@ Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 an
 
 ### Test the petal and the beak in cross-section
 
+Open `?mode=wrap&step=17&cut=1` to trace [one sheet through seven rounded returns](specs/WRAP.md). Drag the slider for the 3D precrease. Three settings achieve the 180° turn with excessive stretch. The wider bend turns the spine by only 14.43°. Switch to `?mode=wrap&step=9` for both halves of the lifted front panel. All five local trials pass collision checks over 300 intervals. The surrounding sheet is absent.
+
 Open `?mode=corner&step=9` or `?mode=corner&step=17` to [track two corners from the step 6 surface](specs/CORNER.md). Both crops pass local strain and collision checks across 771 synchronized intervals. The beak precrease falls short and none of the 441 probe rays near the tip capture all eight sectors. The paper between the two crops is absent.
 
-Open `?mode=round&step=17&joint=1&packet=1` and change the angle, position or paper thickness. With 0.071 mm stock and a 2% strain limit, even freely sliding plies lack room for eight concentric half-circles inside the beak panels. Switch to `step=9` to compare the lifted front ply. The [continuous separation argument](specs/PACKET.md) applies only to free strips. Their edges have yet to be joined to the full sheet.
+Open `?mode=round&step=17&joint=1&packet=1` and change the angle, position or paper thickness. With 0.071 mm stock and a 2% strain limit, even freely sliding plies lack room for eight concentric half-circles on any single transverse cut. Switch to `step=9` to compare the lifted front ply. The [continuous separation argument](specs/PACKET.md) applies only to free strips. Their edges have yet to be joined to the full sheet.
 
 ### From a flat sheet
 
