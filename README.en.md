@@ -26,7 +26,7 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 ### Lift the front layer of an intact sheet
 
-Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 and 只看提角. Compare 稳住颈尾 (restrained) with 放松颈尾 (looser). Each path passes continuous collision checks on the curved solid and the closed display mesh over 367 intervals. The restrained trial reduces peak movement of the other corners from 18.51 to 3.79 mm. The wing tip still misses the target by 43.86 mm. **The petal fold remains open. Physical feasibility is unverified.**
+Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 (side view), 收边前 (before gathering), 折中位置 (smallest worst error) or 只看收边 (replay the last 98 intervals). The tip error drops from 43.86 to 22.00 mm while the center error rises from 19.17 to 43.76 mm. Select 收边压缩点 to see the repair at frame 414. All 465 intervals pass the constant-thickness stretch and collision checks. **The petal is still open and has not been validated with real paper.**
 
 ### Follow the same corner from flat stock to the beak precrease
 

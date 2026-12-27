@@ -18,18 +18,18 @@ export const fiducials = [
   mark(0, 75),
   mark(75, 75),
 ]
-export function decodePetal(data: ArrayBuffer) {
+export function decodePetal(data: ArrayBuffer, settle?: ArrayBuffer) {
   if (data.byteLength < 16) throw Error('missing petal header')
   const [tag, flap, top, lift] = new Uint32Array(data, 0, 4)
   const tip = flap + top,
-    spans = tip + lift
+    driven = tip + lift
   if (
     tag !== 0x31544550 ||
     !flap ||
     !top ||
     !lift ||
-    spans > 1500 ||
-    data.byteLength !== 16 + 8 * width + spans * (8 + 4 * stride)
+    driven > 1500 ||
+    data.byteLength !== 16 + 8 * width + driven * (8 + 4 * stride)
   )
     throw Error('petal dimensions')
   const start = new Float64Array(data, 16, width)
@@ -48,14 +48,8 @@ export function decodePetal(data: ArrayBuffer) {
   let offset = 16 + 8 * width
   const knots = [base],
     times = [6]
-  for (let k = 1; k <= spans; k++) {
-    const t = new Float64Array(data, offset, 1)[0]
-    const src = k === tip + 1 ? 0 : k - 1
-    const prev = knots[src]
-    const last = k === flap + 1 ? 7 : k === tip + 1 ? 8 + 1 / 3 : times[k - 1]
-    if (!(t > last && t <= (k <= flap ? 7 : k <= tip ? 7.5 : 9))) throw Error('petal timeline')
-    const net = new Int32Array(stride),
-      delta = new Int32Array(data, offset + 8, stride)
+  function append(prev: Int32Array, delta: Int32Array, t: number) {
+    const net = new Int32Array(stride)
     let h = 0
     for (let i = 0; i < m; i++) {
       if (prev[h] + delta[h] !== 0) throw Error('broken symmetry')
@@ -67,14 +61,43 @@ export function decodePetal(data: ArrayBuffer) {
     }
     times.push(t)
     knots.push(net)
+  }
+  for (let k = 1; k <= driven; k++) {
+    const t = new Float64Array(data, offset, 1)[0]
+    const src = k === tip + 1 ? 0 : k - 1
+    const prev = knots[src]
+    const last = k === flap + 1 ? 7 : k === tip + 1 ? 8 + 1 / 3 : times[k - 1]
+    if (!(t > last && t <= (k <= flap ? 7 : k <= tip ? 7.5 : 9))) throw Error('petal timeline')
+    append(prev, new Int32Array(data, offset + 8, stride), t)
     offset += 8 + 4 * stride
   }
+  // The tutorial holds its final target. Continue from the exact retained
+  // control net, including the ghost rows that determine the edge tangents.
+  if (settle) {
+    if (settle.byteLength < 16) throw Error('missing gather header')
+    const [magic, at, n, size] = new Uint32Array(settle, 0, 4)
+    if (
+      magic !== 0x31485447 ||
+      at !== tip + driven ||
+      n < 1 ||
+      n > 1000 ||
+      size !== stride ||
+      times[driven] !== 9 ||
+      settle.byteLength !== 16 + (n + 1) * stride * 4
+    )
+      throw Error('gather dimensions')
+    if (!new Int32Array(settle, 16, stride).every((v, i) => v === knots[driven][i]))
+      throw Error('wrong gather seam')
+    for (let j = 1; j <= n; j++)
+      append(knots[driven + j - 1], new Int32Array(settle, 16 + 4 * stride * j, stride), 9)
+  }
+  const spans = knots.length - 1
   // Replay both trials backwards to the exact initial net. Never connect
   // the last precrease directly to the first moving lift control.
   const order = [
     ...Array.from({ length: tip + 1 }, (_, i) => i),
     ...Array.from({ length: tip }, (_, i) => tip - 1 - i),
-    ...Array.from({ length: lift }, (_, i) => tip + 1 + i),
+    ...Array.from({ length: spans - tip }, (_, i) => tip + 1 + i),
   ]
   const count = order.length - 1,
     open = 2 * tip
@@ -97,7 +120,9 @@ export function decodePetal(data: ArrayBuffer) {
   }
   function at(q: number) {
     if (!(q >= 0 && q <= 1)) throw RangeError('outside petal path')
-    const t = q * count,
+    const raw = q * count
+    // Keep replay knots bit-identical as the continuation gains intervals.
+    const t = settle && Math.abs(raw - Math.round(raw)) < 1e-11 ? Math.round(raw) : raw,
       i = Math.floor(t),
       r = t - i
     const net = poles(i)
@@ -111,7 +136,7 @@ export function decodePetal(data: ArrayBuffer) {
     const state = at(k / count)
     return fiducials.map((u) => state.frame(u).center)
   }
-  return { flap, tip, open, count, spans, times, order, poles, at, points }
+  return { flap, tip, open, held: tip + driven, count, spans, times, order, poles, at, points }
 }
 export type Petal = ReturnType<typeof decodePetal>
 
@@ -119,13 +144,20 @@ export type Petal = ReturnType<typeof decodePetal>
 // original, individually admissible knots over-compressed the material.
 export const witnessKnot = 276
 export const witnessPoint = mark((1.9375 * 150) / cells, (51.125 * 150) / cells).setZ(-0.0355)
-export function compression(path: Petal, step = 1e-4) {
-  const a = path.poles(witnessKnot - 1),
-    b = path.poles(witnessKnot + 1)
+export const gatherKnot = 414
+export const gatherPoint = mark((40 * 150) / (24 * cells), (1175 * 150) / (24 * cells)).setZ(
+  -0.0355,
+)
+export function compression(path: Petal, step = 1e-4, k = witnessKnot) {
+  if (k !== witnessKnot && (k !== gatherKnot || path.count === path.held))
+    throw RangeError('missing compression witness')
+  const point = k === gatherKnot ? gatherPoint : witnessPoint
+  const a = path.poles(k - 1),
+    b = path.poles(k + 1)
   function stretch(q: Float64Array) {
     const pose = chartPose(q, cells, 0, 0)
     function tangent(d: Vector3) {
-      const p = (s: number) => pose.map(witnessPoint.clone().addScaledVector(d, s * step))
+      const p = (s: number) => pose.map(point.clone().addScaledVector(d, s * step))
       return p(1)
         .sub(p(-1))
         .divideScalar(2 * step)
@@ -140,8 +172,50 @@ export function compression(path: Petal, step = 1e-4) {
     before: stretch(a),
     after: stretch(b),
     omitted: stretch(a.map((v, k) => (v + b[k]) / 2)),
-    actual: stretch(path.poles(witnessKnot)),
+    actual: stretch(path.poles(k)),
   }
+}
+// Compare the wing tip and the paper center in 3D. At the free edge
+// measure the lateral error only, i.e. half the opening under mirror symmetry.
+function offsets(path: Petal, k: number) {
+  const [wing, , , , edge, hub] = path.points(k)
+  const ridge = 75 / Math.SQRT2
+  return [wing.x, wing.y - (150 - ridge), wing.z, edge.x, hub.x, hub.y - ridge, hub.z]
+}
+function distances([x, y, z, edge, a, b, c]: number[]) {
+  return { wing: Math.hypot(x, y, z), side: Math.abs(edge), hub: Math.hypot(a, b, c) }
+}
+export function residuals(path: Petal, k: number) {
+  return distances(offsets(path, k))
+}
+
+export function compromise(path: Petal) {
+  if (path.held >= path.count) throw RangeError('no continuation')
+  // These material points are on the midsurface. Their coordinates are
+  // affine per span. The maximum of their three norms is convex there.
+  let a = offsets(path, path.held)
+  let best = { frame: path.held, worst: Infinity }
+  for (let i = path.held; i < path.count; i++) {
+    const b = offsets(path, i + 1)
+    function worst(t: number) {
+      const x = distances(a.map((u, j) => u + (b[j] - u) * t))
+      return Math.max(x.wing, x.side, x.hub)
+    }
+    let l = 0,
+      r = 1
+    for (let j = 0; j < 64; j++) {
+      const x = (2 * l + r) / 3,
+        y = (l + 2 * r) / 3
+      if (worst(x) <= worst(y)) r = y
+      else l = x
+    }
+    for (const t of [0, (l + r) / 2, 1]) {
+      const v = worst(t)
+      if (v < best.worst) best = { frame: i + t, worst: v }
+    }
+    a = b
+  }
+  return best
 }
 export function readings(path: Petal, k: number) {
   const p = path.points(k),

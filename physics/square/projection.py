@@ -12,7 +12,9 @@ from scipy import sparse as sp
 from scipy.optimize import minimize
 
 
-def projector(n=112, size=15, q=6, *, extra=None, corner=False, petal=None):
+def projector(
+    n=112, size=15, q=6, *, extra=None, corner=False, petal=None, linearize_only=False
+):
     x0, y0, maps, P, sample, pos, project = (
         petal.grid if petal else chart(n, None if corner else size, corner=corner)
     )
@@ -129,7 +131,7 @@ def projector(n=112, size=15, q=6, *, extra=None, corner=False, petal=None):
             w[ids] -= step * d
         return pos(w)
 
-    return solve
+    return evaluate if linearize_only else solve
 
 
 def restore(controls):

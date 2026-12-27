@@ -1,4 +1,3 @@
-import { Vector3 } from 'three'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react'
 import { verifyHash } from './playback.ts'
@@ -8,20 +7,25 @@ import {
   retained,
   resolution,
   readings,
+  residuals,
   witnessKnot,
+  gatherKnot,
   compression,
   type Petal,
 } from './petal.ts'
 import { limits, measureMarks } from './marks.ts'
 import { original } from './corner.ts'
 import restrained from './retained.json' with { type: 'json' }
+import gathered from './gather.json' with { type: 'json' }
 import loose from './petal.json' with { type: 'json' }
 import './body.css'
 import './corner.css'
 import './petal.css'
 
-const pinned = new URLSearchParams(location.search).get('free') !== '1'
-const report = pinned ? restrained : loose
+const params = new URLSearchParams(location.search)
+const pinned = params.get('free') !== '1'
+const extend = pinned && params.get('retained') !== '1'
+const report = extend ? gathered : pinned ? restrained : loose
 async function read(name: string, hash: string) {
   const r = await fetch('./physics/' + name + '.bin')
   if (!r.ok) throw Error('missing petal data')
@@ -31,14 +35,21 @@ async function read(name: string, hash: string) {
   return new Response(stream).arrayBuffer()
 }
 export async function loadPetal() {
-  if (restrained.hash !== loose.hash) throw Error('different lift histories')
-  const [data, tail] = await Promise.all([
+  if (
+    restrained.hash !== loose.hash ||
+    gathered.hash !== loose.hash ||
+    gathered.tail !== restrained.tail
+  )
+    throw Error('different lift histories')
+  const [data, tail, settle] = await Promise.all([
     read('petal', loose.hash),
     pinned ? read('retained', restrained.tail) : null,
+    extend ? read('gather', gathered.gather) : undefined,
   ])
-  const path = decodePetal(tail ? retained(data, tail) : data)
+  const path = decodePetal(tail ? retained(data, tail) : data, settle)
   if (
     path.count !== report.count ||
+    (extend && path.held !== gathered.held) ||
     path.flap !== report.flap ||
     path.open !== report.open ||
     report.resolution !== resolution
@@ -46,7 +57,6 @@ export async function loadPetal() {
     throw Error('unexpected petal data')
   return path
 }
-const endPoint = new Vector3(0, 150 - 75 / Math.SQRT2, 0)
 const fmt = (x: number) => x.toFixed(2)
 const percent = (x: number) => ((1 - x) * 100).toFixed(3) + '%'
 export function PetalView({ path }: { path: Petal }) {
@@ -58,9 +68,14 @@ export function PetalView({ path }: { path: Petal }) {
   const [playing, play] = useState(false),
     [trace, draw] = useState(true)
   const stats = readings(path, k)
+  const error = residuals(path, k)
   const state = path.at(k / path.count)
   const pair = measureMarks('wing', (a, b) => state.frame(original('wing', a, b)))
-  const proof = useMemo(() => compression(path), [path])
+  const second = extend && k >= path.held
+  const proof = useMemo(
+    () => compression(path, 1e-4, second ? gatherKnot : witnessKnot),
+    [path, second],
+  )
   const angle =
     k <= path.flap
       ? '两侧预折'
@@ -70,7 +85,9 @@ export function PetalView({ path }: { path: Petal }) {
           ? '原路展开'
           : k < report.top
             ? '提起前页'
-            : '向内收拢'
+            : k > path.held
+              ? '继续收边'
+              : '向内收拢'
   const marks = [
     [0, '收拢后'],
     [path.flap, '折两侧'],
@@ -162,7 +179,7 @@ export function PetalView({ path }: { path: Petal }) {
                 <ChevronRight size={16} />
               </button>
               <span>
-                {Math.floor(k)} / {path.count}
+                {Number(k.toFixed(1))} / {path.count}
               </span>
             </div>
           </div>
@@ -183,18 +200,31 @@ export function PetalView({ path }: { path: Petal }) {
             ))}
           </div>
           <div className="petal-trials">
-            <a href="?mode=petal" aria-current={pinned ? 'page' : undefined}>
+            <a href="?mode=petal" aria-current={extend ? 'page' : undefined}>
+              继续收边
+            </a>
+            <a href="?mode=petal&retained=1" aria-current={pinned && !extend ? 'page' : undefined}>
               稳住颈尾
             </a>
             <a href="?mode=petal&free=1" aria-current={pinned ? undefined : 'page'}>
               放松颈尾
             </a>
           </div>
+          {extend && (
+            <div className="corner-jumps">
+              <button onClick={() => go(path.held)}>收边前</button>
+              <button onClick={() => go(Math.round(gathered.best.frame * 10) / 10)}>
+                折中位置
+              </button>
+              <button onClick={() => go(path.held, true)}>只看收边</button>
+            </div>
+          )}
           <div className="petal-legend">
             <span>仿真轨迹</span>
             <span>教程轨迹</span>
+            <span>两边中点连线</span>
           </div>
-          <h3>各点相对起点的变化</h3>
+          <h3>纸角相对起点的变化</h3>
           <div className="body-line">
             前翼尖升高<b>{fmt(stats.dz)} mm</b>
           </div>
@@ -204,19 +234,41 @@ export function PetalView({ path }: { path: Petal }) {
           <div className="body-line">
             后翼尖移动<b>{fmt(stats.rear)} mm</b>
           </div>
+          <h3>距第 9 步目标</h3>
           <div className="body-line">
-            左、右纸边中点各移动<b>{fmt(stats.side)} mm</b>
+            侧边中点距中线<b>{fmt(error.side)} mm</b>
           </div>
           <div className="body-line">
-            翼尖距第 9 步目标<b>{fmt(path.points(k)[0].distanceTo(endPoint))} mm</b>
+            前翼尖偏差<b>{fmt(error.wing)} mm</b>
+          </div>
+          <div className="body-line">
+            纸心偏差<b>{fmt(error.hub)} mm</b>
           </div>
           <div className="body-note">
             <b>花瓣折仍未合拢</b>
             <p>
-              预折只完成了部分角度。提角时其余三个纸角最大偏移 {fmt(report.maxDrift)}{' '}
-              mm。两侧仍向外拱起，不能由此直接开始第 17 步。
+              {extend ? (
+                <>
+                  从第 {path.held} 帧继续，翼尖距目标从 {fmt(gathered.residual[0].wing)} mm 缩至{' '}
+                  {fmt(gathered.residual[1].wing)} mm，纸心偏差却从 {fmt(gathered.residual[0].hub)}{' '}
+                  mm 增至 {fmt(gathered.residual[1].hub)} mm。
+                </>
+              ) : (
+                '预折只完成了部分角度。'
+              )}
+              整段提角中其余三个纸角最大偏移 {fmt(report.maxDrift)} mm。这里还不能接上第 17 步。
             </p>
           </div>
+          {extend && (
+            <details className="corner-bound">
+              <summary>折中位置怎么算？</summary>
+              <p>
+                只比较收边这段。翼尖和纸心量三维距离，侧边只量横向偏差。沿轨迹找三项中最大值最小的位置，约在第{' '}
+                {gathered.best.frame.toFixed(1)} 帧，仍有 {fmt(gathered.best.worst)}{' '}
+                mm。这个位置只用于比较动作。
+              </p>
+            </details>
+          )}
           <details className="corner-bound">
             <summary>翼尖的两层贴上了吗？</summary>
             <p>
@@ -231,7 +283,7 @@ export function PetalView({ path }: { path: Petal }) {
               或更多。允许折痕处压密后需另算。
             </p>
           </details>
-          <h3>纸背的瞬时压缩</h3>
+          <h3>纸背的瞬时压缩 · 第 {second ? gatherKnot : witnessKnot} 帧</h3>
           <p>厚度按 0.071 mm 计算。直接连接两帧会超出 2% 的试算限值。紫点标出调整位置。</p>
           <div className="body-line">
             未补帧 / 补帧后
@@ -240,7 +292,8 @@ export function PetalView({ path }: { path: Petal }) {
             </b>
           </div>
           <div className="corner-jumps">
-            <button onClick={() => go(witnessKnot)}>定位压缩点</button>
+            <button onClick={() => go(witnessKnot)}>{extend ? '提角压缩点' : '定位压缩点'}</button>
+            {extend && <button onClick={() => go(gatherKnot)}>收边压缩点</button>}
             <button onClick={() => go(path.count)}>回到止点</button>
           </div>
           <h3>连续检查的范围</h3>
@@ -251,6 +304,7 @@ export function PetalView({ path }: { path: Petal }) {
           <div className="corner-links">
             <a href="?mode=prefold&step=6">回看收拢</a>
             <a href="?mode=corner&step=9">对照两块纸角</a>
+            <a href="?mode=sequence&cut=1">看第 17 步压紧</a>
           </div>
         </div>
       </div>

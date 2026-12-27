@@ -49,6 +49,14 @@ int main(int argc, char **argv) {
       }
     Clearance c, d;
     bool good = c.cover(patches, r.mid, r.K);
+    // A center-to-center projection can remain inconclusive between two
+    // nearly parallel patches. Retry with two more candidate axes and
+    // deeper subdivision, retaining the original gap and local radius.
+    if (!good && argc == 2 && r.bad == 0) {
+      c = Clearance{};
+      c.margin = true;
+      good = c.cover(patches, r.mid, r.K);
+    }
     bool room = d.spacing(patches, .02, 5);
     printf("%d %d %d %.12g %.12g %d %d %.10g %ld\n", spans++, r.bad, r.depth,
            r.lo, r.hi, good, room, r.K, c.pairs);

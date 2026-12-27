@@ -5,6 +5,9 @@ import { gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import {
   decodePetal,
+  residuals,
+  compromise,
+  gatherKnot,
   retained,
   readings,
   witnessKnot,
@@ -16,6 +19,7 @@ import { decodeCorner, original } from '../src/physics/corner.ts'
 import { limits, measureMarks, probeMarks } from '../src/physics/marks.ts'
 import baseline from '../src/physics/petal.json' with { type: 'json' }
 import trial from '../src/physics/retained.json' with { type: 'json' }
+import report from '../src/physics/gather.json' with { type: 'json' }
 import { Vector3 } from 'three'
 
 const bytes = (name: string) => readFileSync('public/physics/' + name + '.bin')
@@ -124,4 +128,60 @@ test('reject a mismatched suffix, broken mirror or timeline and invalid samples'
   assert.throws(() => fixed.at(NaN))
   assert.throws(() => fixed.poles(0.3))
   assert.throws(() => fixed.points(fixed.count + 1))
+})
+
+const extra = expand('gather')
+const gathered = decodePetal(retained(base, tail), extra)
+test('settling holds step 9 on the original retained sheet without replacing any knot', () => {
+  assert.equal(sha('gather'), report.gather)
+  assert.equal(sha('retained'), report.tail)
+  assert.equal(sha('petal'), report.hash)
+  assert.equal(gathered.held, fixed.count)
+  assert.equal(gathered.count, 465)
+  assert.equal(report.count, gathered.count)
+  for (let i = 0; i <= fixed.count; i++) assert.deepEqual(gathered.poles(i), fixed.poles(i))
+  for (let i = fixed.count; i <= gathered.count; i++)
+    assert.equal(gathered.times[gathered.order[i]], 9)
+  const bad = extra.slice(0)
+  new Int32Array(bad, 16, 3)[1]++
+  assert.throws(() => decodePetal(retained(base, tail), bad), /seam/)
+  assert.throws(() => decodePetal(base, extra), /seam/)
+  assert.throws(() => decodePetal(retained(base, tail), extra.slice(0, -4)), /dimensions/)
+})
+
+test('a second compression excursion at the free edge needs the repaired midpoint', () => {
+  for (const h of [0.001, 0.0001, 0.00001]) {
+    const { before, after, omitted, actual } = compression(gathered, h, gatherKnot)
+    assert.ok(Math.min(before, after) > 0.98)
+    close(omitted, 0.9794700853, 1e-6)
+    close(actual, 0.980584997, 1e-6)
+  }
+  assert.throws(() => compression(fixed, 1e-4, gatherKnot))
+})
+
+test('the tip and side close further but the center bows away before the end', () => {
+  const old = residuals(gathered, gathered.held)
+  const last = residuals(gathered, gathered.count)
+  assert.deepEqual([old, last], report.residual)
+  close(last.wing, 21.9980008)
+  close(last.side, 21.38586868)
+  close(last.hub, 43.75976436)
+  assert.ok(last.hub > old.hub && last.side < old.side && last.wing < old.wing)
+  const best = compromise(gathered)
+  assert.deepEqual(best, report.best)
+  close(best.frame, 400.68531074)
+  close(best.worst, 32.18699832)
+  const p = residuals(gathered, best.frame)
+  close(p.hub, p.wing)
+  assert.ok(p.side < p.hub)
+  assert.throws(() => compromise(fixed))
+  let drift = 0
+  for (let i = gathered.held; i <= gathered.count; i++) {
+    const worst = Math.max(...Object.values(residuals(gathered, i)))
+    assert.ok(worst > best.worst && worst <= old.wing)
+    drift = Math.max(drift, readings(gathered, i).other)
+  }
+  close(drift, report.maxDrift)
+  const pose = gathered.at(1)
+  close(probeMarks('wing', (a, b) => pose.frame(original('wing', a, b))).meanDiameter, 3.37096255)
 })

@@ -157,14 +157,17 @@ void regression() {
     return p;
   };
   const auto a = sheet(0, 0, 1);
-  auto test = [&](double z, double dz) {
-    return Clearance{}.cover({a, sheet(50, z, dz)}, .99, .3);
+  auto test = [&](double z, double dz, bool extra = false) {
+    Clearance c;
+    c.margin = extra;
+    return c.cover({a, sheet(50, z, dz)}, .99, .3);
   };
   auto remote = [&](double z, double dz) {
     return Clearance{}.spacing({a, sheet(5, z, dz)}, .07255, 5.);
   };
   if (!remote(.14356, 1) || remote(.14354, 1) || remote(.5, 0))
     throw std::runtime_error("residual spacing regression");
-  if (!test(.072, 1) || test(.07, 1) || test(.5, 0))
+  if (!test(.072, 1) || test(.07, 1) || test(.5, 0) ||
+      !test(.072, 1, true) || test(.07, 1, true) || test(.5, 0, true))
     throw std::runtime_error("clearance regression");
 }

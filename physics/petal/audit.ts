@@ -9,8 +9,11 @@ import {
   retained,
   resolution,
   readings,
+  residuals,
+  compromise,
   compression,
   witnessKnot,
+  gatherKnot,
 } from '../../src/physics/petal.ts'
 import { expandSquare, decodeSquare } from '../../src/physics/square.ts'
 import { dump } from './grid.ts'
@@ -23,9 +26,13 @@ const source = bytes('square'),
   binary = bytes('petal')
 const hash = (v: ArrayBuffer) => createHash('sha256').update(new Uint8Array(v)).digest('hex')
 const packed = (v: ArrayBuffer) => Uint8Array.from(gunzipSync(new Uint8Array(v))).buffer
-const branch = process.argv.includes('--retained')
+const gather = process.argv.includes('--gather') ? bytes('gather') : null
+const branch = !!gather || process.argv.includes('--retained')
 const tail = branch ? bytes('retained') : null
-const path = decodePetal(tail ? retained(packed(binary), packed(tail)) : packed(binary))
+const path = decodePetal(
+  tail ? retained(packed(binary), packed(tail)) : packed(binary),
+  gather ? packed(gather) : undefined,
+)
 assert.equal(endianness(), 'LE')
 const square = decodeSquare(source)
 const last = square.at(square.end)
@@ -84,6 +91,16 @@ const failed = (await run([witnessKnot - 1, witnessKnot + 1]))[0]
 const point = compression(path)
 assert.ok(failed[1] > 0 && point.omitted < 0.98 && point.actual > 0.98)
 console.log('Restoring the correction', point)
+if (gather) {
+  const [skipped] = await run([gatherKnot - 1, gatherKnot + 1])
+  const values = compression(path, 1e-4, gatherKnot)
+  assert.ok(
+    skipped[1] > 0 &&
+      values.omitted < 0.98 &&
+      Math.min(values.before, values.after, values.actual) > 0.98,
+  )
+  console.log('Restoring the gather correction', values)
+}
 const work = async () => {
   const size = Math.ceil(path.count / 6)
   const results = await Promise.all(
@@ -110,7 +127,10 @@ const work = async () => {
   return results.flat()
 }
 const pending = work()
-const gridHash = dump(path, folder + (branch ? 'retained.grid' : 'path.grid'))
+const gridHash = dump(
+  path,
+  folder + (gather ? 'gather.grid' : branch ? 'retained.grid' : 'path.grid'),
+)
 console.log('viewer grid', gridHash)
 const stats = await pending
 const trace = Array.from({ length: path.count + 1 }, (_, i) => readings(path, i))
@@ -118,6 +138,14 @@ const top = trace.reduce((j, r, i) => (r.dz > trace[j].dz ? i : j), 0)
 const report = {
   hash: hash(binary),
   ...(tail ? { tail: hash(tail) } : {}),
+  ...(gather
+    ? {
+        gather: hash(gather),
+        held: path.held,
+        best: compromise(path),
+        residual: [path.held, path.count].map((k) => residuals(path, k)),
+      }
+    : {}),
   parent: hash(source),
   count: path.count,
   resolution,
@@ -134,6 +162,10 @@ const report = {
   depth: Math.max(...stats.map((r) => r[2])),
 }
 console.log(report)
-const file = branch ? 'src/physics/retained.json' : 'src/physics/petal.json'
+const file = gather
+  ? 'src/physics/gather.json'
+  : branch
+    ? 'src/physics/retained.json'
+    : 'src/physics/petal.json'
 if (process.argv.includes('--record')) writeFileSync(file, JSON.stringify(report, null, 2) + '\n')
 else assert.deepEqual(report, JSON.parse(readFileSync(file, 'utf8')))

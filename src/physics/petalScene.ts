@@ -19,7 +19,14 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { bodyMotion } from './body.ts'
 import { displayTrack } from './press.ts'
-import { resolution, type Petal, witnessKnot, witnessPoint } from './petal.ts'
+import {
+  resolution,
+  type Petal,
+  gatherKnot,
+  gatherPoint,
+  witnessKnot,
+  witnessPoint,
+} from './petal.ts'
 
 export function petalScene(host: HTMLElement, path: Petal) {
   const scene = new Scene(),
@@ -96,6 +103,19 @@ export function petalScene(host: HTMLElement, path: Petal) {
   )
   guide.computeLineDistances()
   guide.geometry.computeBoundingBox()
+  // This ruler connects two fixed material points on opposite edges.
+  const ends = new Float32BufferAttribute(new Float32Array(6), 3)
+  const ruler = new Line(
+    new BufferGeometry().setAttribute('position', ends),
+    new LineBasicMaterial({
+      color: 0x203385,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
+  ruler.frustumCulled = false
+  ruler.renderOrder = 2
   const marks = new BufferGeometry(),
     dots = new Points(
       marks,
@@ -108,7 +128,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
         sizeAttenuation: false,
       }),
     )
-  const tint = [0x70260f, 0x007d80, 0x007d80, 0x007d80, 0x552eb5]
+  const tint = [0x70260f, 0x007d80, 0x007d80, 0x007d80, 0x203385, 0x203385, 0x552eb5]
   marks.setAttribute(
     'color',
     new Float32BufferAttribute(
@@ -116,12 +136,12 @@ export function petalScene(host: HTMLElement, path: Petal) {
       3,
     ),
   )
-  marks.setAttribute('position', new Float32BufferAttribute(new Float32Array(15), 3))
+  marks.setAttribute('position', new Float32BufferAttribute(new Float32Array(tint.length * 3), 3))
   dots.frustumCulled = false
   dots.renderOrder = 3
   trace.renderOrder = 2
   guide.renderOrder = 1
-  scene.add(sheet, trace, guide, dots)
+  scene.add(sheet, trace, guide, dots, ruler)
   let radius = 80
   function resize() {
     const w = host.clientWidth,
@@ -155,6 +175,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
   let last = -1,
     visible = false
   function update(k: number, guides: boolean) {
+    ruler.visible = guides
     guide.visible = guides
     trace.visible = guides
     trace.geometry.setDrawRange(0, Math.max(0, Math.floor(k) - path.open + 1))
@@ -168,9 +189,19 @@ export function petalScene(host: HTMLElement, path: Petal) {
         pos.setXYZ(j + n, a.x - b.x, a.y - b.y, a.z - b.z)
       }
       pos.needsUpdate = true
-      const witness = k === witnessKnot
-      const points = path.points(k).slice(0, 4)
-      if (witness) points.push(path.at(k / path.count).map(witnessPoint))
+      const witness =
+        k === witnessKnot
+          ? witnessPoint
+          : k === gatherKnot && path.count > path.held
+            ? gatherPoint
+            : null
+      const points = path.points(k).slice(0, 5)
+      const side = points[4]
+      points.push(new Vector3(-side.x, side.y, side.z))
+      ends.setXYZ(0, side.x, side.y, side.z)
+      ends.setXYZ(1, -side.x, side.y, side.z)
+      ends.needsUpdate = true
+      if (witness) points.push(path.at(k / path.count).map(witness))
       const attr = marks.getAttribute('position')
       points.forEach((v, i) => attr.setXYZ(i, v.x, v.y, v.z))
       attr.needsUpdate = true
@@ -193,7 +224,7 @@ export function petalScene(host: HTMLElement, path: Petal) {
       controls.removeEventListener('change', draw)
       observer.disconnect()
       controls.dispose()
-      for (const obj of [sheet, trace, guide, dots]) {
+      for (const obj of [sheet, trace, guide, dots, ruler]) {
         obj.geometry.dispose()
         obj.material.dispose()
       }
