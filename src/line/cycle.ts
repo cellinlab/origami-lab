@@ -1,3 +1,4 @@
+import { gatherTimeline } from './gather.ts'
 // Dry-run engineering coordinates in mm. Z up, X along the shuttle.
 // A gate describes the measurement required in a future machine.
 // None of these events reads hardware or authorizes real motion.
@@ -63,10 +64,11 @@ export const operations = [
   {
     bay: 0,
     name: '收双正方形',
-    steps: '06–08',
-    tool: '对称导指 · 分区吸附',
-    gate: '四角归位',
-    detail: '分区释放，双指收拢。需另配浮动压板和折边工具，复核开口方向，再将同一托盘送往中站。',
+    steps: '06',
+    tool: 'A04 四点吸附 · 前后独立翻转',
+    gate: '四角与吸附复核',
+    detail:
+      '两排吸头抬起纸面并向内收。后排退出，前排带纸转平，随托盘移到 B 站。第 7、8 步仍需预折。',
     risk: '口袋翻错',
   },
   {
@@ -137,6 +139,7 @@ export type Stop = Pose & {
   gate: boolean
   paper: number
   score?: Score
+  gather?: number
   leaf?: number
 }
 type Score = {
@@ -182,10 +185,18 @@ for (const [i, node] of leafNodes.entries()) {
   route.at(-1)!.leaf = i
 }
 export const leafEnd = route.length - 1
-at(2, 5, '对中', park)
-at(2, 5, '两侧收拢', { jaw: 44 })
-at(2, 5, '导指退回', park, true)
-at(2, 6, '托盘移至 B 站', { tray: 0 })
+export const gatherStart = route.length
+for (const [i, [action, gate]] of gatherTimeline.entries()) {
+  at(
+    2,
+    i < 6 ? 5 : i <= 22 ? 6 : 0,
+    action,
+    i < 19 ? { jaw: tool.jaw, x: 96, y: 94 } : { ...park, tray: i < 20 ? -d.pitch : 0 },
+    !!gate,
+  )
+  route.at(-1)!.gather = i
+}
+export const gatherEnd = route.length - 1
 at(3, pickPoint(0).paper, '对准开口角', { y: d.pickY })
 at(3, pickPoint(0).paper, '吸嘴接近上层', { z: d.hover })
 for (let k = 1; k <= d.chords; k++) {
@@ -241,6 +252,7 @@ export function frame(time: number) {
   return {
     ...(t ? b : a),
     paper,
+    gather: a.gather !== undefined && b.gather !== undefined ? a.gather + u : (t ? b : a).gather,
     leaf: a.leaf !== undefined && b.leaf !== undefined ? a.leaf + u : (t ? b : a).leaf,
     tray: lerp('tray'),
     x: lerp('x'),
@@ -252,6 +264,21 @@ export function frame(time: number) {
 // Compressed preview time. Never used for actuator timing.
 export function previewDelta(t: number, ms: number) {
   const target = path[Math.floor(t) + 1]
+  if (target?.gather !== undefined) {
+    const k = target.gather
+    return (
+      ms /
+      (k >= 7 && k <= 11
+        ? 1250
+        : k === 20 || k === 26
+          ? 1600
+          : k === 17 || k === 18
+            ? 1200
+            : target.gate
+              ? 580
+              : 730)
+    )
+  }
   if (target?.leaf !== undefined) {
     const node = leafNodes[target.leaf],
       prev = leafNodes[Math.max(0, target.leaf - 1)]

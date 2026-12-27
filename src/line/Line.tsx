@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import {
+  handover,
+  gatherAt,
+  gatherTimeline,
+  gatherLabels,
+  decodeGather,
+  type GatherSpline,
+} from './gather.ts'
+import { verifyHash } from '../physics/playback.ts'
+import square from '../physics/square.json' with { type: 'json' }
+import { useMemo, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowDownToLine,
@@ -13,6 +23,7 @@ import { LeafPanel } from './LeafPanel.tsx'
 import { crests, leafAt, program } from './leaf.ts'
 import { guides, stages, stylus, totalLength } from './score.ts'
 import {
+  gatherStart,
   leafStart,
   order,
   draws,
@@ -33,19 +44,30 @@ function locateStroke(i: number) {
   return draws[i] - 0.43
 }
 const rear = guides.findIndex((g) => g.stage === 2)
-export function Line() {
+export async function loadGather() {
+  const response = await fetch('./physics/square.bin')
+  if (!response.ok) throw Error('A04 file')
+  const bytes = await response.arrayBuffer()
+  await verifyHash(bytes, square.hash)
+  return decodeGather(bytes)
+}
+export function Line({ spline }: { spline: GatherSpline }) {
+  const gathering = new URLSearchParams(location.search).has('collapse')
   const station = new URLSearchParams(location.search).get('station')
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof drawLine> | null>(null)
   const folding = station === 'A' && new URLSearchParams(location.search).has('fold')
   const startFold = leafStart + crests[0] - 0.61
   const [t, set] = useState(() => {
+      if (gathering) return gatherStart + 9.5
       if (folding) return startFold
       if (station === 'A') return locateStroke(rear)
       return station === 'overview-C' ? path.findIndex((p) => p.op === 6) : 0
     }),
     [playing, run] = useState(false),
-    [view, select] = useState<View>(folding ? 'leaf' : station === 'A' ? 'press' : 'all')
+    [view, select] = useState<View>(
+      gathering ? 'gather' : folding ? 'leaf' : station === 'A' ? 'press' : 'all',
+    )
   const [fault, inject] = useState(-1),
     [alarm, trip] = useState(false),
     [paper, show] = useState(true)
@@ -56,18 +78,29 @@ export function Line() {
   const stroke = guides[guide]
   const detail = q.op === 1
   const leaf = q.leaf === undefined ? null : leafAt(q.leaf)
+  const g = q.gather === undefined ? null : gatherAt(q.gather, spline)
   const [pressure, change] = useState(1)
-  const low = !!leaf?.leaves && pressure < holdingThreshold()
-  const failure = leaf ? program.slice(Math.ceil(q.leaf!)).find((n) => n.gate)?.gate : op.risk
+  const [vacuum, adjust] = useState(10)
+  const limit = useMemo(() => handover(gatherAt(12, spline)).threshold, [spline])
+  const low =
+    (!!leaf?.leaves && pressure < holdingThreshold()) ||
+    (!!g && g.t >= 12 && g.t <= 22 && vacuum < limit)
+  const failure = leaf
+    ? program.slice(Math.ceil(q.leaf!)).find((n) => n.gate)?.gate
+    : g
+      ? gatherTimeline.slice(Math.ceil(g.t)).find(([, gate]) => gate)?.[1]
+      : op.risk
   useEffect(() => {
-    const scene = drawLine(canvas.current!, path[pickup])
+    const scene = drawLine(canvas.current!, path[pickup], undefined, spline)
     renderer.current = scene
     return () => scene.dispose()
   }, [])
   useEffect(() => renderer.current?.update(q, paper), [t, paper])
   useEffect(() => renderer.current?.view(view), [view])
   useEffect(() => {
-    if (view === 'leaf' && !leaf) select('work')
+    if (g && (view === 'leaf' || (view === 'work' && g.t === 0))) select('gather')
+    else if (view === 'gather' && !g) select('work')
+    else if (view === 'leaf' && !leaf) select('work')
     else if (view === 'work' && leaf && q.leaf === 0) select('leaf')
     else if ((view === 'shoe' && q.op !== 3) || ((view === 'press' || view === 'nib') && q.op > 1))
       select('work')
@@ -91,17 +124,20 @@ export function Line() {
     function tick(now: number) {
       const res = advance(pos, previewDelta(pos, Math.max(0, Math.min(100, now - start))), fault)
       start = now
-      pos = res.time
+      const stop = gatherStart + 12
+      const dock = gatherStart + 22
+      const waitForB = view === 'gather' && pos < dock && res.time >= dock
+      pos = vacuum < limit && pos < stop && res.time >= stop ? stop : waitForB ? dock : res.time
       set(pos)
 
-      if (res.halt || pos >= last) {
+      if (waitForB || res.halt || pos >= last) {
         trip(res.halt)
         run(false)
       } else id = requestAnimationFrame(tick)
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, fault, replay, low])
+  }, [playing, fault, replay, low, vacuum, view])
   function toLeaf(at: number, play = false) {
     jump(leafStart + at)
     select('leaf')
@@ -110,7 +146,12 @@ export function Line() {
       run(true)
     }
   }
+  function goGather(i: number) {
+    jump(gatherStart + i)
+    select('gather')
+  }
   function move(v: View) {
+    if (v === 'gather' && !g) jump(gatherStart + 9.5)
     if (v === 'leaf' && !leaf) jump(startFold)
     if (v === 'press' && !detail) jump(locateStroke(rear))
     if (v === 'shoe') jump(pickup)
@@ -152,6 +193,7 @@ export function Line() {
                   ['work', '跟随托盘'],
                   ['press', '压痕'],
                   ['leaf', '折边'],
+                  ['gather', '收角'],
                   ['shoe', '吸头'],
                 ] as const
               ).map(([v, title]) => (
@@ -173,7 +215,9 @@ export function Line() {
                   ? '第 ' + (guide + 1) + ' / ' + guides.length + ' 段'
                   : leaf
                     ? '折边 ' + Math.ceil(q.leaf!) + ' / ' + (program.length - 1)
-                    : t.toFixed(1) + ' / ' + last}
+                    : g
+                      ? '收角 ' + Math.ceil(g.t) + ' / ' + (gatherTimeline.length - 1)
+                      : t.toFixed(1) + ' / ' + last}
               </span>
             </div>
             <div className="line-controls">
@@ -231,7 +275,11 @@ export function Line() {
                   '橙色为当前笔迹，绿色为已走路径，未模拟残留压痕'
                 : leaf
                   ? '72 μm 整纸 · 绿点表示保持吸附，未模拟下垂或回弹'
-                  : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
+                  : g
+                    ? g.t > 22
+                      ? '接纸后空返 · 接手与第 7、8 步另行验证'
+                      : '72 μm 整纸 · 绿吸头表示保持，未求解纸张受力'
+                    : '机构空行程 · 纸形为教程参考，未计算折叠受力'}
             </p>
           </div>
         </section>
@@ -259,6 +307,79 @@ export function Line() {
             <strong>{op.tool}</strong>
             <p>{op.detail}</p>
             {leaf && <LeafPanel q={leaf} select={toLeaf} pressure={pressure} change={change} />}
+            {g && (
+              <>
+                <div className="leaf-run">
+                  <button
+                    onClick={() => {
+                      goGather(0)
+                      restart((n) => n + 1)
+                      run(true)
+                    }}
+                  >
+                    从取纸播放
+                  </button>
+                  <button onClick={() => goGather(22)}>看交接位置</button>
+                </div>
+                <div className="leaf-holds">
+                  <span data-on={g.front.hold}>前排吸附</span>
+                  <span data-on={g.rear.hold}>后排吸附</span>
+                </div>
+                <div className="line-list">
+                  {gatherLabels.map(([name, i], j) => (
+                    <button
+                      key={i}
+                      aria-pressed={g.t >= i && g.t < (gatherLabels[j + 1]?.[1] ?? 28)}
+                      onClick={() => goGather(i)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <dl>
+                  {['前排 Y', '前排 Z', '翻转角'].map((label, i) => (
+                    <div key={i}>
+                      <dt>{label}</dt>
+                      <dd>
+                        {[g.front.y, g.front.z, (-g.rx * 180) / Math.PI][i].toFixed(1)}{' '}
+                        <small>{i === 2 ? '°' : 'mm'}</small>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="cell-load">
+                  <label>
+                    前排假设压差　<b>{vacuum.toFixed(1)} kPa</b>
+                    <input
+                      aria-label="前排假设压差"
+                      type="range"
+                      min="0"
+                      max="15"
+                      step="0.1"
+                      value={vacuum}
+                      onChange={(e) => adjust(+e.target.value)}
+                    />
+                  </label>
+                  <strong>
+                    {vacuum < limit ? '换手前停机 · 抗偏心力矩不足' : '通过自重静力初筛'}
+                  </strong>
+                  <p>
+                    65 g/m² 纸，按有效半径 2 mm 估算，换手前检查 {limit.toFixed(2)}{' '}
+                    kPa。未计漏气、折力与局部剥离。
+                  </p>
+                </div>
+                <p>
+                  收角按给定轨迹演示。送到 B 站时仍由前排持纸，外部接手待验证。收拢后纸层仍有拱高。
+                </p>
+                <a className="bench-link" href="?mode=line&station=B&fromA=1">
+                  比对 B 站第 9 步入口 ↗
+                </a>
+                <a className="line-download" href="./line/A04.zip" download>
+                  <ArrowDownToLine size={18} />
+                  收角机构 STEP、横梁 STL 与轴表
+                </a>
+              </>
+            )}
             {detail && (
               <div className="line-scoring">
                 <div className="line-list">
@@ -313,12 +434,17 @@ export function Line() {
                 A 站 · 检查平纸压痕 ↗
               </button>
             )}
+            {(q.op < 2 || leaf) && (
+              <button className="bench-link" onClick={() => goGather(0)}>
+                A 站 · 收角与跨站送纸 ↗
+              </button>
+            )}
             {q.op <= 2 && (
               <button className="bench-link leaf-link" onClick={() => move('leaf')}>
                 A 站 · 双向折边与转运 ↗
               </button>
             )}
-            {!leaf && (
+            {!leaf && !g && (
               <dl>
                 {(detail
                   ? ['笔尖 X', '笔尖 Y', '压入深度']
@@ -365,7 +491,8 @@ export function Line() {
                     return
                   }
                   inject(q.op)
-                  if (!leaf) set(detail ? draws.at(-1)! - 1 : path.findIndex((a) => a.op === q.op))
+                  if (!leaf && !g)
+                    set(detail ? draws.at(-1)! - 1 : path.findIndex((a) => a.op === q.op))
                   run(true)
                 }}
               >
@@ -392,6 +519,7 @@ export function Line() {
                     aria-pressed={q.op === i}
                     onClick={() => {
                       if (i === 8) return toLeaf(0)
+                      if (i === 2) return goGather(0)
                       jump(
                         i === 1
                           ? draws[0] - 4

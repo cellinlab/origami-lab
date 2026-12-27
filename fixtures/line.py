@@ -8,6 +8,7 @@ import cadquery as cq
 from bench import export_bench
 from stylus import export_press
 from leaf import read_inputs, mounted
+import gather
 from pickup import assemble, components, d, out, root, verify
 
 palette = {
@@ -83,6 +84,8 @@ def layout():
     for name, body, color in mounted(poses[0]["parts"], leaf):
         shade = next(key for key, value in palette.items() if value == color)
         insert(name, body, shade)
+    for name, body, color in gather.mounted(gather.layouts()[0]["parts"]):
+        insert(name, body, color)
     dst = out / "Line-01.step"
     machine.export(str(dst))
     back = cq.importers.importStep(str(dst))
@@ -99,12 +102,18 @@ def package():
     for dy in (-d["offset"], 0, d["offset"]):
         verify(components(dy))
     assemble()
+    gather.package()
     export_bench()
     layout()
     files = [
         out / name
         for name in [
             "Line-01.step",
+            "A04-layout.json",
+            "A04-travel.csv",
+            "A04-report.json",
+            "A04-skin.json",
+            "A04-bridge.stl",
             "A03-cycle.json",
             "A03-travel.csv",
             "A03-report.json",
@@ -133,6 +142,7 @@ def package():
             "specs/LINE.md",
             "specs/SCORE.md",
             "specs/FOLDING.md",
+            "specs/COLLAPSE.md",
             "src/line/dimensions.json",
             "LICENSE",
         ]

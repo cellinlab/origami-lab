@@ -44,7 +44,23 @@ if (mode === 'line' && new URLSearchParams(location.search).get('station') === '
       ),
     )
 } else if (mode === 'line') {
-  import('./line/Line.tsx').then(({ Line }) => root.render(<Line />))
+  root.render(
+    <p className="tray-loading" role="status">
+      正在装入整线和收角轨迹…
+    </p>,
+  )
+  import('./line/Line.tsx')
+    .then(async ({ Line, loadGather }) => {
+      const spline = await loadGather()
+      root.render(<Line spline={spline} />)
+    })
+    .catch(() =>
+      root.render(
+        <p role="alert">
+          收角轨迹校验失败，请使用本机地址或 HTTPS。<a href="./">返回教程</a>
+        </p>,
+      ),
+    )
 } else if (mode === 'feed' || mode === 'sequence') {
   root.render(<p role="status">正在核对原纸坐标…</p>)
   import('./physics/FeedView.tsx')

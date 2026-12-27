@@ -9,6 +9,8 @@ Track the four corners of a square through a complete fold. The first model is a
 
 Open `?mode=line` locally for the mechanical dry run. Append `&station=B` for the single-ply lift or `&station=C` for the beak. Paper poses are kinematic targets. Tool contact and automated folding of physical sheets remain unverified.
 
+Use `?mode=line&station=A&collapse=1` for four-point collapse, rotation and transfer. The arch remains open. Steps 7–8 and physical handover are pending. [A04 CAD and test bridge](public/line/A04.zip) · [Checks](specs/COLLAPSE.md).
+
 Use `?mode=line&station=A&fold=1` to watch the shuttle transfer one sheet for two upward and two downward folds before returning it to the original tray. Parallel leaves still have a 3.928 mm gap. [A03 assembly, vacuum plates and travel table](public/line/A03.zip) · [Checks and limitations](specs/FOLDING.md).
 
 Open `?mode=line&station=A` to inspect 56 guide strokes on one flat sheet. Select 鹤喙 to magnify the beak paths. The line bundle includes a stylus assembly, a printable shoe and a full-scale template. [Path derivation and contact assumptions](specs/SCORE.md). Indentation is prescribed. Force and crease retention remain unmeasured.

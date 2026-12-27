@@ -1,3 +1,4 @@
+import { exportGather } from './gather.ts'
 import { exportLeaf } from './leaf.ts'
 import { exportScore } from './score.ts'
 import { writeFileSync, mkdirSync } from 'node:fs'
@@ -10,3 +11,4 @@ writeFileSync('.work/line/layout.json', JSON.stringify(machine(path[pickup])))
 writeFileSync('.work/line/cycle.json', JSON.stringify(path))
 exportScore()
 exportLeaf()
+exportGather()

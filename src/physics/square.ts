@@ -107,6 +107,36 @@ export function decodePress(start: ArrayBuffer, bytes: ArrayBuffer) {
   return spline(bytes, true)
 }
 
+// A04 uses the original spline, with a symmetric 10 ppm relief on two
+// interior temporal poles for the thicker stock. Preserve the exact flat
+// and B09 joins. Leave the 71 µm reference and its hash untouched.
+export function collapseBytes(bytes: ArrayBuffer) {
+  const out = bytes.slice(0),
+    view = new DataView(out)
+  if (
+    view.getUint32(0, true) !== 0x32425153 ||
+    view.getUint32(4, true) !== 112 ||
+    view.getUint32(8, true) !== 125 ||
+    view.getFloat64(12, true) !== 0.0125
+  )
+    throw Error('A04 input')
+  for (const k of [116, 117]) {
+    let p = 20 + 12 * (k - 1) * 58 ** 2
+    for (let i = 57; i <= 114; i++)
+      for (let j = 114 - i; j <= i; j++)
+        for (const r of [i - j, i + j - 114, 0]) {
+          const before = view.getInt32(p, true)
+          view.setInt32(
+            p,
+            before + Math.round((((r * 150) / (112 * root)) * 2 ** 22 + before) * 1e-5),
+            true,
+          )
+          p += 4
+        }
+  }
+  return out
+}
+
 function spline(bytes: ArrayBuffer, press: boolean) {
   const data = new DataView(expandSquare(bytes, press))
   const cells = data.getUint32(4, true),
@@ -153,7 +183,7 @@ function spline(bytes: ArrayBuffer, press: boolean) {
     }
     return chartPose(net, cells, a, phase.i)
   }
-  return { at, end, count: spans, inc, cells }
+  return { at, end, count: spans, inc, cells, times }
 }
 // The petal path already stores its poles in world coordinates.
 export function chartPose(
@@ -231,7 +261,7 @@ export function chartPose(
       }
     return { count: u.length, u, seed: u, faces, x, d }
   }
-  return { a, map, frame, grid, index }
+  return { a, map, frame, grid, index, net }
 }
 export type Square = ReturnType<typeof decodeSquare>
 export type SquareState = ReturnType<Square['at']>

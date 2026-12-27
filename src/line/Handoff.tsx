@@ -55,7 +55,15 @@ export function Handoff({
   const gates = turn ? turnGates : pickGates
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<ReturnType<typeof drawLine> | null>(null)
-  const [time, set] = useState(turn ? (closeUp ? stops[25] : offset + 20) : beats[4]),
+  const [time, set] = useState(
+      turn
+        ? closeUp
+          ? stops[25]
+          : offset + 20
+        : new URLSearchParams(location.search).has('fromA')
+          ? beats[0]
+          : beats[4],
+    ),
     [playing, run] = useState(false),
     [view, select] = useState<View>(closeUp ? 'corner' : 'work')
   const [fault, inject] = useState(-1),
