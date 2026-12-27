@@ -6,8 +6,7 @@ from pathlib import Path
 import ipctk as ipc
 import numpy as np
 
-
-crops = ("assemble", "squeeze", "tuck", "spine", "spine72", "loose72", "loose")
+crops = ("assemble", "turn72", "squeeze", "tuck", "spine", "spine72", "loose72", "loose")
 
 
 def check(index):

@@ -279,6 +279,9 @@ export function GuideView() {
                 onChange={(e) => cut(stationAt(+e.target.value), +e.target.value)}
               />
             </label>
+            <a className="guide-origin" href="?mode=warp">
+              检查紧折方案的剪切和层序 →
+            </a>
             <a className="guide-origin" href="?mode=register">
               查看折喙线对应的原纸位置 →
             </a>

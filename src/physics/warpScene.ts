@@ -1,0 +1,188 @@
+import {
+  Box3,
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Line,
+  LineSegments,
+  LineBasicMaterial,
+  Points,
+  PointsMaterial,
+  Vector3,
+} from 'three'
+import { slice } from './warpLayers.ts'
+import { rig } from './rig.ts'
+import { axialSign } from './wrap.ts'
+import { spinePlane } from './spineProbe.ts'
+import { type warpMesh } from './warpMesh.ts'
+
+export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
+  const { mesh, scene, camera, center, controls, fit, recenter, dispose } = rig(host)
+  mesh.scale.x = axialSign
+  mesh.geometry.dispose()
+  const fine = lab.refined()
+  const jade = new Color(0x218478),
+    amber = new Color(0xffc65f),
+    orange = new Color(0xe36438)
+  function geometry(data: typeof fine | typeof lab.start) {
+    const g = new BufferGeometry(),
+      ink = new Float32Array(data.count * 3)
+    for (let i = 0; i < data.count; i++) {
+      const u = spinePlane.transverse(fine.rows[i])
+      ;(Math.abs(u) < 0.44 ? amber : u > 0 ? orange : jade).toArray(ink, 3 * i)
+    }
+    g.setIndex(data.faces)
+    const pos = new Float32BufferAttribute(new Float32Array(ink.length), 3)
+    g.setAttribute('color', new Float32BufferAttribute(ink, 3))
+    g.setAttribute('position', pos)
+    return { g, pos }
+  }
+  const start = geometry(lab.start),
+    end = geometry(fine)
+  const contour = new LineSegments(
+    new BufferGeometry(),
+    new LineBasicMaterial({ vertexColors: true }),
+  )
+  contour.scale.x = axialSign
+  contour.frustumCulled = false
+  scene.add(contour)
+  let lastSlice = -1
+  const samples = new Float32BufferAttribute(new Float32Array(6), 3)
+  const trace = new Float32BufferAttribute(new Float32Array(6), 3)
+  const points = new BufferGeometry().setAttribute('position', samples)
+  const ray = new Line(
+    new BufferGeometry().setAttribute('position', trace),
+    new LineBasicMaterial({ color: 0x6339be, transparent: true, depthTest: false }),
+  )
+  const dot = new Points(
+    points,
+    new PointsMaterial({ size: 10, color: 0x172c31, transparent: true, depthTest: false }),
+  )
+  const core = new Points(
+    points,
+    new PointsMaterial({ size: 5, color: 0xffffff, transparent: true, depthTest: false }),
+  )
+  const hit = new Float32BufferAttribute(new Float32Array(3), 3)
+  const hot = new Points(
+    new BufferGeometry().setAttribute('position', hit),
+    new PointsMaterial({ size: 10, color: 0xe51a51, transparent: true, depthTest: false }),
+  )
+  ;[ray, dot, core, hot].forEach((v, i) => {
+    v.renderOrder = i + 1
+    v.frustumCulled = false
+    v.scale.x = axialSign
+    scene.add(v)
+  })
+  let frame = -1,
+    view = -1,
+    radius = 0
+  const middle = new Vector3()
+  function aim(id: number) {
+    view = id
+    camera.zoom = 1
+    const dir = [
+      new Vector3(-0.48, 0.35, 1),
+      new Vector3(0.19, 0.465, 1),
+      new Vector3(1.38, -1, 0.06),
+      new Vector3(-0.0001, 1, 0),
+      new Vector3(0.19, 0.465, 1),
+    ][id]
+    camera.position.copy(controls.target).addScaledVector(dir.normalize(), 300)
+    camera.updateProjectionMatrix()
+    controls.update()
+  }
+  function update(
+    k: number,
+    marks: Vector3[],
+    mode: number,
+    line?: { a: number; b: number },
+    peak?: Vector3,
+  ) {
+    if (view !== mode) aim(mode)
+    if (frame !== k) {
+      const { positions } = lab.frame(k)
+      const { g, pos } = k < lab.opened ? start : end
+      pos.array.set(positions)
+      pos.needsUpdate = true
+      mesh.geometry = g
+      const box = new Box3().setFromBufferAttribute(pos)
+      box.getCenter(middle).multiply(mesh.scale)
+      radius = box.getSize(new Vector3()).length() * 0.54
+      frame = k
+    }
+    marks.forEach((p, i) => p.toArray(samples.array, i * 3))
+    samples.needsUpdate = true
+    ray.visible = !!line
+    if (line) {
+      const reach = k === lab.finish ? 4.5 : 1.5
+      trace.setXYZ(0, line.a, line.b, -reach)
+      trace.setXYZ(1, line.a, line.b, reach)
+      trace.needsUpdate = true
+    }
+    const cut = mode === 3 && !!line
+    mesh.visible = !cut
+    dot.visible = core.visible = !cut
+    hot.visible = !!peak && !cut
+    if (peak) {
+      peak.toArray(hit.array)
+      hit.needsUpdate = true
+    }
+    contour.visible = cut
+    if (cut && lastSlice !== k) {
+      const { points, owners } = slice(
+        (k < lab.opened ? start : end).pos.array,
+        k < lab.opened ? lab.start.faces : fine.faces,
+        line.b,
+      )
+      const colors = new Float32Array(points.length)
+      owners.forEach((id, i) =>
+        (spinePlane.transverse(fine.rows[id]) > 0 ? orange : jade).toArray(colors, i * 3),
+      )
+      contour.geometry.dispose()
+      contour.geometry = new BufferGeometry()
+      contour.geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+      contour.geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+      lastSlice = k
+    }
+    if (mode === 4 && peak) center.copy(peak).multiply(mesh.scale)
+    else if (mode === 1 || cut) {
+      if (line) center.set(line.a, line.b, 0)
+      else center.lerpVectors(marks[0], marks[1], 0.5)
+      center.multiply(mesh.scale)
+    } else center.copy(middle)
+    recenter()
+    fit(
+      mode === 4 && peak
+        ? 1.8
+        : cut
+          ? k === lab.finish
+            ? 4.15
+            : 1.12
+          : mode === 1
+            ? line
+              ? k === lab.finish
+                ? 7.2
+                : 2.2
+              : Math.max(3.2, marks[0].distanceTo(marks[1]) * 0.7)
+            : radius,
+    )
+  }
+  return {
+    update,
+    aim,
+    dispose() {
+      dispose()
+      start.g.dispose()
+      end.g.dispose()
+      contour.geometry.dispose()
+      contour.material.dispose()
+      hot.geometry.dispose()
+      hot.material.dispose()
+      ray.geometry.dispose()
+      points.dispose()
+      ray.material.dispose()
+      dot.material.dispose()
+      core.material.dispose()
+    },
+  }
+}

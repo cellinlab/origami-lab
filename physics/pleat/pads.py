@@ -83,11 +83,23 @@ def stack(faces, poses, k):
     return ids
 
 
-def outside(faces, poses, start, sign, fixed):
+def outside(
+    faces,
+    poses,
+    start,
+    sign,
+    fixed,
+    *,
+    low=low,
+    high=high,
+    base=base,
+    radius=1.83,
+    steps=52,
+):
     count = 0
     gap = np.inf
     a = poses[start]
-    for k in range(start, start + 52):
+    for k in range(start, start + steps):
         b = poses[k + 1]
         moved = (a != b).any(1)
         if moved[fixed].any():
@@ -110,12 +122,12 @@ def outside(faces, poses, start, sign, fixed):
                 (dots.min(2) > support + 1e-8) | (dots.max(2) < -support - 1e-8)
             ).any(1)
             for r in p[~separate]:
-                gap = min(gap, (sign * (r[:, 2] - base)).min() - 1.83 - 0.036 - 1e-6)
+                gap = min(gap, (sign * (r[:, 2] - base)).min() - radius - 0.036 - 1e-6)
                 count += 1
         a = b
     if not (count and gap > 0.01199):
         raise ValueError(("entry", start, count, gap))
-    print(start, start + 52, "swept", count, "gap", gap)
+    print(start, start + steps, "swept", count, "gap", gap)
 
 
 def check(faces, poses):

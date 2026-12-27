@@ -38,6 +38,9 @@ if (mode === 'feed' || mode === 'sequence') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
 } else if (mode === 'register') {
   import('./physics/RegisterView.tsx').then(({ RegisterView }) => root.render(<RegisterView />))
+} else if (mode === 'warp') {
+  root.render(<p role="status">正在生成 72 μm 纸角和测线…</p>)
+  import('./physics/WarpView.tsx').then(({ WarpView }) => root.render(<WarpView />))
 } else if (mode === 'guide') {
   import('./physics/GuideView.tsx').then(({ GuideView }) => root.render(<GuideView />))
 } else if (mode === 'roll') {

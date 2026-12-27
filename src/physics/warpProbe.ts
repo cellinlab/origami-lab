@@ -1,0 +1,116 @@
+import { Vector3 } from 'three'
+import { h, apron } from './warpLaw.ts'
+import { fieldAt, type Stage, type Point, type Zone } from './warp.ts'
+import { returnMarks } from './returnMarks.ts'
+const { abs, hypot, sqrt, acos, cos, PI, min, max } = Math
+
+export const marks = returnMarks.map((v, i) => ({ x: v.x, y: v.y, z: i ? h : -h }))
+function vector({ x, y, z }: Point) {
+  return new Vector3(x, y, z)
+}
+function eigenvalues(x: Vector3, y: Vector3, z: Vector3) {
+  const a = x.lengthSq(),
+    b = y.lengthSq(),
+    c = z.lengthSq()
+  const d = x.dot(y),
+    e = x.dot(z),
+    f = y.dot(z)
+  const v = (a + b + c) / 3
+  const A = a - v,
+    B = b - v,
+    C = c - v
+  const w = sqrt((A * A + B * B + C * C + 2 * (d * d + e * e + f * f)) / 6)
+  if (w < 1e-14) return { low: sqrt(v), high: sqrt(v) }
+  const det = A * B * C + 2 * d * e * f - A * f * f - B * e * e - C * d * d
+  const t = acos(min(1, max(-1, det / (2 * w ** 3)))) / 3
+  return { low: sqrt(max(0, v + 2 * w * cos(t + (2 * PI) / 3))), high: sqrt(v + 2 * w * cos(t)) }
+}
+export function strain(map: ReturnType<typeof fieldAt>, p: Point, active = true, eps = 1e-6) {
+  const mid = vector(map(p, active))
+  function diff(j: keyof Point) {
+    const at = (s: number) => vector(map({ ...p, [j]: p[j] + s }, active))
+    // Second-order one-sided difference at either external skin.
+    if (j === 'z' && abs(p.z) > h - eps) {
+      const l = p.z > 0 ? -eps : eps
+      return at(l)
+        .multiplyScalar(4)
+        .sub(at(2 * l))
+        .addScaledVector(mid, -3)
+        .multiplyScalar(1 / (2 * l))
+    }
+    return at(eps)
+      .sub(at(-eps))
+      .multiplyScalar(1 / (2 * eps))
+  }
+  const x = diff('x'),
+    y = diff('y'),
+    z = diff('z')
+  const n = x.clone().cross(y)
+  const det = n.dot(z)
+  const a = x.lengthSq(),
+    b = y.lengthSq(),
+    r = hypot(a - b, 2 * x.dot(y))
+  const lo = sqrt((a + b - r) / 2),
+    hi = sqrt((a + b + r) / 2)
+  const depth = det / n.length()
+  const shear = sqrt(max(0, z.lengthSq() - depth * depth))
+  return { mid, lo, hi, det, depth, shear, ...eigenvalues(x, y, z) }
+}
+export function watch(stage: Stage, active: boolean) {
+  const map = fieldAt(stage)
+  return marks.map((p) => strain(map, p, active))
+}
+
+// Complete limiting values in a straight untapered section, including
+// both one-sided derivatives at the arc-to-flat tangencies.
+export function envelope(b: Zone, u = b.u) {
+  let lo = 1,
+    hi = 1,
+    low = 1,
+    high = 1,
+    tangent = 0
+  for (const s of [-h, h]) {
+    for (const arc of [true, false]) {
+      const k = arc ? b.angle / b.width : 0
+      const slope = arc ? (2 * u) / b.width : -u / apron
+      const l = (1 - s * k) / (1 - s * slope)
+      const t = abs(l * u)
+      const a = (hypot(1 + l, t) + hypot(1 - l, t)) / 2
+      lo = min(lo, l)
+      hi = max(hi, l)
+      low = min(low, l / a)
+      high = max(high, a)
+      tangent = max(tangent, t)
+    }
+  }
+  return { lo, hi, low, high, tangent }
+}
+
+export function markSection(stage: Stage, active: boolean, index: number) {
+  const b = stage.zones[5],
+    p = marks[index]
+  const v = p.x * b.ny - p.y * b.nx,
+    mid = b.lo + b.width / 2
+  const map = fieldAt(stage)
+  const pos = (d: number, z: number, slip = active) =>
+    vector(map({ x: v * b.ny + (mid + d) * b.nx, y: -v * b.nx + (mid + d) * b.ny, z }, slip))
+  const left = -b.width / 2 - 0.07
+  const origin = pos(left, 0)
+  const x = pos(left + 0.001, 0)
+    .sub(origin)
+    .normalize()
+  const normal = pos(left, h, false).sub(pos(left, -h, false))
+  const y = normal.addScaledVector(x, -normal.dot(x)).normalize()
+  const point = (a: Vector3) => {
+    const d = a.clone().sub(origin)
+    return { x: x.dot(d), y: y.dot(d) }
+  }
+  const skins = [-h, 0, h].map((z) =>
+    Array.from({ length: 221 }, (_, i) => point(pos(-0.18 + (i * 0.36) / 220, z))),
+  )
+  const fibres = Array.from({ length: 17 }, (_, i) =>
+    Array.from({ length: 51 }, (_, j) => point(pos((i - 8) * 0.02, h * (j / 25 - 1)))),
+  )
+  const dot = point(vector(map(p, active)))
+  return { skins, fibres, dot }
+}

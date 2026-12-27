@@ -1,0 +1,64 @@
+import { assembly, perTurn } from './sequence.ts'
+import { sequenceMesh } from './sequenceMesh.ts'
+import { drive, knots } from './feed.ts'
+import { kamiGauge } from './kami.ts'
+import { spineMesh } from './spineMesh.ts'
+import { tuckPose, opened, finish } from './tuckMesh.ts'
+
+export const straightIndex = 7 * perTurn
+
+// Retain original planar coordinates on each skin through all seven
+// turns. Evaluate the same points on the broad precrease, in double
+// precision before the one and only conversion to GPU coordinates.
+export function warpStart(source = sequenceMesh()) {
+  const rows = source.raw.map(({ x, y, z }) => ({ x, y, z: (Math.sign(z) * kamiGauge) / 2 }))
+  const at = assembly(straightIndex).at
+  const coords = rows.map(({ x, y, z }) => at(x, y, z))
+  function frame(i: number) {
+    if (!Number.isInteger(i) || i < 0 || i > straightIndex + knots)
+      throw RangeError('assembly index')
+    const frame = new Float32Array(rows.length * 3)
+    if (i <= straightIndex) {
+      const bend = assembly(i)
+      rows.forEach(({ x, y, z }, j) => {
+        const v = bend.at(x, y, z)
+        frame.set([v.a, v.b, v.z], j * 3)
+      })
+    } else {
+      const bend = drive((i - straightIndex) / knots)
+      coords.forEach((p, j) => {
+        const v = bend.map(p)
+        frame.set([v.x, v.y, v.z], j * 3)
+      })
+    }
+    return frame
+  }
+  return {
+    rows,
+    count: rows.length,
+    faces: source.first.faces,
+    steps: straightIndex + knots,
+    frame,
+  }
+}
+export function warpMesh() {
+  const src = sequenceMesh(),
+    start = warpStart(src)
+  let end: ReturnType<typeof spineMesh> | undefined
+  function refined() {
+    return (end ??= spineMesh(src, true, undefined, kamiGauge))
+  }
+  function frame(k: number) {
+    const a = tuckPose(k)
+    if (a.part === 'tuck') {
+      const mesh = refined()
+      return { positions: mesh.frame(a.step), faces: mesh.faces, labels: mesh.labels }
+    }
+    return {
+      positions: start.frame((a.part === 'second' ? straightIndex : 0) + a.step),
+      faces: start.faces,
+      labels: null,
+    }
+  }
+  return { start, refined, columns: src.columns, frame, opened, finish }
+}
