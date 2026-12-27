@@ -1,0 +1,34 @@
+.packet {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.packet summary {
+  color: #154e49;
+  cursor: pointer;
+}
+.packet .body-line {
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.packet label {
+  margin: 10px 0;
+  gap: 8px;
+  white-space: nowrap;
+}
+.packet label b {
+  text-align: right;
+  min-width: 68px;
+  font-variant-numeric: tabular-nums;
+}
+.packet input {
+  width: 0;
+  min-width: 34px;
+  cursor: pointer;
+}
+.packet .body-line button {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.packet .body-line button:hover {
+  background: #e5f2ef;
+}

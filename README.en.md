@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Test the petal and the beak in cross-section
+
+Open `?mode=round&step=17&joint=1&packet=1` and change the angle, position or paper thickness. With 0.071 mm stock and a 2% strain limit, even freely sliding plies lack room for eight concentric half-circles inside the beak panels. Switch to `step=9` to compare the lifted front ply. The [continuous separation argument](specs/PACKET.md) applies only to free strips. Their edges have yet to be joined to the full sheet.
+
 ### From a flat sheet
 
 Open `?mode=prefold&step=1` for the [four pre-folds](specs/PREFOLD.md). Try different paper thicknesses and inspect the cross-section at first collapse. A 2 mm bend radius leaves a 3.929 mm gap at 180°. Permanent creasing remains unmodeled.

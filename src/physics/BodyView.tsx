@@ -34,6 +34,7 @@ import { station, slice, distortion, measure, type Motion, type Step } from './b
 import { follow, supports, type Track } from './path.ts'
 import type { refine } from './round.ts'
 import wedges from './wedges.json' with { type: 'json' }
+import { PacketView } from './PacketView.tsx'
 import { DirectorView } from './DirectorView.tsx'
 import { JoinView } from './JoinView.tsx'
 import { useBodyTrack, type Row } from './useBodyTrack.ts'
@@ -594,6 +595,7 @@ function Viewer({
                 ? '观察上层纸角沿弧线翻起，底层留在下方。'
                 : '从已弯曲的颈尖开始内翻，省略预折与展开。夹角仍小于教程，材料变形超限。'}
             </p>
+            <PacketView key={step} step={step} />
             {'fan' in row ? (
               <>
                 {joint ? (
