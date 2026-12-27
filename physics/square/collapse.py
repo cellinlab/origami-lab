@@ -15,16 +15,26 @@ from scipy import sparse as sp
 from scipy.sparse.linalg import spsolve
 
 
-def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
+def solver(
+    n, size=None, *, carry=False, band=None, press=None, platen=None, corner=None
+):
+    if corner and (carry or press or band or size is not None):
+        raise ValueError("corner path requires a free crop")
     if platen and not press:
         raise ValueError("platen requires a full squeeze")
     if press and (not carry or not band or size is not None):
         raise ValueError("squeeze requires a full continuation")
     solve = press.solve if press else spsolve
     gap_weight = press.gap_weight if press else 0.1
-    x0, y0, maps, P, sample, pos, project = chart(n, size)
-    x, y, (S, U, V, E, G, H) = sample(1 if band else 2)
-    _, _, (_, U2, V2, E2, G2, H2) = sample(band.samples if band else 4 if carry else 3)
+    x0, y0, maps, P, sample, pos, project = chart(n, size, corner=bool(corner))
+    x, y, (S, U, V, E, G, H) = sample(1 if band or corner else 2)
+    _, _, (_, U2, V2, E2, G2, H2) = sample(
+        corner.samples if corner else band.samples if band else 4 if carry else 3
+    )
+    if corner:
+        solve = corner.solve
+        gap_weight = corner.weight
+        avoid = corner.separation(sample)
     if band:
         # Extra quadrature around the intersection of the four creases.
         *_, dense, _, _ = chart(n, band.window)
@@ -48,6 +58,9 @@ def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
         weights = guide * (
             1 + 1 * (x + y > 104) + 9 * ((x > 104) | (y > 104)) + 5 * (x + y < 2)
         )
+        if corner:
+            weights = guide * np.ones(len(x))
+            gap, targetgap = avoid(pos(w), w)
         if carry:
             weights = guide * (1 + 1 * (x + y > 104))
         if band:
@@ -147,8 +160,8 @@ def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
                                 )
                             )
 
-            if band:
-                slack = np.minimum(0, gap @ w - band.sep)
+            if band or (corner and gap.shape[0]):
+                slack = np.minimum(0, gap @ w - (band.sep if band else targetgap))
                 F += gap_weight * (slack @ slack)
             if not grad:
                 return F
@@ -175,7 +188,7 @@ def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
             r = np.vstack([a, b, c, bend])
             grad = jac.T @ r.ravel() + K @ w - fit.T @ (weights * target.T.ravel())
             B = jac.T @ jac + K
-            if band:
+            if band or (corner and gap.shape[0]):
                 activegap = gap[slack < 0]
                 grad += gap_weight * (gap.T @ slack)
                 B += gap_weight * (activegap.T @ activegap)
@@ -246,8 +259,8 @@ def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
                 B += k0 * (A.T @ A)
             return F, grad, B
 
-        if platen:
-            return platen.descend(w, energy, solve, damp, it)
+        if platen or corner:
+            return (platen or corner).descend(w, energy, solve, damp, it)
 
         for i in range(it):
             F, g, B = energy(w, True)
@@ -278,6 +291,13 @@ def solver(n, size=None, *, carry=False, band=None, press=None, platen=None):
             if abs(F - f) < F * 1e-8:
                 break
         return w
+
+    if corner:
+
+        def advance(Q, T, g, r, limit, k0, it):
+            return pos(optimize(project(Q), T, g, r, limit, k0, it))
+
+        return sample, advance
 
     def fit_local(anchor, guide, limit, k0, it, *, desired=None, previous=None):
         w = optimize(

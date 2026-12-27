@@ -5,7 +5,10 @@ import type { Square } from './square.ts'
 // Keep just the two boundary frames of the current time interval.
 // Linear interpolation of x and d also interpolates both outer skins
 // and the rim linearly. Normalizing d here would change the CCD path.
-export function displayTrack(field: Square, n: number) {
+export function displayTrack(
+  field: { count: number; at: (q: number) => { grid: (n: number) => Sheet } },
+  n: number,
+) {
   const cache = new Map<number, Sheet>()
   function knot(i: number) {
     let sheet = cache.get(i)

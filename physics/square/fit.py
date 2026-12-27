@@ -45,8 +45,8 @@ def refine(C):
     return split(split(C).transpose(1, 0, 2)).transpose(1, 0, 2).reshape(-1, 3)
 
 
-def chart(n, size=None):
-    h = 150 / n
+def chart(n, size=None, *, corner=False):
+    h = (n * 150 / 112) / n if corner else 150 / n
 
     def basis(u):
         t = u[:, None]
@@ -63,31 +63,37 @@ def chart(n, size=None):
 
     i, j = square(n + 3)
     u, v = i - 1, j - 1
-    x0, y0 = xy(u, v, n)
-    _, inv = np.unique(
-        np.stack([np.abs(u - v), np.abs(u + v - n)], axis=1),
-        axis=0,
-        return_inverse=True,
-    )
-    # The two reflections fix x=0 and y=0. Tie off-axis control points
-    # rather than penalizing departures from symmetry after each solve.
-    maps = []
-    for sign in [np.sign(x0), np.sign(y0), np.ones(len(x0))]:
-        m = sp.coo_matrix((sign, (np.arange(len(inv)), inv))).tocsc()
-        m = m[:, np.asarray(np.abs(m).sum(0)).flatten() > 0]
-        maps.append(m.tocsr())
+    if corner:
+        # Local side coordinates on a crop of the 112-cell press net.
+        # No artificial mirrors or periodic boundaries at the cuts.
+        x0, y0 = u * h, v * h
+        maps = [sp.eye(len(u), format="csr")] * 3
+    else:
+        x0, y0 = xy(u, v, n)
+        _, inv = np.unique(
+            np.stack([np.abs(u - v), np.abs(u + v - n)], axis=1),
+            axis=0,
+            return_inverse=True,
+        )
+        # The two reflections fix x=0 and y=0. Tie off-axis control points
+        # rather than penalizing departures from symmetry after each solve.
+        maps = []
+        for sign in [np.sign(x0), np.sign(y0), np.ones(len(x0))]:
+            m = sp.coo_matrix((sign, (np.arange(len(inv)), inv))).tocsc()
+            m = m[:, np.asarray(np.abs(m).sum(0)).flatten() > 0]
+            maps.append(m.tocsr())
     P = sp.block_diag(maps, format="csr")
 
     def sample(q, *, mask=None):
         a, b = square(n * q + 1)
-        z = (a >= b) & (a + b >= n * q)
+        z = np.ones_like(a, dtype=bool) if corner else (a >= b) & (a + b >= n * q)
         if mask is not None:
             z &= mask(a, b, q)
         if size is not None:
             cut = q * (2 * size + 6)
             z &= (a - b <= cut) & (a + b - n * q <= cut)
         a, b = a[z], b[z]
-        x, y = xy(a / q, b / q, n)
+        x, y = (a * h / q, b * h / q) if corner else xy(a / q, b / q, n)
         i, j = np.minimum(n - 1, a // q), np.minimum(n - 1, b // q)
         A, B = basis(a / q - i), basis(b / q - j)
         I, J = square(4)

@@ -1,0 +1,20 @@
+{
+  "parent": "78ac2deb2c8d571aba7fc90164fcd8cf22fdbb7b642bc4755afde6719b916817",
+  "meshSize": 72,
+  "join": 143,
+  "wing": {
+    "hash": "9a8fb7be57c9b8054c6acb7fed26c151c7692fa9d622f8fc24880d538dec5e39",
+    "count": 222,
+    "gridHash": "d9f61f945a79b91e10d8cd14d18c2f7022906fd755461a5f63de124909c70500",
+    "pairs": 808449,
+    "maxDepth": 17
+  },
+  "neck": {
+    "hash": "f7d5cdc97ac75020b0c379f198d9fbbcf1036ab855db0dded715c1fea394271d",
+    "count": 692,
+    "gridHash": "fb530e18c99c1901fe4920c8656df6220f9bcf0de95b93a099f73d2f39d073e3",
+    "pairs": 2311620,
+    "maxDepth": 22
+  },
+  "count": 771
+}

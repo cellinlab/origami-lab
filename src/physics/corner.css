@@ -1,0 +1,71 @@
+.corner .body-controls > div {
+  gap: 8px;
+}
+.corner .body-controls span {
+  min-width: 58px;
+  font-variant-numeric: tabular-nums;
+}
+.corner .body-controls button {
+  padding: 8px;
+}
+.corner .body-stage {
+  background: radial-gradient(ellipse at 50% 44%, #fffefa 0%, #f3f1ec 80%);
+}
+.corner .body-canvas {
+  inset: 72px 0 100px;
+}
+.corner .landmarks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 15px 0 9px;
+}
+.corner .body-readings button {
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #f4f2ef;
+  font-weight: 600;
+}
+.corner .landmarks button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.corner .corner-jumps,
+.corner .corner-links {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.corner .corner-jumps button {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: white;
+}
+.corner .corner-links {
+  gap: 18px;
+  margin: 22px 0 6px;
+}
+.corner .body-note p {
+  margin-top: 5px;
+}
+@media (max-width: 370px) {
+  .corner .body-tool button {
+    font-size: 11px;
+    padding: 6px 3px;
+  }
+  .corner .body-controls > div {
+    gap: 3px;
+  }
+}
+.corner .corner-bound {
+  margin-top: 12px;
+}
+.corner .corner-bound summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.corner .corner-warning,
+.corner .corner-bound p {
+  margin-top: 9px;
+}

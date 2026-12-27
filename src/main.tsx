@@ -6,7 +6,22 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'prefold') {
+if (mode === 'corner') {
+  root.render(<p role="status">正在核对纸角实验数据…</p>)
+  import('./physics/CornerView.tsx')
+    .then(async ({ loadCorners, CornerView }) => {
+      const props = await loadCorners()
+      root.render(<CornerView {...props} />)
+    })
+    .catch((error) => {
+      console.error(error)
+      root.render(
+        <p role="alert">
+          纸角数据无法验证，请使用本机地址或 HTTPS。<a href="./">返回教程</a>
+        </p>,
+      )
+    })
+} else if (mode === 'prefold') {
   root.render(<p role="status">正在核对厚纸曲面数据…</p>)
   import('./physics/PrefoldView.tsx').then(async ({ PrefoldView, loadSquare }) => {
     if (new URLSearchParams(location.search).get('baseline') === '1')

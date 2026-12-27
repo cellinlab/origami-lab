@@ -595,6 +595,7 @@ function Viewer({
                 ? '观察上层纸角沿弧线翻起，底层留在下方。'
                 : '从已弯曲的颈尖开始内翻，省略预折与展开。夹角仍小于教程，材料变形超限。'}
             </p>
+            <a href={'?mode=corner&step=' + step}>对照翼尖和颈尖的局部运动</a>
             <PacketView key={step} step={step} />
             {'fan' in row ? (
               <>

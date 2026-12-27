@@ -412,6 +412,7 @@ export function PressView({ field }: { field: Square }) {
             整纸高度上界<b>{up(extent)} mm</b>
           </div>
           <HeightChart q={q} />
+          {guide && <a href="?mode=corner&step=9">继续观察翼尖和颈尖</a>}
           {guide && (
             <>
               <div className="square-compare">

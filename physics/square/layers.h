@@ -1,4 +1,5 @@
 #pragma once
+#include "solid.h"
 // Count distinct sheets through a whole viewing window (all rays parallel
 // to world Z). Boxes are in knot coordinates of the original material.
 // They are search domains only. Any possible hit outside them must fail.

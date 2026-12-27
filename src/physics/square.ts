@@ -19,7 +19,7 @@ function db(t: number) {
   const p = 1 - t
   return [(-p * p) / 2, (3 * t * t - 4 * t) / 2, (4 * p - 3 * p * p) / 2, (t * t) / 2]
 }
-function span(x: number, n: number) {
+export function span(x: number, n: number) {
   if (!(x >= -1e-8 && x <= n + 1e-8)) throw RangeError('outside spline')
   const i = Math.max(0, Math.min(n - 1, Math.floor(x)))
   const u = Math.min(1, Math.max(0, x - i))
