@@ -1,0 +1,55 @@
+.roll .body-readings input {
+  display: block;
+  width: 96%;
+  accent-color: #634599;
+  cursor: pointer;
+  margin: 7px auto 12px;
+}
+.roll .body-readings p {
+  margin: 5px 0 12px;
+}
+.roll .body-readings h2 {
+  font-size: 22px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.roll .body-line {
+  align-items: center;
+  line-height: 1.6;
+}
+.roll .body-line b {
+  color: #185e59;
+  font-variant-numeric: tabular-nums;
+}
+.roll .body-workspace .body-readings > svg {
+  max-height: none;
+  margin-bottom: 7px;
+}
+@media (max-width: 380px) {
+  .roll .body-tool button {
+    font-size: 11px;
+    padding: 4px 2px;
+  }
+}
+.roll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 10px;
+}
+.roll th:first-child {
+  text-align: left;
+}
+.roll th,
+.roll td {
+  padding: 6px 2px;
+  border-bottom: 1px solid #e5e1dc;
+}
+.roll tbody tr:first-child {
+  color: #185e59;
+}
+.roll table a {
+  color: #923628;
+}

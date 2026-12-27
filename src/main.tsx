@@ -36,6 +36,9 @@ if (mode === 'feed' || mode === 'sequence') {
   )
 } else if (mode === 'wrap') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
+} else if (mode === 'roll') {
+  root.render(<p role="status">正在生成纸角弯曲截面…</p>)
+  import('./physics/RollView.tsx').then(({ RollView }) => root.render(<RollView />))
 } else if (mode === 'kami') {
   root.render(<p role="status">正在核对纸厚与修正轨迹…</p>)
   import('./physics/KamiView.tsx')

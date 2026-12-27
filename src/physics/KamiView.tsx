@@ -125,6 +125,7 @@ function Compression({ paper, k, go }: { paper: Paper; k: number; go: Move }) {
       </div>
       <div className="corner-links">
         <a href="?mode=petal">查看 71 μm 整纸</a>
+        <a href="?mode=roll">试折回弯截面 →</a>
         <a href="?mode=kami&step=17">检查折喙 →</a>
       </div>
     </>
@@ -185,6 +186,9 @@ function Neck({ k, model, go }: { k: number; model: ReturnType<typeof tuckModel>
       </p>
       <p>60 段局部网格未检出碰撞。此处省去了身体和尖端 3 mm，不能接在第 9 步整纸轨迹后执行。</p>
       <h3>给旧折痕留出宽度</h3>
+      <a className="body-link" href="?mode=roll">
+        看回弯试验，追踪同一对白点 →
+      </a>
       <p>
         另取同样厚的纸角，把中缝半径放宽到 1.83 mm，斜折半径放宽到 2.01
         mm。预折至背面提角的最大压缩上界为{' '}
@@ -206,7 +210,9 @@ function Neck({ k, model, go }: { k: number; model: ReturnType<typeof tuckModel>
 export function KamiView({ paper }: { paper: Paper | null }) {
   const host = useRef<HTMLDivElement>(null)
   const model = useMemo(() => (paper ? null : tuckModel(true, false, kamiGauge)), [paper])
-  const [k, setK] = useState(paper ? spot : increments),
+  const [k, setK] = useState(() =>
+      paper ? spot : new URLSearchParams(location.search).get('pose') === 'open' ? 0 : increments,
+    ),
     [playing, play] = useState(false)
   const view = useRef<ReturnType<typeof petalScene> | null>(null)
   const neck = useRef<ReturnType<typeof tuckScene> | null>(null)

@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Can the neck be narrowed after the petal fold?
+
+Open `?mode=roll` and switch between 9 提角, 10 背面 and 沿折线. On this 72 μm corner, the return leaves a local 12 μm gap. At 40 mm along the original edge, the front offset falls from 6.25 to 4.04 mm. Two white dots track the same material as the earlier beak test. **The next concentric two-ply turn still lacks room on the original axis.** Use the width slider to inspect the overlap. [Cross sections, layer order and loads](specs/RETURN.md)
+
 ### Does one extra micrometre matter?
 
 Open `?mode=kami` and scrub interval 221. Using a [published thickness of 72 μm](specs/KAMI.md), compression at the purple mark reaches 2.0122% on the old path and falls to 1.9721% after correction. All 510 intervals clear the constant-thickness checks. The petal fold still falls short of alignment. Open `?mode=kami&step=17` to inspect the separate neck crop. Its final stack is in order, but the old crease exceeds the strain limit.
