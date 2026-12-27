@@ -20,7 +20,8 @@ int main(int argc, char **argv) {
                      (n == 116729 && m == 233454) ||
                      (n == 244429 && m == 488854) ||
                      (n == 95310 && m == 190616) ||
-                     (n == 168429 && m == 336854);
+                     (n == 168429 && m == 336854) ||
+                     (n == 3072 && m == 6140 && k == 488);
   if (!known || lo < 0 || hi > k || lo >= hi)
     return 2;
   Mesh mesh;
@@ -46,7 +47,7 @@ int main(int argc, char **argv) {
   in.seekg(12LL * lo * n, std::ios::cur);
   auto a = frame();
   // Deliberately exceed the IPC threshold to leave numerical margin.
-  const double gap = n == 168429 ? 2.1e-5 : 1.1e-6;
+  const double gap = (n == 168429 || n == 3072) ? 2.1e-5 : 1.1e-6;
   long long total = 0;
   for (int i = lo; i < hi; i++) {
     auto b = frame();

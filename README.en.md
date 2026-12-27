@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Where did the eight layers go?
+
+Open `?mode=guide` and choose 沿中缝. Compare 52 mm, 八层窗口 and 折喙线. The same 72 μm corner passes 488 continuous collision checks from flat to a trial neck closure. A line at 52 mm crosses eight layers but repeats source sectors. The window at 57.07 mm has the intended order. **The beak crease is still missing layers, so step 17 cannot follow this motion.** [Layer tracking, slip and reproduction](specs/GUIDE.md)
+
 ### Can the neck be narrowed after the petal fold?
 
 Open `?mode=roll` and switch between 9 提角, 10 背面 and 沿折线. On this 72 μm corner, the return leaves a local 12 μm gap. At 40 mm along the original edge, the front offset falls from 6.25 to 4.04 mm. Two white dots track the same material as the earlier beak test. **The next concentric two-ply turn still lacks room on the original axis.** Use the width slider to inspect the overlap. [Cross sections, layer order and loads](specs/RETURN.md)

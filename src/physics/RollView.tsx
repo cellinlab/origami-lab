@@ -210,6 +210,7 @@ export function RollView() {
           折痕截面
         </h1>
         <nav>
+          <a href="?mode=guide">收窄</a>
           <a aria-current="page" href="?mode=roll">
             回弯
           </a>

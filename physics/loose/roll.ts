@@ -21,7 +21,7 @@ type Curve = (x: number) => Point
 // distance between two interval centers through a linear sweep is the
 // minimum norm of an affine vector. Subtract both material half-widths
 // and both skin offsets, including the intermediate thickness chord.
-function section(A: Curve, B: Curve, lo: number, hi: number) {
+export function section(A: Curve, B: Curve, lo: number, hi: number) {
   let pairs = 0,
     depth = 0
   function box(l: number, h: number) {

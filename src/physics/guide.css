@@ -1,0 +1,49 @@
+.guide .pleat-hits {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  margin: 9px 0;
+}
+.guide .pleat-hits b {
+  white-space: nowrap;
+  margin-right: 5px;
+}
+.guide .pleat-hits span {
+  background: #176765;
+  color: white;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border-radius: 4px;
+  height: 26px;
+  flex: 1;
+  max-width: 28px;
+}
+.guide .pleat-hits .warm {
+  background: #b33b20;
+}
+.guide .landmarks button {
+  font-size: 13px;
+  padding: 7px 2px;
+}
+.guide .body-line {
+  font-size: 13px;
+}
+.guide .body-readings h2 {
+  font-size: 21px;
+}
+.guide .body-readings > svg {
+  background: #f7f6f2;
+  border-radius: 6px;
+}
+.guide .body-note label {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.guide .body-note input {
+  display: block;
+  margin-bottom: 0;
+}

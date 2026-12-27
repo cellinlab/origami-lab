@@ -1,10 +1,11 @@
 // Coordinates in a plane normal to a crease. The second axis points
 // towards the other flat, opposite to the original positive thickness.
 const { PI, sin, cos, min } = Math
+const defaultShoulder = 1.1
 export const R = 1.87,
   over = 0.63,
   pitch = 0.084,
-  shoulder = 1.1
+  shoulder = defaultShoulder
 export const firstArc = (PI + over) * R + shoulder
 const lastArc = over * R + shoulder
 if (lastArc < 2 * shoulder) throw Error('insufficient length for easing')
@@ -13,7 +14,7 @@ if (lastArc < 2 * shoulder) throw Error('insufficient length for easing')
 // The end sections have zero moment and shear in a flat-rest elastic strip.
 const weights = [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.362683783378362]
 const nodes = [0.9602898564975363, 0.7966664774136267, 0.525532409916329, 0.1834346424956498]
-export function arc(total: number, t: number) {
+export function arc(total: number, t: number, shoulder = defaultShoulder) {
   const length = total * R + shoulder,
     k = t / R
   const angle0 = total * t
@@ -60,23 +61,31 @@ export function arc(total: number, t: number) {
     },
   }
 }
-function parts(t: number) {
-  const start = arc(PI + over, t),
-    end = arc(over, t)
+function parts(t: number, angle = over, easing = shoulder) {
+  const start = arc(PI + angle, t, easing),
+    end = arc(angle, t, easing)
   const c = cos(start.angle),
     s = sin(start.angle)
   return { start, end, c, s }
 }
-function span() {
-  const { start, end, c, s } = parts(1)
+function span(angle = over, easing = shoulder) {
+  const { start, end, c, s } = parts(1, angle, easing)
   return (pitch - start.d - s * end.v + c * end.d) / s
 }
 export const slopeLength = span(),
   secondArc = firstArc + slopeLength,
   land = secondArc + lastArc
-export function crossSection(t: number) {
+export function dimensions(angle = over, easing = shoulder) {
+  const firstArc = (PI + angle) * R + easing,
+    slopeLength = span(angle, easing),
+    secondArc = firstArc + slopeLength,
+    land = secondArc + angle * R + easing
+  return { firstArc, slopeLength, secondArc, land }
+}
+export function crossSection(t: number, delta = over, easing = shoulder) {
   if (!(t >= 0 && t <= 1)) throw RangeError('turn fraction')
-  const { start, end, c, s } = parts(t)
+  const { firstArc, slopeLength, secondArc, land } = dimensions(delta, easing)
+  const { start, end, c, s } = parts(t, delta, easing)
   const v1 = start.v + slopeLength * c,
     d1 = start.d + slopeLength * s
   const v2 = v1 + c * end.v + s * end.d,
