@@ -149,3 +149,37 @@
   color: white;
   background: #a01137;
 }
+.warp-chord {
+  background: #f7f5fb;
+  border-radius: 8px;
+  padding: 10px 11px;
+  margin: 6px 0 10px;
+}
+.warp-chord div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.warp-chord button {
+  color: #523387;
+  border-radius: 4px;
+  background: #eae5f4;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.warp-chord button[aria-pressed='true'] {
+  background: #563e82;
+  color: white;
+}
+.warp-chord strong {
+  font-size: 16px;
+}
+.warp-chord div + div {
+  margin-top: 6px;
+}
+.warp-chord p {
+  font-size: 12px;
+  line-height: 1.5;
+}

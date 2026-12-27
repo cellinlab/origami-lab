@@ -9,6 +9,9 @@ import { broadSweep, edgeLimit, returnReading } from './loose.ts'
 import { opened, increments } from './tuckMesh.ts'
 import report from './kami.json' with { type: 'json' }
 import original from './relieve.json' with { type: 'json' }
+import { extendKami, columns, crossY } from './closure.ts'
+import { ClosurePanel } from './ClosurePanel.tsx'
+import closure from './closure.json' with { type: 'json' }
 import './kami.css'
 
 export async function loadPaper() {
@@ -21,7 +24,14 @@ export async function loadPaper() {
     path.edits.join() !== report.spans.join()
   )
     throw Error('different paper path')
-  return { path, parent }
+  if (new URLSearchParams(location.search).get('layers') === '1') {
+    if (closure.parent !== report.hash) throw Error('wrong closure parent')
+    const next = extendKami(path, await read('closure', closure.hash))
+    if (next.count !== closure.count || next.count - path.count !== closure.spans)
+      throw Error('wrong layer scan')
+    return { path: next, parent, extended: true }
+  }
+  return { path, parent, extended: false }
 }
 type Paper = Awaited<ReturnType<typeof loadPaper>>
 type Move = (k: number, start?: boolean) => void
@@ -124,6 +134,7 @@ function Compression({ paper, k, go }: { paper: Paper; k: number; go: Move }) {
         </p>
       </div>
       <div className="corner-links">
+        <a href="?mode=kami&layers=1">检查收边层序 →</a>
         <a href="?mode=petal">查看 71 μm 整纸</a>
         <a href="?mode=roll">试折回弯截面 →</a>
         <a href="?mode=kami&step=17">检查折喙 →</a>
@@ -210,20 +221,30 @@ function Neck({ k, model, go }: { k: number; model: ReturnType<typeof tuckModel>
 export function KamiView({ paper }: { paper: Paper | null }) {
   const host = useRef<HTMLDivElement>(null)
   const model = useMemo(() => (paper ? null : tuckModel(true, false, kamiGauge)), [paper])
+  const scan = paper?.extended
+  const first = scan ? paper.parent.count : 0
+  const [station, select] = useState(2)
   const [k, setK] = useState(() =>
-      paper ? spot : new URLSearchParams(location.search).get('pose') === 'open' ? 0 : increments,
+      paper
+        ? scan
+          ? first + closure.spans
+          : spot
+        : new URLSearchParams(location.search).get('pose') === 'open'
+          ? 0
+          : increments,
     ),
     [playing, play] = useState(false)
   const view = useRef<ReturnType<typeof petalScene> | null>(null)
   const neck = useRef<ReturnType<typeof tuckScene> | null>(null)
   const [dir, aim] = useState(0)
-  const end = paper ? paper.parent.count : increments
+  const end = paper ? paper.path.labels[paper.path.count] : increments
   const go: Move = (v, start = false) => {
     setK(v)
     play(start)
   }
   useEffect(() => {
-    if (paper) view.current = petalScene(host.current!, paper.path, paperMark)
+    if (paper)
+      view.current = petalScene(host.current!, paper.path, paper.extended ? undefined : paperMark)
     if (model) neck.current = tuckScene(host.current!, model)
     return () => {
       view.current?.dispose()
@@ -233,9 +254,19 @@ export function KamiView({ paper }: { paper: Paper | null }) {
     }
   }, [model, paper])
   useEffect(() => {
-    if (paper) view.current?.update(paper.path.tick(k), false)
-    else neck.current?.update(opened + k, dir === 2, false, false, -1, false, dir === 1)
-  }, [k, paper, dir])
+    if (paper) {
+      const index = paper.path.tick(k)
+      if (paper.extended) {
+        const cut = columns(paper.path, index, report.count)[station]
+        view.current?.column(
+          -cut.x,
+          crossY,
+          cut.hits.map((v) => v.z),
+        )
+      }
+      view.current?.update(index, false)
+    } else neck.current?.update(opened + k, dir === 2, false, false, -1, false, dir === 1)
+  }, [k, paper, dir, station])
   useEffect(() => {
     if (!playing) return
     const timer = setInterval(
@@ -244,10 +275,10 @@ export function KamiView({ paper }: { paper: Paper | null }) {
           if (!paper) return Math.min(end, v + 1)
           return paper.path.labels[Math.min(paper.path.count, Math.floor(paper.path.tick(v)) + 1)]
         }),
-      paper ? 60 : 105,
+      scan ? 230 : paper ? 60 : 105,
     )
     return () => clearInterval(timer)
-  }, [paper, playing, end])
+  }, [paper, playing, end, scan])
   useEffect(() => {
     if (k >= end) play(false)
   }, [k, end])
@@ -266,8 +297,11 @@ export function KamiView({ paper }: { paper: Paper | null }) {
           纸厚对照
         </h1>
         <nav>
-          <a href="?mode=kami" aria-current={paper ? 'page' : undefined}>
-            整纸提角
+          <a
+            href={scan ? '?mode=kami&layers=1' : '?mode=kami'}
+            aria-current={paper ? 'page' : undefined}
+          >
+            {scan ? '整纸收边' : '整纸提角'}
           </a>
           <a href="?mode=kami&step=17" aria-current={!paper ? 'page' : undefined}>
             折喙局部
@@ -282,7 +316,7 @@ export function KamiView({ paper }: { paper: Paper | null }) {
         <div className="body-stage">
           <div className="body-canvas" ref={host} />
           <div className="body-tool modes">
-            <button onClick={() => go(0, true)}>重播</button>
+            <button onClick={() => go(first, true)}>重播</button>
             <button onClick={() => go(end)}>看终点</button>
           </div>
           <div className="body-tool views-body">
@@ -293,17 +327,20 @@ export function KamiView({ paper }: { paper: Paper | null }) {
             ))}
           </div>
           <div className="body-controls">
-            <small>72 μm · {paper ? '修正轨迹' : '材料超限 · 诊断回放'} · 拖动旋转，滚轮缩放</small>
+            <small>
+              72 μm · {paper ? (scan ? '整纸收边' : '修正轨迹') : '材料超限 · 诊断回放'} ·
+              拖动旋转，滚轮缩放
+            </small>
             <div>
               <button
                 aria-label={playing ? '暂停' : '播放'}
-                onClick={() => go(k === end ? 0 : k, !playing)}
+                onClick={() => go(k === end ? first : k, !playing)}
               >
                 {playing ? <Pause size={17} /> : <Play size={17} />}
               </button>
               <button
                 aria-label="上一帧"
-                disabled={k === 0}
+                disabled={k === first}
                 onClick={() => step(Math.ceil(idx) - 1)}
               >
                 <ChevronLeft size={16} />
@@ -311,7 +348,7 @@ export function KamiView({ paper }: { paper: Paper | null }) {
               <input
                 type="range"
                 aria-label="试折进度"
-                min={0}
+                min={first}
                 max={end}
                 step={paper ? 0.001 : 1}
                 value={k}
@@ -325,13 +362,15 @@ export function KamiView({ paper }: { paper: Paper | null }) {
                 <ChevronRight size={16} />
               </button>
               <span>
-                {Number(k.toFixed(3))} / {end}
+                {Number((k - first).toFixed(3))} / {end - first}
               </span>
             </div>
           </div>
         </div>
         <div role="complementary" className="body-readings">
-          {paper ? (
+          {paper?.extended ? (
+            <ClosurePanel path={paper.path} k={idx} station={station} select={select} go={go} />
+          ) : paper ? (
             <Compression paper={paper} k={k} go={go} />
           ) : (
             <Neck k={k} model={model!} go={go} />

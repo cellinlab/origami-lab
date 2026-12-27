@@ -11,7 +11,7 @@ import {
   trials,
   necessaryDeviation,
 } from '../src/physics/warpLaw.ts'
-import { watch, envelope, strain } from '../src/physics/warpProbe.ts'
+import { watch, envelope, strain, middleChord } from '../src/physics/warpProbe.ts'
 import { warpMesh } from '../src/physics/warpMesh.ts'
 import { station, classify, slice } from '../src/physics/warpLayers.ts'
 import { tuckPose } from '../src/physics/tuckMesh.ts'
@@ -219,4 +219,33 @@ test('a two-mark improvement does not hide a worse peak elsewhere on an old fold
   close(slip.peak.z, h)
   const measured = watch(histories[1][468], true)
   assert(measured.every((v) => v.high < 1.44))
+})
+
+test('two finite chords reject the beak map independently of skin slip or a derivative stencil', () => {
+  for (const length of [1, 5] as const) {
+    const ref = histories[0].map((s) => middleChord(s, length, false))
+    close(ref[0].distance, length)
+    close(ref[408].distance, length)
+    assert.equal(
+      ref.findIndex((v) => v.excess > 0),
+      length === 1 ? 301 : 447,
+    )
+    assert.equal(
+      ref.findIndex((v, i) => i >= 408 && v.excess > 0),
+      length === 1 ? 433 : 447,
+    )
+    close(ref[468].distance, length === 1 ? 1.212320566149766 : 5.349237506971949)
+    for (const history of histories)
+      for (const [k, s] of history.entries()) {
+        const actual = middleChord(s, length)
+        for (const j of [0, 1]) close(actual.ends[j].distanceTo(ref[k].ends[j]), 0)
+      }
+    const { ends, excess, limit } = ref[468]
+    // A bound on a correction, not a valid way to move the sheet by itself.
+    const delta = ends[1]
+      .clone()
+      .sub(ends[0])
+      .setLength(excess / 2)
+    close(ends[0].clone().add(delta).distanceTo(ends[1].clone().sub(delta)), limit)
+  }
 })

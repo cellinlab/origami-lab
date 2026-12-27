@@ -114,3 +114,15 @@ export function markSection(stage: Stage, active: boolean, index: number) {
   const dot = point(vector(map(p, active)))
   return { skins, fibres, dot }
 }
+
+// Material segments entirely inside the annular sector. Their straight
+// chords bound the material length from below even if the interior bends.
+export function middleChord(stage: Stage, length: 1 | 5, active = true) {
+  const x = length === 5 ? 21 : 20.1
+  const y = length === 5 ? -2.5 : -2.9
+  const map = fieldAt(stage)
+  const ends = [y, y + length].map((v) => vector(map({ x, y: v, z: 0 }, active)))
+  const distance = ends[0].distanceTo(ends[1])
+  const limit = length * 1.02
+  return { length, ends, distance, limit, excess: Math.max(0, distance - limit) }
+}

@@ -107,7 +107,7 @@ def window(pos, faces, gpu, start):
             print("reference crossings", reference(p, ids, tags[:, 0]))
         if k == start + 1:
             hits = reference(p, ids, tags[:, 0])
-            print("401 central gap", hits[2] - hits[1])
+            print("central gap after first interval", hits[2] - hits[1])
         p = q
     print(
         "float32" if gpu else "float64",

@@ -86,6 +86,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       new Vector3(1.38, -1, 0.06),
       new Vector3(-0.0001, 1, 0),
       new Vector3(0.19, 0.465, 1),
+      new Vector3(1.1, 0.55, 0.76),
     ][id]
     camera.position.copy(controls.target).addScaledVector(dir.normalize(), 300)
     camera.updateProjectionMatrix()
@@ -112,8 +113,11 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     }
     marks.forEach((p, i) => p.toArray(samples.array, i * 3))
     samples.needsUpdate = true
-    ray.visible = !!line
-    if (line) {
+    ray.visible = !!line || mode === 5
+    if (mode === 5) {
+      marks.forEach((p, i) => p.toArray(trace.array, i * 3))
+      trace.needsUpdate = true
+    } else if (line) {
       const reach = k === lab.finish ? 4.5 : 1.5
       trace.setXYZ(0, line.a, line.b, -reach)
       trace.setXYZ(1, line.a, line.b, reach)
@@ -122,7 +126,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     const cut = mode === 3 && !!line
     mesh.visible = !cut
     dot.visible = core.visible = !cut
-    hot.visible = !!peak && !cut
+    hot.visible = !!peak && !cut && mode !== 5
     if (peak) {
       peak.toArray(hit.array)
       hit.needsUpdate = true
@@ -145,6 +149,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       lastSlice = k
     }
     if (mode === 4 && peak) center.copy(peak).multiply(mesh.scale)
+    else if (mode === 5) center.lerpVectors(marks[0], marks[1], 0.5).multiply(mesh.scale)
     else if (mode === 1 || cut) {
       if (line) center.set(line.a, line.b, 0)
       else center.lerpVectors(marks[0], marks[1], 0.5)
@@ -152,19 +157,21 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     } else center.copy(middle)
     recenter()
     fit(
-      mode === 4 && peak
-        ? 1.8
-        : cut
-          ? k === lab.finish
-            ? 4.15
-            : 1.12
-          : mode === 1
-            ? line
-              ? k === lab.finish
-                ? 7.2
-                : 2.2
-              : Math.max(3.2, marks[0].distanceTo(marks[1]) * 0.7)
-            : radius,
+      mode === 5
+        ? Math.max(1.9, marks[0].distanceTo(marks[1]) * 0.86)
+        : mode === 4 && peak
+          ? 1.8
+          : cut
+            ? k === lab.finish
+              ? 4.15
+              : 1.12
+            : mode === 1
+              ? line
+                ? k === lab.finish
+                  ? 7.2
+                  : 2.2
+                : Math.max(3.2, marks[0].distanceTo(marks[1]) * 0.7)
+              : radius,
     )
   }
   return {

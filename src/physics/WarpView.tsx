@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react'
 import { history, type Stage } from './warp.ts'
 import { trials, release, necessaryDeviation } from './warpLaw.ts'
-import { watch, markSection, envelope } from './warpProbe.ts'
+import { middleChord, watch, markSection, envelope } from './warpProbe.ts'
 import { locate } from './warpScan.ts'
 import { warpMesh } from './warpMesh.ts'
 import { warpScene } from './warpScene.ts'
 import { station, classify } from './warpLayers.ts'
-import { finish } from './tuckMesh.ts'
+import { finish, opened } from './tuckMesh.ts'
 import './body.css'
 import './warp.css'
 
@@ -76,7 +76,14 @@ export function WarpView() {
     view = useRef<ReturnType<typeof warpScene> | null>(null)
   const [k, set] = useState(initialFrame),
     [run, toggle] = useState(false)
-  const [mode, look] = useState(k === finish || k === 264 ? 1 : 0),
+  const [length, size] = useState<1 | 5>(5)
+  const [mode, look] = useState(
+      new URLSearchParams(location.search).get('ruler') === '1'
+        ? 5
+        : k === finish || k === 264
+          ? 1
+          : 0,
+    ),
     [id, choose] = useState(2)
   const [probe, pick] = useState(63),
     [mark, select] = useState(0)
@@ -84,6 +91,17 @@ export function WarpView() {
   const stages = useMemo(() => history(stock), [stock])
   const active = id !== 0,
     stage = stages[k]
+  const chord = useMemo(() => middleChord(stage, length, active), [stage, length, active])
+  const firstOver = useMemo(
+    () => stages.findIndex((s, i) => i >= opened && middleChord(s, length, active).excess > 0),
+    [stages, length, active],
+  )
+  const measure = (l: 1 | 5, t = k) => {
+    toggle(false)
+    set(t)
+    size(l)
+    look(5)
+  }
   const section = k === 264 ? 0 : k === finish ? 1 : -1
   const readings = useMemo(
     () => lines.map((list, i) => classify(list, stages[i ? finish : 264], active)),
@@ -109,7 +127,7 @@ export function WarpView() {
   const deviation = Math.max(...data.flatMap((v) => [v.high - 1, 1 - v.low]))
   const held = stage.part !== 'first'
   function go(next: number, start = false) {
-    if (mode >= 3) look(0)
+    if (mode === 3 || mode === 4) look(0)
     set(next)
     toggle(start)
   }
@@ -125,12 +143,12 @@ export function WarpView() {
     () =>
       view.current?.update(
         k,
-        data.map((v) => v.mid),
+        mode === 5 ? chord.ends : data.map((v) => v.mid),
         mode,
         line,
         sample?.marker,
       ),
-    [k, data, mode, line, sample],
+    [k, data, mode, line, sample, chord],
   )
   useEffect(() => {
     if (!run) return
@@ -202,9 +220,11 @@ export function WarpView() {
             <small>
               {k === stop[0] ? '' : '进行中 · '}
               {stop[1]} ·{' '}
-              {mode === 3
-                ? '紫线穿过的截面 · 仅显示两面轮廓'
-                : '拖动旋转，滚轮缩放 · 白点为材料标记'}
+              {mode === 5
+                ? '白点在纸张中面 · 紫线量两点直线距离'
+                : mode === 3
+                  ? '紫线穿过的截面 · 仅显示两面轮廓'
+                  : '拖动旋转，滚轮缩放 · 白点为材料标记'}
             </small>
             <div>
               <button
@@ -283,6 +303,41 @@ export function WarpView() {
               </button>
             )}
           </div>
+          <section className="warp-chord">
+            <div>
+              <b>中面点距</b>
+              {([5, 1] as const).map((l) => (
+                <button
+                  key={l}
+                  aria-pressed={mode === 5 && length === l}
+                  onClick={() => measure(l)}
+                >
+                  原长 {l} mm
+                </button>
+              ))}
+            </div>
+            <div>
+              <strong className={chord.excess ? 'body-risk' : ''}>
+                {chord.distance.toFixed(4)} mm
+              </strong>
+              <span>试算上限 {chord.limit.toFixed(2)} mm</span>
+            </div>
+            {chord.excess > 0 ? (
+              <p>
+                纸沿曲线只会更长。要守住 2% 试算线，两端合计至少要移动{' '}
+                {(1000 * chord.excess).toFixed(1)} μm。
+              </p>
+            ) : (
+              <p>这两点未超限。直线距离短，无法排除两点之间有局部拉伸。</p>
+            )}
+            <div>
+              <button onClick={() => measure(length, opened)}>开缝</button>
+              {firstOver >= 0 && (
+                <button onClick={() => measure(length, firstOver)}>内翻首个超限帧</button>
+              )}
+              <button onClick={() => measure(length, finish)}>内翻终点</button>
+            </div>
+          </section>
           <div className="warp-choice">
             <strong>正面折痕截面</strong>
             {['内侧点', '外侧点'].map((s, i) => (
@@ -354,7 +409,7 @@ export function WarpView() {
             <p>
               按当前参数单独松开旧折痕，直段试算剩余弯角{' '}
               {active ? Math.abs((release(bend, stock).angle * 180) / Math.PI).toFixed(1) : '0.0'}
-              °。没有用它驱动动画。读数只取两个原纸标记和指定截面。裁片缺尖端 3 mm
+              °。没有用它驱动动画。中面点距另取一对标记，紫线穿透显示。裁片缺尖端 3 mm
               及身体、翼和尾部。
             </p>
           </details>

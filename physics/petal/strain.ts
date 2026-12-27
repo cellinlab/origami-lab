@@ -27,7 +27,8 @@ function gauss(order: number) {
   throw Error('Gauss order')
 }
 
-export function green(poles: Float64Array, order = 3, cells = 112, size = 150) {
+export function green(poles: Float64Array, order = 3, cells = 112, size = 150, thickness = gauge) {
+  if (!(thickness > 0 && Number.isFinite(thickness))) throw RangeError('invalid thickness')
   const m = cells + 3,
     h = size / cells
   if (poles.length !== 3 * m * m || !(cells >= 1 && h > 0)) throw Error('invalid net')
@@ -43,7 +44,7 @@ export function green(poles: Float64Array, order = 3, cells = 112, size = 150) {
   })
   let membrane = 0,
     volume = 0
-  const r = gauge / 2
+  const r = thickness / 2
   const dot = (a: number, b: number, c: number, d: number, e: number, f: number) =>
     a * d + b * e + c * f
   for (const s of basis)

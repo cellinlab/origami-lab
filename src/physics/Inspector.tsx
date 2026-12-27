@@ -86,9 +86,19 @@ export function Inspector({
               追踪同一纸角的七道回折与斜折 →
             </a>
           )}
+          {step === 17 && (
+            <a className="body-link" href="?mode=warp&ruler=1">
+              第 17 步内翻时，中面两点相距多远？ →
+            </a>
+          )}
           {step === 9 && (
             <a className="body-link" href="?mode=petal">
               整纸收边与颈侧折角 →
+            </a>
+          )}
+          {step === 9 && (
+            <a className="body-link" href="?mode=kami&layers=1">
+              查看第 9 步整纸收边和四处层序 →
             </a>
           )}
           {step === 9 && (

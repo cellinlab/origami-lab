@@ -170,6 +170,43 @@ export function petalScene(
   )
   windowFrame.renderOrder = 2
   scene.add(sheet, trace, guide, dots, ruler, windowFrame)
+  const beam = new Line(
+    new BufferGeometry().setFromPoints([new Vector3(0, 0, -25), new Vector3(0, 0, 32)]),
+    new LineBasicMaterial({
+      color: 0x6637ac,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+    }),
+  )
+  beam.visible = false
+  beam.renderOrder = 4
+  const crossings = new Points(
+    new BufferGeometry().setAttribute(
+      'position',
+      new Float32BufferAttribute(new Float32Array(30), 3),
+    ),
+    new PointsMaterial({
+      color: 0x552395,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      size: 10,
+      sizeAttenuation: false,
+    }),
+  )
+  crossings.frustumCulled = false
+  crossings.renderOrder = 5
+  beam.add(crossings)
+  scene.add(beam)
+  function column(x: number, y: number, depths: number[]) {
+    beam.visible = true
+    beam.position.set(x, y, 0)
+    const attr = crossings.geometry.getAttribute('position')
+    depths.forEach((z, i) => attr.setXYZ(i, 0, 0, z))
+    attr.needsUpdate = true
+    crossings.geometry.setDrawRange(0, depths.length)
+  }
   let radius = 80
   function resize() {
     const w = host.clientWidth,
@@ -259,11 +296,12 @@ export function petalScene(
   return {
     update,
     reset,
+    column,
     dispose() {
       controls.removeEventListener('change', draw)
       observer.disconnect()
       controls.dispose()
-      for (const obj of [sheet, trace, guide, dots, ruler, windowFrame]) {
+      for (const obj of [sheet, trace, guide, dots, ruler, windowFrame, beam, crossings]) {
         obj.geometry.dispose()
         obj.material.dispose()
       }
