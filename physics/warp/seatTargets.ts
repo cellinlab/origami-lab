@@ -1,0 +1,24 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { warpMesh } from '../../src/physics/warpMesh.ts'
+import { history, sourceAt } from '../../src/physics/warp.ts'
+import { station } from '../../src/physics/warpLayers.ts'
+import { trials } from '../../src/physics/warpLaw.ts'
+import { loadFlow } from './readReform.ts'
+const flow = loadFlow()
+const mesh = warpMesh(flow, true)
+const dir = '.work/sequence'
+mkdirSync(dir, { recursive: true })
+const stocks = trials.map((t) => history(t, flow, 'bow'))
+for (const k of [0, 60]) {
+  const rays = station(mesh, false, k)
+  const targets = rays.map((r) => {
+    if (!r.regular || r.hits.length !== 16) throw Error('ambiguous section')
+    return r.hits.map(({ source }) =>
+      [null, ...stocks].map((s) => {
+        const p = sourceAt((s ?? stocks[0])[264 + k], source, !!s)
+        return [p.x, Math.abs(p.y)]
+      }),
+    )
+  })
+  writeFileSync(dir + '/seat' + k + '.json', JSON.stringify(targets))
+}

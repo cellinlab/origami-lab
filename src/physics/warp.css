@@ -191,3 +191,60 @@
   color: #523387;
   text-underline-offset: 3px;
 }
+.seat-track {
+  display: flex;
+  height: 11px;
+  margin: 13px 0 6px;
+  position: relative;
+}
+.seat-track i {
+  flex: 1;
+  background: #a6a7aa;
+}
+.seat-track i.ok {
+  background: #167a70;
+}
+.seat-track i.off,
+.warp-strip b.off {
+  background: #ba471c;
+}
+.seat-track b {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  background: #6735bc;
+  width: 3px;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 1px white;
+}
+.seat-go {
+  display: flex;
+  gap: 4px;
+  margin: 7px 0;
+}
+.seat-go button {
+  flex: 1;
+  font-size: 12px;
+  padding: 5px 2px;
+  border-radius: 4px;
+  background: #eeece8;
+}
+.seat-go button[aria-pressed='true'] {
+  background: #523487;
+  color: white;
+}
+.seat-limit,
+.seat-warning {
+  display: block;
+  margin-top: 6px;
+  color: #983d21;
+}
+.seat-status {
+  min-height: 3em;
+}
+.seat-link {
+  display: block;
+  font-weight: 600;
+  color: #563884;
+  margin-top: 9px;
+}

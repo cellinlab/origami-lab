@@ -8,6 +8,7 @@ import report from './feed.json' with { type: 'json' }
 import { type Gauge, materialLine, middleChord, watch, markSection, envelope } from './warpProbe.ts'
 import { locate } from './warpScan.ts'
 import { warpMesh } from './warpMesh.ts'
+import type { Seat } from './seat.ts'
 import { warpScene } from './warpScene.ts'
 import { station, classify } from './warpLayers.ts'
 import { finish, opened } from './tuckMesh.ts'
@@ -83,11 +84,15 @@ export async function loadReform() {
   return reform(...(await Promise.all([read('feed', report.hash), read('reform', digest)])))
 }
 export function WarpView({ flow }: { flow?: Reform }) {
-  const lab = useMemo(() => warpMesh(flow), [flow])
-  const lines = useMemo(() => [station(lab, false), station(lab, true)], [lab])
+  const compare = !!flow && new URLSearchParams(location.search).get('seat') === '1'
+  const [seat, trial] = useState<Seat | undefined>(compare ? 'limited' : undefined)
+  const bowed = !!seat
+  const lab = useMemo(() => warpMesh(flow, bowed), [flow, bowed])
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof warpScene> | null>(null)
-  const [k, set] = useState(initialFrame),
+  const [k, set] = useState(() =>
+      compare && !new URLSearchParams(location.search).has('frame') ? 264 : initialFrame(),
+    ),
     [run, toggle] = useState(false)
   const [gauge, size] = useState<Gauge>(() => {
     const value = new URLSearchParams(location.search).get('length')
@@ -96,21 +101,31 @@ export function WarpView({ flow }: { flow?: Reform }) {
   const [mode, look] = useState(
       new URLSearchParams(location.search).get('ruler') === '1'
         ? 5
-        : k === finish || k === 264
-          ? 1
-          : 0,
+        : compare && k >= 264 && k <= 384
+          ? 3
+          : k === finish || k === 264
+            ? 1
+            : 0,
     ),
     [id, choose] = useState(2)
-  const [probe, pick] = useState(63),
+  const [probe, pick] = useState(compare ? 0 : 63),
     [mark, select] = useState(0)
   const stock = trials[Math.max(0, id - 1)]
-  const stages = useMemo(() => history(stock, flow), [stock, flow])
+  const stages = useMemo(() => history(stock, flow, seat), [stock, flow, seat])
   const active = id !== 0,
     stage = stages[k]
   const chord = useMemo(() => middleChord(stage, gauge, active), [stage, gauge, active])
   const curve = useMemo(() => materialLine(stage, gauge, active), [stage, gauge, active])
+  // A short portion of the new central fold can fall between
+  // neighbouring samples of the displayed 128-segment polyline.
+  const dense = useMemo(
+    () => (compare && !run && stage.seat ? materialLine(stage, gauge, active, 8192).peak : null),
+    [compare, run, stage, gauge, active],
+  )
+  const peak = Math.max(curve.peak, dense ?? 0)
   const control = useMemo(
-    () => (flow ? materialLine({ ...stage, flow: undefined }, gauge, active) : null),
+    () =>
+      flow ? materialLine({ ...stage, flow: undefined, seat: undefined }, gauge, active) : null,
     [stage, gauge, active, flow],
   )
   const firstOver = useMemo(
@@ -123,13 +138,19 @@ export function WarpView({ flow }: { flow?: Reform }) {
     size(l)
     look(5)
   }
-  const section = k === 264 ? 0 : k === finish ? 1 : -1
-  const readings = useMemo(
-    () => lines.map((list, i) => classify(list, stages[i ? finish : 264], active)),
-    [lines, stages, active],
+  const section = k === 264 || (compare && k > 264 && k <= 384) ? 0 : k === finish ? 1 : -1
+  const pre = section === 0 ? Math.min(k - 264, 384 - k) : 0
+  const lines = useMemo(
+    () => (section < 0 ? null : station(lab, section === 1, pre)),
+    [lab, section, pre],
   )
-  const rows = section < 0 ? null : readings[section as 0 | 1]
+  const rows = useMemo(() => lines && classify(lines, stage, active), [lines, stage, active])
   const line = rows?.[section === 0 ? probe : 60]
+  function inspect(frame: number) {
+    toggle(false)
+    set(frame)
+    look(3)
+  }
   const data = useMemo(() => watch(stage, active), [stage, active])
   const [scan, save] = useState<{
     stage: Stage
@@ -148,7 +169,11 @@ export function WarpView({ flow }: { flow?: Reform }) {
   const deviation = Math.max(...data.flatMap((v) => [v.high - 1, 1 - v.low]))
   const held = stage.part !== 'first'
   function go(next: number, start = false) {
-    if (mode === 3 || mode === 4) look(0)
+    if (
+      (mode === 3 && (!(compare && next >= 264 && next <= 384) || (next === 384 && start))) ||
+      mode === 4
+    )
+      look(0)
     set(next)
     toggle(start)
   }
@@ -174,13 +199,17 @@ export function WarpView({ flow }: { flow?: Reform }) {
   )
   useEffect(() => {
     if (!run) return
+    if (mode === 3 && compare && k === 384) {
+      toggle(false)
+      return
+    }
     if (k === finish) {
       toggle(false)
       return
     }
     const timer = setTimeout(() => set(k + 1), 32)
     return () => clearTimeout(timer)
-  }, [run, k])
+  }, [run, k, mode, compare])
   return (
     <main className="body-lab warp">
       <header>
@@ -278,13 +307,159 @@ export function WarpView({ flow }: { flow?: Reform }) {
         </div>
         <div role="complementary" className="body-readings">
           <h2>
-            {flow ? '内翻时的纸长' : '纸内剪切'} <span>72 μm · 颈部裁片</span>
+            {compare ? '合颈与预折' : flow ? '内翻时的纸长' : '纸内剪切'}{' '}
+            <span>72 μm · 颈部裁片</span>
           </h2>
-          <p>
-            {flow
-              ? '预折时允许纸面移动，内翻时减小抬升。七道旧折痕仍有过度变形。'
-              : '同一片纸从平展到内翻。比较旧折痕内的错动，观察材料线怎样倾斜。'}
-          </p>
+          {compare ? (
+            <>
+              <div className="cut-times seat-type">
+                {([undefined, 'bow', 'limited', 'full'] as const).map((name, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={seat === name}
+                    onClick={() => {
+                      trial(name)
+                      inspect(section === 0 ? k : 264)
+                    }}
+                  >
+                    {['原中缝', '反弧', '限形变', '全对齐'][i]}
+                  </button>
+                ))}
+              </div>
+              <p className="seat-status">
+                {seat === 'limited'
+                  ? '反弧上调整纸面位置，新增伸缩控制在 2% 内。旧折痕仍过度变形。'
+                  : seat === 'full'
+                    ? '对照反例。全对齐会拉长纸面，超过 2% 试算线。'
+                    : seat === 'bow'
+                      ? '中缝先反弯再合拢。只改弧形，保留原有走纸。'
+                      : '圆弧中缝。沿同一条折喙线检查纸层。'}
+              </p>
+              <div className="seat-go">
+                {(
+                  [
+                    [264, '合颈'],
+                    [294, '预折一半'],
+                    [324, '预折到底'],
+                    [384, '展开'],
+                  ] as const
+                ).map(([frame, title]) => (
+                  <button key={frame} aria-pressed={k === frame} onClick={() => inspect(frame)}>
+                    {title}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              {' '}
+              <p>
+                {flow
+                  ? '预折时允许纸面移动，内翻时减小抬升。七道旧折痕仍有过度变形。'
+                  : '同一片纸从平展到内翻。比较旧折痕内的错动，观察材料线怎样倾斜。'}
+              </p>
+              {flow && (
+                <a className="seat-link" href="?mode=warp&flow=1&seat=1">
+                  检查合颈时的八层纸 →
+                </a>
+              )}
+            </>
+          )}
+          {line && rows ? (
+            <section className="warp-layers">
+              <h3>
+                {section ? '内翻后 · 16 层' : '预折截面 · 目标 8 层'}
+                <span>
+                  {rows.filter((x) => x.match).length} / {rows.length} 条符合
+                </span>
+              </h3>
+              {!section && compare && (
+                <>
+                  <div
+                    className="seat-track"
+                    role="img"
+                    aria-label="绿色为分区吻合，橙色为分区偏移，灰色为缺层，紫线为选中位置"
+                  >
+                    {rows.map((r, i) => (
+                      <i
+                        key={i}
+                        className={r.match ? 'ok' : r.required == null ? 'missing' : 'off'}
+                      />
+                    ))}
+                    <b style={{ left: ((probe + 0.5) * 100) / 101 + '%' }} />
+                  </div>
+                  <small>绿 · 吻合　橙 · 偏移　灰 · 缺层　紫 · 测线</small>
+                </>
+              )}
+              <div className="warp-strip">
+                {[...line.order].map((s, i) => (
+                  <b
+                    key={i}
+                    className={
+                      section
+                        ? i >= 4 && i < 12
+                          ? 'tip'
+                          : ''
+                        : line.order.length === 8 && '41236785'[i] !== s
+                          ? 'off'
+                          : ''
+                    }
+                  >
+                    {s}
+                  </b>
+                ))}
+              </div>
+              {section ? (
+                <p>紫线穿过颈部、八层喙尖和另一侧颈部。数字代表原纸分区。</p>
+              ) : (
+                <label>
+                  沿折喙线 H = {(0.1 + probe * 0.03).toFixed(2)} mm ·{' '}
+                  {line.match
+                    ? '分区吻合'
+                    : line.order.includes('?')
+                      ? '两面分区不同'
+                      : !line.valid
+                        ? '截面未决'
+                        : line.order.length === 8
+                          ? '分区偏移'
+                          : '仅穿过 ' + line.order.length + ' 层'}
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={probe}
+                    aria-label="沿折喙线检查分区"
+                    onChange={(e) => pick(+e.target.value)}
+                  />
+                </label>
+              )}
+              {compare && !section && (
+                <>
+                  <p>
+                    目标 4 1 2 3 6 7 8 5 · 读到八层 {rows.filter((v) => v.required !== null).length}{' '}
+                    / 101
+                  </p>
+                  {line.required !== null && line.required > 0.00001 && (
+                    <p className="seat-limit">
+                      固定中缝形状，保持中线和纸边，要对齐此处，新增面内伸缩偏差至少为{' '}
+                      <strong>{(line.required * 100).toFixed(2)}%</strong>。
+                    </p>
+                  )}
+                  <div className="seat-go">
+                    <button onClick={() => pick(0)}>靠中缝</button>
+                    <button onClick={() => pick(50)}>正中</button>
+                    <button onClick={() => pick(100)}>靠纸边</button>
+                  </div>
+                </>
+              )}
+            </section>
+          ) : (
+            <p className="warp-context">
+              {k === 96
+                ? '第 9 步局部检查窗内，第 8 分区从外侧进入，层序 4、5、8。'
+                : '切到「16 合颈」或「17 内翻」查看原纸分区。'}
+            </p>
+          )}
           <div className="cut-times">
             {stocks.map((name, i) => (
               <button
@@ -305,6 +480,11 @@ export function WarpView({ flow }: { flow?: Reform }) {
               : '厚度方向禁止额外错动'}{' '}
             · 未标定
           </small>
+          {compare && (
+            <small className="seat-warning">
+              剪切沿用圆弧试算。2% 仅约束新增走纸，不能判定真纸可折。
+            </small>
+          )}
           <div className="warp-measures">
             <span>
               两点表面压缩<b>{pct(1 - Math.min(...data.map((v) => v.lo)))}</b>
@@ -360,9 +540,9 @@ export function WarpView({ flow }: { flow?: Reform }) {
               </div>
             )}
             <div>
-              <span>分段最大伸长</span>
-              <b className={curve.peak > 1.02 ? 'body-risk' : ''}>
-                {(Math.max(0, curve.peak - 1) * 100).toFixed(2)}%
+              <span>分段最大伸长{dense !== null ? ' · 加查 8192 段' : ''}</span>
+              <b className={peak > 1.02 ? 'body-risk' : ''}>
+                {(Math.max(0, peak - 1) * 100).toFixed(2)}%
               </b>
             </div>
             {chord.excess > 0 ? (
@@ -372,7 +552,7 @@ export function WarpView({ flow }: { flow?: Reform }) {
               </p>
             ) : (
               <p>
-                {curve.peak > 1.02
+                {peak > 1.02
                   ? '两端距离未超限，但沿纸面至少有一段拉伸超过 2%。'
                   : gauge !== 'cross' && flow && k === finish
                     ? '这段折线未检出超限。选「复查 1 mm」查看另一处拉伸。'
@@ -407,51 +587,8 @@ export function WarpView({ flow }: { flow?: Reform }) {
             虚线为中面，细线沿厚度。
             {held
               ? '叠加折喙时固定旧折痕错动量。'
-              : '直段全厚三维峰值 ' + pct(Math.max(arc.high - 1, 1 - arc.low)) + '。'}
+              : '原折痕直段全厚三维峰值 ' + pct(Math.max(arc.high - 1, 1 - arc.low)) + '。'}
           </small>
-          {line && rows ? (
-            <section className="warp-layers">
-              <h3>
-                {section ? '内翻后 · 16 层' : '内翻前 · 8 层'}
-                <span>
-                  {rows.filter((x) => x.match).length} / {rows.length} 条符合
-                </span>
-              </h3>
-              <div className="warp-strip">
-                {[...line.order].map((s, i) => (
-                  <b key={i} className={section && i >= 4 && i < 12 ? 'tip' : ''}>
-                    {s}
-                  </b>
-                ))}
-              </div>
-              {section ? (
-                <p>紫线穿过颈部、八层喙尖和另一侧颈部。数字代表原纸分区。</p>
-              ) : (
-                <label>
-                  沿折喙线 H = {(0.1 + probe * 0.03).toFixed(2)} mm ·{' '}
-                  {line.match
-                    ? '分区吻合'
-                    : line.order.includes('?')
-                      ? '两面分区不同'
-                      : '缺层或分区偏移'}
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={probe}
-                    aria-label="沿折喙线检查分区"
-                    onChange={(e) => pick(+e.target.value)}
-                  />
-                </label>
-              )}
-            </section>
-          ) : (
-            <p className="warp-context">
-              {k === 96
-                ? '第 9 步局部检查窗内，第 8 分区从外侧进入，层序 4、5、8。'
-                : '切到「16 合颈」或「17 内翻」查看原纸分区。'}
-            </p>
-          )}
           <div className="body-note">
             <b>整张纸尚未通过验证</b>
             <p>

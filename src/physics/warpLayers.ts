@@ -1,13 +1,40 @@
 import { billSlope } from '../models/crane/pattern.ts'
 import { spinePlane, spineStation } from './spineProbe.ts'
-import { relabel, type Stage, type Point } from './warp.ts'
+import { drive, knots } from './feed.ts'
+import { sourceAt, type Stage, type Point } from './warp.ts'
 import { type warpMesh } from './warpMesh.ts'
 import { finish } from './tuckMesh.ts'
 
 export const targets = ['41236785', '4123321458766785'] as const
 type Lab = ReturnType<typeof warpMesh>
-export function station(mesh: Lab, end: boolean) {
-  const { positions: p, faces } = mesh.frame(end ? finish : 264)
+// Stabilise the rotating section for both the display and the ray test.
+export function sectionFrame(pre: number) {
+  const at = drive(pre / knots)
+  const o = at.map({ a: 0, b: 0, z: 0 })
+  const c = Math.cos(at.phi(0)),
+    s = Math.sin(at.phi(0))
+  function local(positions: ArrayLike<number>) {
+    if (!pre) return positions
+    const p = Float64Array.from(positions)
+    for (let i = 0; i < p.length; i += 3) {
+      const y = p[i + 1] - o.y,
+        z = p[i + 2] - o.z
+      p[i + 1] = y * c + z * s
+      p[i + 2] = z * c - y * s
+    }
+    return p
+  }
+  function global(a: number, b: number, z: number) {
+    return [a, o.y + b * c - z * s, o.z + b * s + z * c] as const
+  }
+  return { local, global }
+}
+
+export function station(mesh: Lab, end: boolean, pre = 0) {
+  if (!Number.isInteger(pre) || pre < 0 || pre > knots || (end && pre))
+    throw RangeError('invalid section')
+  const { positions, faces } = mesh.frame(end ? finish : 264 + pre)
+  const p = sectionFrame(pre).local(positions)
   const points = mesh.start.rows.slice()
   const fine = end ? mesh.refined() : null
   if (fine)
@@ -102,7 +129,7 @@ export function station(mesh: Lab, end: boolean) {
       hits.push(x)
     }
     hits.sort((x, y) => x.depth - y.depth)
-    return { a, b, hits, regular }
+    return { a, b, hits, regular, pre, end }
   }
   return end
     ? Array.from({ length: 121 }, (_, i) =>
@@ -111,15 +138,36 @@ export function station(mesh: Lab, end: boolean) {
     : Array.from({ length: 101 }, (_, i) => line(c * (0.1 + i * 0.03), 0))
 }
 
+// The extra planar motion preserves the bisector and the cut ray. A
+// strain cap e bounds the change in the ratio of distances to them
+// by (1+e)/(1-e). Use the nearest allowed angle, including endpoints.
+export function requiredShift({ x, y }: Point, sector: number) {
+  const a = Math.abs(y)
+  if (!(a > 0 && a < x) || sector <= 4 !== y < 0) return Infinity
+  const j = sector <= 4 ? 4 - sector : sector - 5
+  const theta = Math.atan2(a, x)
+  const t = Math.max((j * Math.PI) / 16, Math.min(((j + 1) * Math.PI) / 16, theta))
+  const A = a * Math.sin(Math.PI / 4 - t),
+    B = (x - a) * Math.SQRT1_2 * Math.sin(t)
+  return Math.abs(A - B) / (A + B)
+}
+
 export function classify(lines: ReturnType<typeof station>, stage: Stage, active: boolean) {
   const end = stage.frame === finish
-  if (!end && stage.frame !== 264) throw RangeError('material section at wrong frame')
+  const pre = end ? 0 : Math.min(stage.frame - 264, 384 - stage.frame)
+  if (lines.some((v) => v.end !== end || (!end && v.pre !== pre)))
+    throw RangeError('material section at wrong frame')
+  const prior = stage.seat?.shift ? { ...stage, seat: undefined } : stage
   return lines.map(({ a, b, hits, regular }) => {
     let valid = regular && hits.length % 2 === 0,
       order = '',
       gap = Infinity
-    const sectors = hits.map(({ source }) => {
-      const { x, y } = active ? relabel(stage, source, true) : source
+    let required = 0
+    const sectors = hits.map(({ source }, i) => {
+      const mark = sourceAt(prior, source, active)
+      if (!end && hits.length === 16)
+        required = Math.max(required, requiredShift(mark, Number(targets[0][Math.floor(i / 2)])))
+      const { x, y } = stage.seat?.shift?.label(mark) ?? mark
       return 5 + Math.floor((16 * Math.atan2(y, x)) / Math.PI)
     })
     for (let i = 0; i < hits.length; i++) {
@@ -133,7 +181,16 @@ export function classify(lines: ReturnType<typeof station>, stage: Stage, active
         order += sectors[i] === sectors[i + 1] ? sectors[i] : '?'
       }
     }
-    return { a, b, valid, order, gap, match: valid && order === targets[end ? 1 : 0] }
+    return {
+      a,
+      b,
+      pre,
+      valid,
+      order,
+      gap,
+      required: valid && !end && hits.length === 16 ? required : null,
+      match: valid && order === targets[end ? 1 : 0],
+    }
   })
 }
 

@@ -24,6 +24,10 @@ Open `?mode=rolling&step=9` or `?mode=rolling&step=17` on localhost or HTTPS. Sw
 
 **Both steps in the moving-crease trajectory retain local solid overlaps.** At a nominal thickness of 0.071 mm the non-incident CCD checks clear 1,204 segments. The adjacent-face sweep clears the region beyond 3 mm from shared features in step 9. Step 17 still violates the gap beyond 5 mm. See the [moving mesh and reproducible counterexamples](specs/ROLLING.md), [fixed baseline](specs/THICKNESS.md) and [test fixture](specs/PROBE.md). No physical test has been performed.
 
+### Do the eight layers line up at the neck?
+
+Open `?mode=warp&flow=1&seat=1`. Switch from the original hinge to the strain-limited trial. All 101 fixed probes now cross eight plies, up from 94. The source sectors match at 90 positions on closure and 89 at maximum precrease. Forcing all sectors into alignment stretches part of a 1 mm line by 7.54%. [See the continuous collision checks and material limits](specs/SEAT.md).
+
 ### Step 17 · Measure along the paper
 
 Open `?mode=warp&ruler=1&flow=1`. The violet chord connects two marks. The orange line follows 128 segments along the paper. The revised path brings the 5 mm line from 5.7255 mm down to 5.0065 mm. Select “复查 1 mm” to see a separate 1 mm line reach 1.1000 mm. Both continuous collision checks cleared all 60 tuck intervals on the 72 µm neck coupon. The material strain still fails the trial limit. [Measurements and reproduction](specs/REFORM.md)

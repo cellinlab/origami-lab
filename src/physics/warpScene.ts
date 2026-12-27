@@ -10,7 +10,7 @@ import {
   PointsMaterial,
   Vector3,
 } from 'three'
-import { slice } from './warpLayers.ts'
+import { sectionFrame, slice } from './warpLayers.ts'
 import { rig } from './rig.ts'
 import { axialSign } from './wrap.ts'
 import { spinePlane } from './spineProbe.ts'
@@ -100,7 +100,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     k: number,
     marks: Vector3[],
     mode: number,
-    line?: { a: number; b: number },
+    line?: { a: number; b: number; pre: number },
     peak?: Vector3,
     path?: Vector3[],
   ) {
@@ -118,6 +118,9 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     }
     marks.forEach((p, i) => p.toArray(samples.array, i * 3))
     samples.needsUpdate = true
+    const cut = mode === 3 && !!line
+    const plane = sectionFrame(line?.pre ?? 0)
+    const global = cut ? sectionFrame(0).global : plane.global
     ray.visible = !!line || mode === 5
     curve.visible = mode === 5 && !!path
     if (mode === 5) {
@@ -126,11 +129,10 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       trace.needsUpdate = true
     } else if (line) {
       const reach = k === lab.finish ? 4.5 : 1.5
-      trace.setXYZ(0, line.a, line.b, -reach)
-      trace.setXYZ(1, line.a, line.b, reach)
+      trace.setXYZ(0, ...global(line.a, line.b, -reach))
+      trace.setXYZ(1, ...global(line.a, line.b, reach))
       trace.needsUpdate = true
     }
-    const cut = mode === 3 && !!line
     mesh.visible = !cut
     dot.visible = core.visible = !cut
     hot.visible = !!peak && !cut && mode !== 5
@@ -141,7 +143,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     contour.visible = cut
     if (cut && lastSlice !== k) {
       const { points, owners } = slice(
-        (k < lab.opened ? start : end).pos.array,
+        plane.local((k < lab.opened ? start : end).pos.array),
         k < lab.opened ? lab.start.faces : fine.faces,
         line.b,
       )
@@ -158,7 +160,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     if (mode === 4 && peak) center.copy(peak).multiply(mesh.scale)
     else if (mode === 5) center.lerpVectors(marks[0], marks[1], 0.5).multiply(mesh.scale)
     else if (mode === 1 || cut) {
-      if (line) center.set(line.a, line.b, 0)
+      if (line) center.set(...global(line.a, line.b, 0))
       else center.lerpVectors(marks[0], marks[1], 0.5)
       center.multiply(mesh.scale)
     } else center.copy(middle)

@@ -1,3 +1,4 @@
+import { motion, type Seat } from './seat.ts'
 import type { Reform } from './reform.ts'
 import { assembly } from './sequence.ts'
 import { drive, knots } from './feed.ts'
@@ -21,11 +22,13 @@ function bands(step: number) {
     ...plus.slice(1).map(({ nx, ny, lo, w, t }) => ({ nx, ny, lo, width: w, angle: t })),
   ]
 }
-export function history(stock: Stock, flow?: Reform) {
+export function history(stock: Stock, flow?: Reform, seat?: Seat) {
   let states: Result[] = []
   return Array.from({ length: finish + 1 }, (_, frame) => {
     const { part, step } = tuckPose(frame)
     const index = part === 'first' ? step : part === 'second' ? 168 : 144
+    // Even on the reverse arc, prescribe the reference circular
+    // fold's shear history. This is not a new force equilibrium.
     const supports = bands(index)
     // Freeze old-crease slip during superposed bending. The reduced
     // straight-section energy does not describe those extra curvatures.
@@ -33,6 +36,7 @@ export function history(stock: Stock, flow?: Reform) {
     if (update) states = supports.map((b, i) => relax(b, stock, states[i]?.u ?? 0))
     return {
       flow,
+      seat: motion(frame, seat),
       frame,
       index,
       part,
@@ -79,6 +83,15 @@ export function relabel(stage: Stage, p: Point, inverse = false) {
   }
   return p
 }
+// Invert the three transports in the opposite order to fieldAt.
+export function sourceAt(stage: Stage, p: Point, active: boolean) {
+  const q = active ? relabel(stage, p, true) : p
+  const mark =
+    stage.flow && stage.part === 'second'
+      ? { ...stage.flow.slip.materialAt(q, stage.step / knots), z: p.z }
+      : q
+  return stage.seat?.shift?.label(mark) ?? mark
+}
 export function fieldAt(stage: Stage) {
   const at = assembly(stage.index).at
   const map =
@@ -89,9 +102,11 @@ export function fieldAt(stage: Stage) {
   return (p: Point, active = true) => {
     // Move the material column first, then shear through its thickness.
     // Suppressing shear leaves the common in-plane motion enabled.
+    const mark = stage.seat?.shift?.trace(p) ?? p
     const moved =
-      pre && stage.flow ? { ...stage.flow.slip.trace(p, stage.step / knots), z: p.z } : p
+      pre && stage.flow ? { ...stage.flow.slip.trace(mark, stage.step / knots), z: p.z } : mark
     const q = active ? relabel(stage, moved) : moved
+    if (stage.seat) return stage.seat.at(q)
     if (map) {
       const [x, y, z] = project(...transport(map, director(q), 2 * h))
       return { x, y, z }

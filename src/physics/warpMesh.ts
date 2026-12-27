@@ -1,3 +1,4 @@
+import { bow, seatIndex } from './seat.ts'
 import { assembly, perTurn } from './sequence.ts'
 import { sequenceMesh } from './sequenceMesh.ts'
 import { drive, knots } from './feed.ts'
@@ -42,7 +43,7 @@ export function warpStart(source = sequenceMesh()) {
     frame,
   }
 }
-export function warpMesh(flow?: Reform) {
+export function warpMesh(flow?: Reform, bowed = false) {
   const src = sequenceMesh(),
     start = warpStart(src)
   let end: ReturnType<typeof spineMesh> | undefined
@@ -54,6 +55,17 @@ export function warpMesh(flow?: Reform) {
     if (a.part === 'tuck') {
       const mesh = refined()
       return { positions: mesh.frame(a.step), faces: mesh.faces, labels: mesh.labels }
+    }
+    if (bowed && seatIndex(k)) {
+      const op = bow(seatIndex(k))
+      const positions = new Float32Array(3 * start.count)
+      for (let i = 0; i < start.count; i++) {
+        const { x, y, z } = op.at(start.rows[i])
+        positions[3 * i] = x
+        positions[3 * i + 1] = y
+        positions[3 * i + 2] = z
+      }
+      return { positions, faces: start.faces, labels: null }
     }
     return {
       positions: start.frame((a.part === 'second' ? straightIndex : 0) + a.step),

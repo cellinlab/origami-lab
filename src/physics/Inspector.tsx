@@ -87,6 +87,11 @@ export function Inspector({
             </a>
           )}
           {step === 17 && (
+            <a className="body-link" href="?mode=warp&flow=1&seat=1">
+              合颈后，八层纸对齐了吗？ →
+            </a>
+          )}
+          {step === 17 && (
             <a className="body-link" href="?mode=warp&ruler=1&flow=1">
               第 17 步内翻时，纸面拉长了多少？ →
             </a>
