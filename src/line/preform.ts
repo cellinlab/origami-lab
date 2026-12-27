@@ -1,5 +1,5 @@
 import { rodHome, fixture as f } from './probe.ts'
-import { tipOnly, edgeSteps } from './edgeCup.ts'
+import { tipOnly, edgeSteps, seatDepth } from './edgeCup.ts'
 import curl from './curl.json' with { type: 'json' }
 import back from './back.json' with { type: 'json' }
 import input from './preform.json' with { type: 'json' }
@@ -61,7 +61,7 @@ export const rest = {
 }
 const patch = (i: number) => {
   const [sx, sy, sz, y, z, pz] = input.drive[i]
-  return { sx, sy, sz, y, z, pz, py: 35.3 }
+  return { sx, sy, sz: sz - seatDepth, y, z, pz, py: 35.3 }
 }
 export const { turn, peak } = input
 export const open = 2 * peak,

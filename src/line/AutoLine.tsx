@@ -1,3 +1,6 @@
+import { boot, contactRing, squeezeRange } from './sideSeal.ts'
+import seal from './sideSeal.json' with { type: 'json' }
+import { formAt, open } from './preform.ts'
 import { nipAt, dock, touch, pressed, clear, punch, probeAt, peak, released } from './nip.ts'
 import { inspect, screenMM, strokes } from './closing.ts'
 import { inspectedFrame, branch, inspectionCourse, prime } from './inspection.ts'
@@ -24,6 +27,8 @@ import {
 import {
   advanceRun,
   initial,
+  atLip,
+  setLipTravel,
   commissioning,
   virtualInput,
   stock,
@@ -72,9 +77,10 @@ export function AutoLine({
   quality?: boolean
 }) {
   const [limit, setLimit] = useState(3)
+  const [travel, setTravel] = useState(boot.travel)
   const course = useMemo(
-    () => (quality ? inspectionCourse(sheet, limit) : commissioning),
-    [sheet, quality, limit],
+    () => setLipTravel(quality ? inspectionCourse(sheet, limit) : commissioning, travel),
+    [sheet, quality, limit, travel],
   )
   const requests = course.gates
   const last = requests.at(-1)!.at
@@ -86,12 +92,15 @@ export function AutoLine({
       ? prime(course, '', 'peak')
       : quality && new URLSearchParams(location.search).get('press') === '1'
         ? prime(course, '', 'clamped')
-        : initial(),
+        : new URLSearchParams(location.search).has('seal')
+          ? atLip(course)
+          : initial(),
   )
   const [playing, play] = useState(false)
   const [speed, rate] = useState(8)
   const [fault, inject] = useState('')
   const [camera, select] = useState<'all' | 'top' | 'auto'>('auto')
+  const [closeUp, zoomLip] = useState(new URLSearchParams(location.search).has('seal'))
   const q = quality ? inspectedFrame(state.pos) : frame(state.pos),
     done = state.phase === 'done',
     alarm = state.phase === 'tripped'
@@ -100,6 +109,20 @@ export function AutoLine({
     q.pressStroke !== undefined && q.pressStroke >= dock ? nipAt(q.pressStroke) : undefined
   const failureEntry = alarm ? state.log.at(-1) : undefined
   const failedShape = failureEntry?.id === 'B09-Q'
+  const shortLip = failureEntry?.lip && failureEntry.result === 'reject'
+  const showLip = q.form !== undefined && q.form >= 5 && q.form <= open + 7
+  const lip = showLip ? formAt(q.form!) : undefined
+  const compression = lip
+    ? squeezeRange(
+        contactRing(
+          'right',
+          sheet.skin(Math.floor(lip.k)),
+          sheet.skin(Math.ceil(lip.k)),
+          lip.k % 1,
+        ),
+        lip.sz,
+      )
+    : undefined
   const limited = !failedShape && failureEntry?.result === 'reject'
   const reason = failureEntry?.fault ?? gate?.fault
   const reading = q.closing === undefined ? undefined : inspect(sheet, q.closing)
@@ -107,7 +130,14 @@ export function AutoLine({
     ? 'sheet'
     : stock(state.pos, state.phase === 'waiting' || alarm || !Number.isInteger(state.pos))
   const loaded = material === 'sheet'
-  const focus = camera === 'auto' ? (state.pos === 0 || done ? 'all' : follow(q)) : camera
+  const focus =
+    camera === 'auto'
+      ? state.pos === 0 || done
+        ? 'all'
+        : closeUp && showLip
+          ? 'seal'
+          : follow(q)
+      : camera
   const active = stages.findLastIndex(([start]) => state.pos >= start)
   const sample = state.log.filter((e) => e.result === 'ack').length
   const stage = done ? (quality ? '验收结束' : '已回到 A 站') : stages[active][2]
@@ -128,7 +158,7 @@ export function AutoLine({
     return () => line.dispose()
   }, [spline, sheet])
   useEffect(() => {
-    const failure = alarm ? gate.fault : undefined
+    const failure = alarm ? failureEntry?.fault : undefined
     renderer.current?.update(
       q,
       loaded,
@@ -157,6 +187,7 @@ export function AutoLine({
     play(false)
     set(initial())
     inject('')
+    zoomLip(false)
   }
   const pose = q.pressStroke ?? 0
   const probing = quality && pose >= pressed && pose <= released
@@ -271,34 +302,96 @@ export function AutoLine({
             <small className={alarm ? 'attention' : ''}>{status}　/　虚拟信号 · 未连接硬件</small>
             <h2>{stage}</h2>
             <p>
-              {failedShape
-                ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
-                : alarm
-                  ? limited
-                    ? '夹指保持。下一档预计增加 ' +
-                      failureEntry!.probe!.next.toFixed(2) +
-                      ' mN，超过设定的 ' +
-                      limit +
-                      ' mN。'
-                    : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
-                  : quality
-                    ? probing
-                      ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
-                      : tools && pose !== clear
-                        ? '下叉先托，上叉再压。球头间距包含纸厚和层间空气，撤叉时夹指继续保持。'
-                        : reading
-                          ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
-                          : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
-                    : done
-                      ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
-                      : loaded
-                        ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
-                        : material === 'unknown'
-                          ? '等待取件区清空确认。'
-                          : material === 'gripped'
-                            ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
-                            : '试件由前方夹架保持。后续为空载行程。'}
+              {shortLip
+                ? '先保持顶角和下吸座。预计软唇最多需压缩 ' +
+                  seal.max.toFixed(3) +
+                  ' mm，超过所选的 ' +
+                  travel.toFixed(1) +
+                  ' mm。侧吸头还未下降。'
+                : compression && !alarm
+                  ? '右侧吸头沿纸面起伏压缩。切换特写，拖动查看软唇与纸边的接触位置。'
+                  : failedShape
+                    ? '纸层已到位，纸拱仍过高。转轴锁定，四对夹指保持，禁止翻面。'
+                    : alarm
+                      ? limited
+                        ? '夹指保持。下一档预计增加 ' +
+                          failureEntry!.probe!.next.toFixed(2) +
+                          ' mN，超过设定的 ' +
+                          limit +
+                          ' mN。'
+                        : '已锁定当前位置。复位会清空本轮记录，重新从 A 站开始。'
+                      : quality
+                        ? probing
+                          ? '下叉和夹指保持。上叉每次下压 10 μm，根据估算的载荷增量决定是否继续。'
+                          : tools && pose !== clear
+                            ? '下叉先托，上叉再压。球头间距包含纸厚和层间空气，撤叉时夹指继续保持。'
+                            : reading
+                              ? '白点是中线，红点是两侧纸边。沿四条测线检查纸层顺序和空隙。'
+                              : '从 A 站开始，或快进至翻面前。上下压叉协同收拢，退叉后检查纸形。'
+                        : done
+                          ? '试件留在 C 站前方的四对夹指上。空叉与托盘已复位，尚未折成纸鹤。'
+                          : loaded
+                            ? '同一张纸从 A 站送至 B 站翻面，双吸座随托盘送往 C 站探位。取件后再空跑折喙路径。'
+                            : material === 'unknown'
+                              ? '等待取件区清空确认。'
+                              : material === 'gripped'
+                                ? '四对夹指带纸抬升 46 mm，向前移出 250 mm。'
+                                : '试件由前方夹架保持。后续为空载行程。'}
             </p>
+            {!state.pos && !playing && (
+              <>
+                <label className="probe-limit">
+                  软唇可压行程
+                  <select
+                    aria-label="软唇可压行程"
+                    value={travel}
+                    onChange={(e) => setTravel(+e.target.value)}
+                  >
+                    {[2, boot.travel].map((t) => (
+                      <option key={t} value={t}>
+                        {t.toFixed(1)} mm · 假设
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="jump-close"
+                  onClick={() => {
+                    select('auto')
+                    zoomLip(true)
+                    set(atLip(course, fault))
+                  }}
+                >
+                  直达侧吸
+                </button>
+              </>
+            )}
+            {compression && (
+              <div className="inspection">
+                <section className="probe-display" aria-label="侧吸唇压缩">
+                  <div>
+                    右侧软唇压缩{' '}
+                    <b>
+                      {compression.min.toFixed(3)} – {compression.max.toFixed(3)} mm
+                    </b>
+                  </div>
+                  <meter value={compression.max} min={0} max={travel} aria-label="软唇行程占比" />
+                  <div>
+                    吸头下调 <b>{boot.depth.toFixed(2)} mm</b>
+                  </div>
+                  <small>预折全程需 {seal.max.toFixed(3)} mm · 仅核对行程，密封待测</small>
+                </section>
+                <button
+                  className="jump-close"
+                  onClick={() => {
+                    select('auto')
+                    zoomLip(focus !== 'seal')
+                  }}
+                >
+                  {focus === 'seal' ? '看两侧联动' : '看右吸头特写'}
+                </button>
+              </div>
+            )}
             {quality && !state.pos && (
               <label className="probe-limit">
                 单球增力上限

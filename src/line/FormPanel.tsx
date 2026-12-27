@@ -1,3 +1,5 @@
+import { boot, contactRing, squeezeRange } from './sideSeal.ts'
+import { open } from './preform.ts'
 import { TakePanel } from './TakePanel.tsx'
 import { Grip } from './Grip.tsx'
 import { ArrowDownToLine } from 'lucide-react'
@@ -110,6 +112,10 @@ export function FormPanel({
             ? phases.filter((p) => p.at >= liftAt && p.at <= heldAt)
             : phases.filter((p) => p.at <= liftAt)
   const load = sideLoad(sidePressure)
+  const lip =
+    time >= 5 && time <= open + 7
+      ? squeezeRange(contactRing('right', a, b, q.k % 1), q.sz)
+      : undefined
   const numbers = tucking
     ? [
         ['单侧内收', sequence[edgeSeal].edgeX - contact.edgeX],
@@ -481,6 +487,13 @@ export function FormPanel({
             />
           </label>
           <p>
+            {lip && (
+              <>
+                侧吸头下调 {boot.depth} mm，右唇压缩 {lip.min.toFixed(3)} 至 {lip.max.toFixed(3)}{' '}
+                mm。<a href="?mode=line&auto=1&seal=1">看行程预检</a>
+                <br />
+              </>
+            )}
             {load.pass ? '单头试算承载' : '低于试算线，单头承载'} {load.capacity.toFixed(2)}{' '}
             mN。假设每侧受力 {load.force} mN、摩擦系数 {load.mu}，压差需达 {load.need.toFixed(2)}{' '}
             kPa。实际折叠力未知。

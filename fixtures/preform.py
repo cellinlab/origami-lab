@@ -1,14 +1,17 @@
 """B07 side pickup block and seven installation layouts, in machine mm."""
 
 import json
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import cadquery as cq
 import trimesh
-from pickup import root, out, verify
+from pickup import out, root, verify
 
 files = [
     "B07-block.stl",
+    "B07-lip.csv",
+    "B07-gauge.stl",
+    "B07-gauge.step",
     "B07-layout.json",
     "B07-cycle.json",
     "B07-travel.csv",
@@ -33,6 +36,31 @@ def block():
     for p in [(0, 0, 3), (0, 3, 1.5), (1.2, 0, 0.5), (3.4, 0, 0)]:
         assert part.isInside(p)
     return body
+
+
+def gauge():
+    """U-shaped setting fork. Bottom of block to flat reference plane."""
+    depth = json.loads((out / "B07-report.json").read_text())["seal"]["depth"]
+    height = 8 + 6 - depth
+    body = cq.Workplane("XY").box(10, 22, height, centered=(True, False, False))
+    slot = cq.Workplane("XY", origin=(0, 0, -1)).box(
+        3.8, 12, height + 2, centered=(True, False, False)
+    )
+    # Open slot leaves 0.4 mm radial clearance around a nominal Ø3 tube.
+    fork = body.cut(slot)
+    shape = fork.val()
+    assert shape.isValid()
+    for x in (-3, 3):
+        assert shape.isInside((x, 4, 6))
+    assert not shape.isInside((0, 4, 6))
+    step, stl = out / "B07-gauge.step", out / "B07-gauge.stl"
+    shape.exportStep(str(step))
+    shape.exportStl(str(stl))
+    mesh = trimesh.load_mesh(stl)
+    assert mesh.is_volume and abs(mesh.volume - shape.Volume()) < 0.01
+    solids = cq.importers.importStep(str(step)).solids().vals()
+    assert len(solids) == 1 and solids[0].isValid()
+    assert abs(solids[0].BoundingBox().zlen - height) < 1e-6
 
 
 def layouts():
@@ -64,6 +92,7 @@ def package(stages):
     part.exportStl(str(stl), tolerance=0.01, angularTolerance=0.08)
     mesh = trimesh.load_mesh(stl)
     assert mesh.is_volume and abs(mesh.volume - part.Volume()) < 0.25
+    gauge()
     bundle = [out / f for f in files] + [
         root / "fixtures/parts.csv",
         root / "specs/PREFORM.md",
@@ -81,7 +110,7 @@ def package(stages):
                 "charcoal": "gray",
             }.get(color, color)
             assembly.add(p, name=name, color=cq.Color(shade))
-        pose = out / ("B07-%03d.step" % q["i"])
+        pose = out / (f"B07-{q['i']:03d}.step")
         assembly.export(str(pose))
         solids = cq.importers.importStep(str(pose)).solids().vals()
         assert len(solids) == 20 and all(p.isValid() for p in solids)

@@ -7,6 +7,10 @@ Track the four corners of a square through a complete fold. The first model is a
 
 ## Desktop line
 
+Start at `?mode=line&auto=1` and select 启动整线 to follow the workpiece through registration, folding trials and pickup. The output is a test sheet. Petal closure, reverse forming and the beak remain unfinished. [Line drawings](public/line/Line-01.zip).
+
+Open `?mode=line&auto=1&seal=1` for the [side pickup preflight](specs/PREFORM.md). Both slides move 1.35 mm lower. Predicted local compression around the front lips ranges from 0.149 to 2.281 mm. Reset, set travel to 2.0 mm and select 直达侧吸 to see the stop before descent. Travel of 2.5 mm is assumed. Sealing remains untested. [Height gauge, travel and assemblies](public/line/B07.zip).
+
 Open `?mode=line&inspect=1&probe=1` at the peak of the [elastic probe](specs/NIP.md). The upper tips move a further 40 μm with the jaws and lower fork fixed. A whole-sheet linear shell model predicts a reduction in the largest summed air gap from 6.164 to 6.128 mm. Releasing this increment restores the original gap. The material and pad stiffnesses remain uncalibrated.
 
 Open `?mode=line&inspect=1&press=1` for the position just before the probe. Reset, select 直达压合, then 继续 to replay insertion, support, compression and withdrawal. The nominal tip gap closes from 19.77 to 4.95 mm on the existing sheet trajectory. The response to applied force remains unverified. [Press assemblies and printable crosspiece](public/line/B10-installed.zip).

@@ -1,3 +1,5 @@
+import { auditSideSeal } from './sideSeal.ts'
+import proof from '../src/line/sideSeal.json' with { type: 'json' }
 import { exportBridge } from './bridge.ts'
 import { bridge, installedWorld } from '../src/line/bridge.ts'
 import { sweepProbe } from './probe.ts'
@@ -94,7 +96,19 @@ export function exportForm() {
   const contact = diskAudit(sheet),
     display = diskAudit(sheet, undefined, true)
   const railMargin = Math.min(...sequence.map((q) => q.sx - 5 - railMin))
+  const { rows, summary } = auditSideSeal(sheet)
+  const displaySeal = auditSideSeal(sheet, true).summary
+  if (JSON.stringify(summary) !== JSON.stringify(proof)) throw Error('stale B07 lip travel')
+  writeFileSync(
+    '.work/line/B07-lip.csv',
+    [
+      'k,sz_mm,left_min_mm,left_max_mm,right_min_mm,right_max_mm',
+      ...rows.map(({ k, sz, values }) => [k, sz, ...values].join(',')),
+    ].join('\n') + '\n',
+  )
   const report = {
+    seal: summary,
+    displaySeal,
     probe: sweepProbe(),
     railMargin,
     contact,

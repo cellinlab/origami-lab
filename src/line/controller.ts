@@ -1,3 +1,6 @@
+import seal from './sideSeal.json' with { type: 'json' }
+import { boot } from './sideSeal.ts'
+import data from './preform.json' with { type: 'json' }
 // Offline sequencer. Preview time is a dimensionless playback clock scaled
 // in ms. No pin numbers, actuator timing or motion commands are generated.
 import { path, last, previewDelta, formStart, gatherStart, d, type Stop } from './cycle.ts'
@@ -27,8 +30,10 @@ export type Request = {
   at: number
   signal: string
   fault: string
+  lip?: { min: number; max: number; travel: number }
   probe?: { um: number; upper: number; lower: number; next: number; limit: number }
 }
+export const precheck = formStart + 4
 function compile() {
   const list: Request[] = []
   function add(at: number, signal: string, fault: string) {
@@ -38,6 +43,7 @@ function compile() {
     if (!Number.isInteger(bay) || bay < 0 || bay > 2) throw Error('gate between stations')
     list.push({
       at,
+      ...(at === precheck ? { lip: { min: seal.min, max: seal.max, travel: boot.travel } } : {}),
       signal,
       fault,
       id: 'ABC'[bay] + '-' + at + '-' + (list.at(-1)?.at === at ? 2 : 1),
@@ -52,6 +58,7 @@ function compile() {
   add(last, '空托盘回到 A 站', '托盘未归位')
   return list
 }
+if (seal.hash !== data.hash || seal.depth !== boot.depth) throw Error('stale B07 lip data')
 export const requests = compile()
 export const scanMs = 20,
   timeoutMs = 1000
@@ -62,6 +69,14 @@ export type Course = {
   finish?: () => { pass: boolean; offset: number; gap: number | null }
 }
 export const commissioning: Course = { gates: requests, times: duration }
+export function setLipTravel(course: Course, travel: number): Course {
+  if (!Number.isFinite(travel) || travel <= 0 || travel > boot.shoulder)
+    throw RangeError('lip travel')
+  return {
+    ...course,
+    gates: course.gates.map((g) => (g.lip ? { ...g, lip: { ...g.lip, travel } } : g)),
+  }
+}
 export type Entry = Request & {
   result: 'ack' | 'timeout' | 'reject'
   ms: number
@@ -138,7 +153,10 @@ export function advanceRun(
     s.log = [...s.log, { ...gate, result: ok ? 'ack' : 'timeout', ms: s.wait }]
     // Check the predicted load of the *next* advance before enabling it.
     // A positive simulated acknowledgement cannot override this guard.
-    if (ok && gate.probe && gate.probe.next > gate.probe.limit) {
+    if (ok && gate.lip && (!(gate.lip.min > 0) || !(gate.lip.max <= gate.lip.travel))) {
+      s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '侧吸唇行程不足' }
+      s.phase = 'tripped'
+    } else if (ok && gate.probe && gate.probe.next > gate.probe.limit) {
       s.log[s.log.length - 1] = { ...s.log.at(-1)!, result: 'reject', fault: '下一档将超过限力' }
       s.phase = 'tripped'
     } else if (!ok) s.phase = 'tripped'
@@ -148,6 +166,20 @@ export function advanceRun(
     }
   }
   return s
+}
+// Replay the actual upstream gates, stopping at the last one before the
+// selected lip pose. No shortcut can override a timeout or local reject.
+export function atLip(course: Course, missing = '', k = seal.high) {
+  if (!Number.isInteger(k) || k < 0 || k > data.peak) throw RangeError('lip pose')
+  const gates = course.gates.filter((g) => g.at <= formStart + 6 + k)
+  const run = advanceRun(initial(), 1e6, virtualInput(missing, course), {
+    times: course.times,
+    gates,
+  })
+  if (run.phase !== 'done') return run
+  run.phase = 'moving'
+  const dt = course.times.slice(run.pos, formStart + 6 + k).reduce((sum, t) => sum + t, 0)
+  return advanceRun(run, dt, virtualInput(missing, course), course)
 }
 export function currentRequest(s: Run, { gates }: Course = commissioning) {
   return s.phase === 'tripped' ? gates[s.log.length - 1] : gates[s.log.length]
@@ -164,7 +196,8 @@ export function logCSV(run: Run, course: Course = commissioning) {
       'virtual_input,node,stock,check,missing_feedback,result,preview_wait_ms' +
         (course.finish
           ? ',edge_mm,air_mm,upper_travel_um,upper_delta_mN,lower_delta_mN,next_delta_mN,limit_mN'
-          : ''),
+          : '') +
+        ',lip_min_mm,lip_max_mm,lip_travel_mm',
       ...run.log.map((e) =>
         [
           e.id,
@@ -185,6 +218,9 @@ export function logCSV(run: Run, course: Course = commissioning) {
                 e.probe?.limit,
               ]
             : []),
+          e.lip?.min,
+          e.lip?.max,
+          e.lip?.travel,
         ].join(','),
       ),
     ].join('\r\n') + '\r\n'

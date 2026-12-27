@@ -1,3 +1,5 @@
+import { contactRing, skirt, outline } from './sideSeal.ts'
+import { open } from './preform.ts'
 import { takeRig, carried } from './take.ts'
 import { rimBinding } from './reversePath.ts'
 import { bridge, installedWorld, closingStop } from './bridge.ts'
@@ -122,6 +124,24 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     scene.add(cup)
     return { cup, name, p }
   })
+  const skirts = (['left', 'right'] as const).map((hand) => {
+    const n = outline[hand].length
+    const g = new T.BufferGeometry()
+    const coords = new T.BufferAttribute(new Float32Array(n * 9), 3)
+    g.setAttribute('position', coords)
+    const tri: number[] = []
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < 2; j++) {
+        const u = 3 * i + j,
+          v = 3 * ((i + 1) % n) + j
+        tri.push(u, v, u + 1, u + 1, v, v + 1)
+      }
+    g.setIndex(tri)
+    const obj = new T.Mesh(g, new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.65 }))
+    obj.frustumCulled = false
+    scene.add(obj)
+    return { hand, coords, obj }
+  })
   // A dimension overlay, not a tie between the edges. The white mark
   // is the X=0 datum at the current Y,Z of the symmetric edge pair.
   const bar = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()])
@@ -164,6 +184,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     afterForm = false,
     retain = false,
     closing?: number,
+    closeUp = false,
   ) {
     const at = t ?? (afterForm ? formLast : 0)
     const q = formAt(at, failure)
@@ -193,7 +214,7 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       f = u % 1
     const a = sheet.skin(l.k, l.reverseK, l.curlK),
       b = sheet.skin(r.k, r.reverseK, r.curlK)
-    measure.visible = mesh.visible && (q.step === 7 || closing !== undefined)
+    measure.visible = !closeUp && mesh.visible && (q.step === 7 || closing !== undefined)
     for (const p of dots) p.visible = measure.visible
     if (measure.visible) {
       const value = (i: 0 | 1 | 2) =>
@@ -254,8 +275,21 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
       pos.needsUpdate = true
       geo.computeVertexNormals()
     }
+    const frontSeal = t !== undefined && t >= 4 && t <= open + 8 && closing === undefined
+    for (const { hand, coords, obj } of skirts) {
+      obj.visible = frontSeal
+      if (!frontSeal) continue
+      const ring = contactRing(hand, a, b, f)
+      skirt(hand, ring, q.sx, q.sy, q.sz).forEach((row, i) =>
+        row.forEach((v, j) => coords.setXYZ(3 * i + j, v.x, v.y, v.z)),
+      )
+      coords.needsUpdate = true
+      obj.geometry.computeVertexNormals()
+      obj.material.color.set(sideFault ? 0xbe4921 : q.sides ? 0x00836b : 0x25383a)
+    }
     for (const { cup, name, p } of cups) {
       cup.visible = t !== undefined || (name !== 'crown' && name !== 'lower')
+      if (frontSeal && (name === 'right' || name === 'left')) cup.visible = false
       if (!cup.visible) continue
       if (name === 'frontSeat' || name === 'rearSeat') {
         cup.position.x = q.cart
@@ -357,7 +391,13 @@ export function formScene(scene: T.Scene, create: (p: Part) => T.Mesh, sheet: Fo
     dispose() {
       assembly.forEach((o) => o?.geometry.dispose())
       nodes.forEach((o) => o.geometry.dispose())
-      for (const ob of [mesh, measure, ...dots, ...cups.map((x) => x.cup)]) {
+      for (const ob of [
+        mesh,
+        measure,
+        ...dots,
+        ...skirts.map((s) => s.obj),
+        ...cups.map((x) => x.cup),
+      ]) {
         ob.geometry.dispose()
         ob.material.dispose()
       }
