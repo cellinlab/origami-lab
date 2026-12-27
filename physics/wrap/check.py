@@ -8,7 +8,12 @@ import numpy as np
 
 
 def check(index):
-    data = (Path(".work/wrap") / f"{index}.grid").read_bytes()
+    source = (
+        Path(".work/feed/sleeve.grid")
+        if index == "feed"
+        else Path(".work/wrap") / f"{index}.grid"
+    )
+    data = source.read_bytes()
     n, m, count = map(int, np.frombuffer(data, "<u4", 3))
     faces = np.asfortranarray(
         np.frombuffer(data, "<u4", m * 3, 12).reshape(-1, 3), dtype=np.int32
@@ -58,4 +63,4 @@ def check(index):
 
 
 for arg in sys.argv[1:] or range(5):
-    check(int(arg))
+    check(arg if arg == "feed" else int(arg))

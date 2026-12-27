@@ -213,6 +213,7 @@ export function WrapView() {
               ))}
             </div>
           )}
+          {neck && <a href="?mode=feed">比较纸层锁定和沿纸面错动</a>}
           <h3>折到了哪里？</h3>
           {neck && (
             <div className="body-line">

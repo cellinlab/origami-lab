@@ -1,0 +1,26 @@
+{
+  "registeredArea": 9.67803692172983,
+  "finalSectorMargin": 0.002988577913971266,
+  "hash": "a8549fd84d1e5ff5d5f44904614322f0943e25f320eae7da7c0c3b10736f5bc2",
+  "pitch": 0.084,
+  "width": 18.35,
+  "ramp": 1.1,
+  "maxShift": 0.31446579603987196,
+  "gradient": 0.06616186853590764,
+  "materialArea": 3109.8848099493953,
+  "oldArea": 134.62717404745513,
+  "sweptBound": 153.0051157957153,
+  "flat": {
+    "triangles": 12800,
+    "depth": 0,
+    "margin": 0.00014906256747961727
+  },
+  "midReturn": {
+    "triangles": 12800,
+    "depth": 4,
+    "margin": 1.1220770708128547e-05
+  },
+  "limit": 0.02,
+  "lockedMid": 0.05033396404116617,
+  "returnSurface": 0.8452380952380951
+}

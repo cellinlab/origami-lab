@@ -30,7 +30,7 @@ function develop(y: number) {
 const x0 = develop(0)[3][0]
 const offsets = develop(x0 / (x0 - develop(1)[3][0]))
 export type Base = { a: number; b: number; z: number }
-export function neck(pitch: number) {
+export function neck(pitch: number, extended = false) {
   if (!(pitch >= 0.08 && pitch <= 0.27)) throw RangeError('neck pitch')
   const q = offsets.map((p) => p.map((v) => v * pitch))
   const pivotX = -altitude[0] * pitch,
@@ -46,7 +46,8 @@ export function neck(pitch: number) {
   // Positive material angles start at the corner bisector. The second
   // half mirrors z but retains the *same* through-thickness coordinate.
   function ring(r: number) {
-    if (!(r >= bore && r <= end)) throw RangeError('paper radius')
+    if (!(extended && pitch <= 0.1 ? r >= 2.98 && r <= 63.01 : r >= bore && r <= end))
+      throw RangeError('paper radius')
     const cuts = [0]
     for (let j = 0; j < 4; j++) {
       cuts.push(
@@ -92,7 +93,7 @@ export function neck(pitch: number) {
     }
     return { cuts, at }
   }
-  return { pitch, q, ring, pivotX, pivotY }
+  return { pitch, q, ring, pivotX, pivotY, base }
 }
 
 // Fixed material width, progressively increasing curvature. A shift

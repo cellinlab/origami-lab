@@ -1,69 +1,12 @@
-import {
-  AmbientLight,
-  Box3,
-  BufferGeometry,
-  Color,
-  DirectionalLight,
-  Float32BufferAttribute,
-  Mesh,
-  MeshStandardMaterial,
-  OrthographicCamera,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
+import { rig } from './rig.ts'
 import { cases, display, ticks } from './wrapMesh.ts'
 
 export function wrapScene(host: HTMLElement) {
-  const scene = new Scene(),
-    camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000)
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio))
-  const canvas = renderer.domElement
-  canvas.setAttribute('aria-label', '带厚度的纸片，拖动旋转、滚轮缩放')
-  host.append(canvas)
-  const controls = new OrbitControls(camera, canvas)
-  controls.minZoom = 0.4
-  controls.maxZoom = 100
-  controls.enablePan = false
-  const material = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.94,
-    flatShading: true,
-  })
-  const mesh = new Mesh(new BufferGeometry(), material)
-  mesh.frustumCulled = false
-  const main = new DirectionalLight(0xfffcf4, 2.1),
-    fill = new DirectionalLight(0xfffbf3, 1.5)
-  main.position.set(70, -30, 120)
-  fill.position.set(-88, 40, -110)
-  scene.add(mesh, main, fill, new AmbientLight(0xffffff, 1.65))
-  const draw = () => renderer.render(scene, camera)
-  controls.addEventListener('change', draw)
+  const { mesh, camera, controls, center, draw, recenter, fit, dispose } = rig(host)
   let index = -1,
     grid: ReturnType<typeof display>,
-    k = 0,
-    extent = 1
-  function size() {
-    const w = host.clientWidth,
-      h = host.clientHeight
-    if (!(w * h)) return
-    const s = extent / Math.min(w, h)
-    Object.assign(camera, { left: -w * s, right: w * s, top: h * s, bottom: -h * s })
-    camera.updateProjectionMatrix()
-    renderer.setSize(w, h)
-    draw()
-  }
-  const observer = new ResizeObserver(size)
-  observer.observe(host)
-  const center = new Vector3()
-  function recenter() {
-    const next = center
-    camera.position.add(next).sub(controls.target)
-    controls.target.copy(next)
-    controls.update()
-  }
+    k = 0
   function reset(mode: 'front' | 'side') {
     const neck = cases[index].step === 17
     camera.zoom = 1
@@ -105,22 +48,14 @@ export function wrapScene(host: HTMLElement) {
     pos.needsUpdate = true
     const box = new Box3().setFromArray(data)
     box.getCenter(center)
-    extent = box.getSize(new Vector3()).length() * 0.57
+    const extent = box.getSize(new Vector3()).length() * 0.57
     recenter()
     if (fresh) reset('front')
-    size()
+    fit(extent)
   }
   return {
     reset,
     update,
-    dispose() {
-      controls.removeEventListener('change', draw)
-      observer.disconnect()
-      controls.dispose()
-      mesh.geometry.dispose()
-      material.dispose()
-      renderer.dispose()
-      canvas.remove()
-    },
+    dispose,
   }
 }

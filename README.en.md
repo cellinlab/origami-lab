@@ -30,6 +30,8 @@ Open `?mode=petal` for the [whole-sheet trial](specs/PETAL.md). Select 侧看 an
 
 ### Test the petal and the beak in cross-section
 
+Open `?mode=feed` for the [step 17 slip comparison](specs/FEED.md). Choose 层序 to inspect the eight layers and 放大标记 to follow a material point. Allowing tangential motion reduces the peak mid-surface strain from 5.03% to at most 2% on this crop. The registered region keeps its sector order. Continuous collision checks clear 60 intervals. **The precrease stays open** with an 11.75 mm difference in spine heights. The tightest pre-existing return requires 84.52% outer strain at constant thickness.
+
 Open `?mode=wrap&step=17&cut=1` to trace [one sheet through seven rounded returns](specs/WRAP.md). Drag the slider for the 3D precrease. Three settings achieve the 180° turn with excessive stretch. The wider bend turns the spine by only 14.43°. Switch to `?mode=wrap&step=9` for both halves of the lifted front panel. All five local trials pass collision checks over 300 intervals. The surrounding sheet is absent.
 
 Open `?mode=corner&step=9` or `?mode=corner&step=17` to [track two corners from the step 6 surface](specs/CORNER.md). Both crops pass local strain and collision checks across 771 synchronized intervals. The beak precrease falls short and none of the 441 probe rays near the tip capture all eight sectors. The paper between the two crops is absent.

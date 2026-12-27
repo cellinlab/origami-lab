@@ -6,7 +6,22 @@ import './physics/inspector.css'
 
 const root = createRoot(document.getElementById('root')!)
 const mode = new URLSearchParams(location.search).get('mode')
-if (mode === 'wrap') {
+if (mode === 'feed') {
+  root.render(<p role="status">正在核对原纸坐标…</p>)
+  import('./physics/FeedView.tsx')
+    .then(async ({ loadFeed, FeedView }) => {
+      const data = await loadFeed()
+      root.render(<FeedView data={data} />)
+    })
+    .catch((error) => {
+      console.error(error)
+      root.render(
+        <p role="alert">
+          原纸数据无法验证，请使用本机地址或 HTTPS。<a href="?mode=wrap&step=17">返回折边实验</a>
+        </p>,
+      )
+    })
+} else if (mode === 'wrap') {
   import('./physics/WrapView.tsx').then(({ WrapView }) => root.render(<WrapView />))
 } else if (mode === 'petal') {
   root.render(<p role="status">正在核对整纸运动数据…</p>)
