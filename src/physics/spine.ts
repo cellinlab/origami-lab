@@ -15,7 +15,7 @@ const offset = 0.04,
 function moment(t: number) {
   return t < 0.001 ? t ** 3 * (1 / 3 - (t * t) / 30 + t ** 4 / 840) : sin(t) - t * cos(t)
 }
-export function spine(h: number, band: Band = movingBand) {
+export function spine(h: number, band: Band = movingBand, reform = false) {
   const { radius: R, width: core } = band
   if (!(h >= 0 && h <= PI / 2)) throw RangeError('spine angle')
   const co = cos(h),
@@ -43,7 +43,17 @@ export function spine(h: number, band: Band = movingBand) {
       Cl = wl * (sign + offset) * corr
     const W = core - bot * C,
       Wl = -bot * Cl
-    return { W, C, Cl, Wl }
+    if (!reform) return { W, C, Cl, Wl }
+    // A compact crown correction, zero slope at both ends. Apply it
+    // after solving W so the developed widths in the far field stay put.
+    const a = max(-1, min(1, (l + 1.2) / 2.9))
+    const amplitude = 0.77 / (1 - ((1.2 - 0.3) / 2.9) ** 2) ** 2
+    return {
+      W,
+      C: C - amplitude * corr * (1 - a * a) ** 2,
+      Cl: Cl + (4 * amplitude * corr * a * (1 - a * a)) / 2.9,
+      Wl,
+    }
   }
   // Signed distance to the oblique crease, before the fillet.
   function transverse(U: number, l: number) {
@@ -73,11 +83,19 @@ export function spine(h: number, band: Band = movingBand) {
       cp = cos(phi)
     const E = R * (g * d + k - cp) + extra * sp
     const F = R * sp + extra * cp - k * b + offset * corr
-    const H = sin((min(1, u / W) * PI) / 2)
+    // Preserve the full height on the tip. The derivative of the
+    // transition also enters the carrier normal at nonzero depth.
+    const rootLift = reform ? 0.75 : 1
+    const span = 3.3 - 0.25
+    const q = max(0, min(1, (l - 0.25) / span))
+    const lift = rootLift + (1 - rootLift) * q * q * (3 - 2 * q)
+    const rate = ((1 - rootLift) * 6 * q * (1 - q)) / span
+    const shape = sin((min(1, u / W) * PI) / 2)
+    const H = lift * shape
     const z = r * xu + co * tail - jd * H * (F - C)
     const y = cn * l + sn * x + jz * F
-    const Hu = u > W ? 0 : (cos(((u / W) * PI) / 2) * PI) / (2 * W)
-    const Hl = (-Hu * u * Wl) / W,
+    const Hu = u > W ? 0 : (lift * (cos(((u / W) * PI) / 2) * PI)) / (2 * W)
+    const Hl = (-Hu * u * Wl) / W + rate * shape,
       rl = Wl / h
     const xl = rl * (1 - zu - a * xu),
       zl = rl * (xu - a * zu)

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react'
 import { history, type Stage } from './warp.ts'
 import { trials, release, necessaryDeviation } from './warpLaw.ts'
-import { middleChord, watch, markSection, envelope } from './warpProbe.ts'
+import { reform, digest, type Reform } from './reform.ts'
+import { verifyHash } from './playback.ts'
+import report from './feed.json' with { type: 'json' }
+import { type Gauge, materialLine, middleChord, watch, markSection, envelope } from './warpProbe.ts'
 import { locate } from './warpScan.ts'
 import { warpMesh } from './warpMesh.ts'
 import { warpScene } from './warpScene.ts'
@@ -69,14 +72,27 @@ function initialFrame() {
   const k = Number(value)
   return value && Number.isInteger(k) && k >= 0 && k <= finish ? k : finish
 }
-export function WarpView() {
-  const lab = useMemo(() => warpMesh(), [])
+export async function loadReform() {
+  async function read(name: string, hash: string) {
+    const res = await fetch('./physics/' + name + '.bin')
+    if (!res.ok) throw Error('missing ' + name + ' field')
+    const buf = await res.arrayBuffer()
+    await verifyHash(buf, hash)
+    return buf
+  }
+  return reform(...(await Promise.all([read('feed', report.hash), read('reform', digest)])))
+}
+export function WarpView({ flow }: { flow?: Reform }) {
+  const lab = useMemo(() => warpMesh(flow), [flow])
   const lines = useMemo(() => [station(lab, false), station(lab, true)], [lab])
   const host = useRef<HTMLDivElement>(null),
     view = useRef<ReturnType<typeof warpScene> | null>(null)
   const [k, set] = useState(initialFrame),
     [run, toggle] = useState(false)
-  const [length, size] = useState<1 | 5>(5)
+  const [gauge, size] = useState<Gauge>(() => {
+    const value = new URLSearchParams(location.search).get('length')
+    return value === 'cross' || value === 'rim' ? value : value === '1' ? 1 : 5
+  })
   const [mode, look] = useState(
       new URLSearchParams(location.search).get('ruler') === '1'
         ? 5
@@ -88,15 +104,20 @@ export function WarpView() {
   const [probe, pick] = useState(63),
     [mark, select] = useState(0)
   const stock = trials[Math.max(0, id - 1)]
-  const stages = useMemo(() => history(stock), [stock])
+  const stages = useMemo(() => history(stock, flow), [stock, flow])
   const active = id !== 0,
     stage = stages[k]
-  const chord = useMemo(() => middleChord(stage, length, active), [stage, length, active])
-  const firstOver = useMemo(
-    () => stages.findIndex((s, i) => i >= opened && middleChord(s, length, active).excess > 0),
-    [stages, length, active],
+  const chord = useMemo(() => middleChord(stage, gauge, active), [stage, gauge, active])
+  const curve = useMemo(() => materialLine(stage, gauge, active), [stage, gauge, active])
+  const control = useMemo(
+    () => (flow ? materialLine({ ...stage, flow: undefined }, gauge, active) : null),
+    [stage, gauge, active, flow],
   )
-  const measure = (l: 1 | 5, t = k) => {
+  const firstOver = useMemo(
+    () => stages.findIndex((s, i) => i >= opened && middleChord(s, gauge, active).excess > 0),
+    [stages, gauge, active],
+  )
+  const measure = (l: Gauge, t = k) => {
     toggle(false)
     set(t)
     size(l)
@@ -147,8 +168,9 @@ export function WarpView() {
         mode,
         line,
         sample?.marker,
+        curve.points,
       ),
-    [k, data, mode, line, sample, chord],
+    [k, data, mode, line, sample, chord, curve],
   )
   useEffect(() => {
     if (!run) return
@@ -221,7 +243,7 @@ export function WarpView() {
               {k === stop[0] ? '' : '进行中 · '}
               {stop[1]} ·{' '}
               {mode === 5
-                ? '白点在纸张中面 · 紫线量两点直线距离'
+                ? '白点在纸张中面 · 紫色为直线，橙色沿纸面'
                 : mode === 3
                   ? '紫线穿过的截面 · 仅显示两面轮廓'
                   : '拖动旋转，滚轮缩放 · 白点为材料标记'}
@@ -256,9 +278,13 @@ export function WarpView() {
         </div>
         <div role="complementary" className="body-readings">
           <h2>
-            纸内剪切 <span>72 μm · 颈部裁片</span>
+            {flow ? '内翻时的纸长' : '纸内剪切'} <span>72 μm · 颈部裁片</span>
           </h2>
-          <p>同一片纸从平展到内翻。比较旧折痕内的错动，观察材料线怎样倾斜。</p>
+          <p>
+            {flow
+              ? '预折时允许纸面移动，内翻时减小抬升。七道旧折痕仍有过度变形。'
+              : '同一片纸从平展到内翻。比较旧折痕内的错动，观察材料线怎样倾斜。'}
+          </p>
           <div className="cut-times">
             {stocks.map((name, i) => (
               <button
@@ -305,22 +331,39 @@ export function WarpView() {
           </div>
           <section className="warp-chord">
             <div>
-              <b>中面点距</b>
-              {([5, 1] as const).map((l) => (
-                <button
-                  key={l}
-                  aria-pressed={mode === 5 && length === l}
-                  onClick={() => measure(l)}
-                >
-                  原长 {l} mm
+              <b>中面材料线</b>
+              <small>2% 试算上限 {chord.limit.toFixed(2)} mm</small>
+            </div>
+            <div>
+              {([5, 1, 'rim', 'cross'] as const).map((l) => (
+                <button key={l} aria-pressed={mode === 5 && gauge === l} onClick={() => measure(l)}>
+                  {l === 'cross' ? '复查 1 mm' : l === 'rim' ? '外侧 1 mm' : l + ' mm'}
                 </button>
               ))}
             </div>
             <div>
+              <span>两端直线</span>
               <strong className={chord.excess ? 'body-risk' : ''}>
                 {chord.distance.toFixed(4)} mm
               </strong>
-              <span>试算上限 {chord.limit.toFixed(2)} mm</span>
+            </div>
+            <div>
+              <span>沿纸面 · 128 段</span>
+              <strong className={curve.total > chord.limit ? 'body-risk' : ''}>
+                {curve.total.toFixed(4)} mm
+              </strong>
+            </div>
+            {control && (
+              <div>
+                <span>原路径沿纸面</span>
+                <b>{control.total.toFixed(4)} mm</b>
+              </div>
+            )}
+            <div>
+              <span>分段最大伸长</span>
+              <b className={curve.peak > 1.02 ? 'body-risk' : ''}>
+                {(Math.max(0, curve.peak - 1) * 100).toFixed(2)}%
+              </b>
             </div>
             {chord.excess > 0 ? (
               <p>
@@ -328,15 +371,28 @@ export function WarpView() {
                 {(1000 * chord.excess).toFixed(1)} μm。
               </p>
             ) : (
-              <p>这两点未超限。直线距离短，无法排除两点之间有局部拉伸。</p>
+              <p>
+                {curve.peak > 1.02
+                  ? '两端距离未超限，但沿纸面至少有一段拉伸超过 2%。'
+                  : gauge !== 'cross' && flow && k === finish
+                    ? '这段折线未检出超限。选「复查 1 mm」查看另一处拉伸。'
+                    : '折线长度是实际线长的下界，不能排除局部拉伸。'}
+              </p>
             )}
             <div>
-              <button onClick={() => measure(length, opened)}>开缝</button>
+              <button onClick={() => measure(gauge, 324)}>预折</button>
+              <button onClick={() => measure(gauge, opened)}>开缝</button>
               {firstOver >= 0 && (
-                <button onClick={() => measure(length, firstOver)}>内翻首个超限帧</button>
+                <button onClick={() => measure(gauge, firstOver)}>内翻点距超限起点</button>
               )}
-              <button onClick={() => measure(length, finish)}>内翻终点</button>
+              <button onClick={() => measure(gauge, finish)}>内翻终点</button>
             </div>
+            <a
+              className="flow-switch"
+              href={'?mode=warp&ruler=1&frame=' + k + '&length=' + gauge + (flow ? '' : '&flow=1')}
+            >
+              {flow ? '对照原路径' : '试用新路径'} →
+            </a>
           </section>
           <div className="warp-choice">
             <strong>正面折痕截面</strong>

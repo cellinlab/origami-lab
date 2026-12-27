@@ -117,12 +117,36 @@ export function markSection(stage: Stage, active: boolean, index: number) {
 
 // Material segments entirely inside the annular sector. Their straight
 // chords bound the material length from below even if the interior bends.
-export function middleChord(stage: Stage, length: 1 | 5, active = true) {
-  const x = length === 5 ? 21 : 20.1
-  const y = length === 5 ? -2.5 : -2.9
+export type Gauge = 1 | 5 | 'rim' | 'cross'
+function segment(gauge: Gauge) {
+  if (gauge === 'cross') return { x: 15, y: 3.6, length: 1 }
+  if (gauge === 'rim') return { x: 21, y: -4, length: 1 }
+  return { x: gauge === 5 ? 21 : 20.1, y: gauge === 5 ? -2.5 : -2.9, length: gauge }
+}
+export function middleChord(stage: Stage, gauge: Gauge, active = true) {
+  const { x, y, length } = segment(gauge)
   const map = fieldAt(stage)
   const ends = [y, y + length].map((v) => vector(map({ x, y: v, z: 0 }, active)))
   const distance = ends[0].distanceTo(ends[1])
   const limit = length * 1.02
   return { length, ends, distance, limit, excess: Math.max(0, distance - limit) }
+}
+
+// Connecting *interior* marks yields a stronger lower bound than the
+// endpoint chord. The sum cannot exceed the true material curve length.
+export function materialLine(stage: Stage, gauge: Gauge, active = true, parts = 128) {
+  if (!Number.isInteger(parts) || parts < 1) throw RangeError('material subdivisions')
+  const map = fieldAt(stage)
+  const { x, y, length } = segment(gauge)
+  const points = Array.from({ length: parts + 1 }, (_, i) =>
+    vector(map({ x, y: y + (length * i) / parts, z: 0 }, active)),
+  )
+  let total = 0,
+    peak = 0
+  for (let i = 1; i < points.length; i++) {
+    const d = points[i].distanceTo(points[i - 1])
+    peak = Math.max(peak, d)
+    total += d
+  }
+  return { points, total, peak: (peak * parts) / length }
 }

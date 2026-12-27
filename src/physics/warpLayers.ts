@@ -16,6 +16,12 @@ export function station(mesh: Lab, end: boolean) {
         b = points[j]
       points.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 })
     }
+  // Test both the old material arm and the actual arm after transport.
+  const movedArm = (i: number) => {
+    const p = fine!.rows[i]
+    const q = mesh.finalShift?.(p[0], p[1])
+    return spinePlane.transverse(q ? [q[0], q[1], p[2]] : p)
+  }
   const c = Math.hypot(1, billSlope)
   const [A, B] = spineStation
   const min = end ? A - 0.05 : c * 0.1,
@@ -40,7 +46,7 @@ export function station(mesh: Lab, end: boolean) {
     shortlist.push([x, y, z])
   }
   function line(a: number, b: number) {
-    type Hit = { depth: number; det: number; arm: number; source: Point }
+    type Hit = { depth: number; det: number; arm: number; after: number; source: Point }
     const hits: Hit[] = []
     const shared = new Map<string, Hit[]>()
     let regular = true
@@ -71,6 +77,7 @@ export function station(mesh: Lab, end: boolean) {
         depth: mix(p[i + 2], p[j + 2], p[k + 2]),
         det,
         arm,
+        after: fine && mesh.finalShift ? mix(movedArm(x), movedArm(y), movedArm(z)) : arm,
         source: { x: raw('x'), y: raw('y'), z: raw('z') },
       }
       if (margin > 1e-10) hits.push(hit)
@@ -116,9 +123,10 @@ export function classify(lines: ReturnType<typeof station>, stage: Stage, active
       return 5 + Math.floor((16 * Math.atan2(y, x)) / Math.PI)
     })
     for (let i = 0; i < hits.length; i++) {
-      const { depth, det, arm } = hits[i]
+      const { depth, det, arm, after } = hits[i]
       if (det * (i % 2 ? 1 : -1) <= 0 || (i && depth <= hits[i - 1].depth)) valid = false
-      if (end && arm * (i >= 8 && i < 24 ? 1 : -1) <= (spinePlane.radius * Math.PI) / 2)
+      const sign = i >= 8 && i < 24 ? 1 : -1
+      if (end && Math.min(arm * sign, after * sign) <= (spinePlane.radius * Math.PI) / 2)
         valid = false
       if (i % 2 === 0) {
         if (i) gap = Math.min(gap, depth - hits[i - 1].depth)

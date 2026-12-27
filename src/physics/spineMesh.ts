@@ -8,6 +8,7 @@ const open = assembly(openStep).at
 
 type BasePoint = { x: number; y: number; z: number }
 type MapPoint = ReturnType<typeof spine>['map']
+export type WrapMap = (step: number) => MapPoint
 function difference(a: Local, b: Local): Local {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -65,6 +66,7 @@ export function spineMesh(
   fine = true,
   band: Band = movingBand,
   thickness = gauge,
+  wrap?: WrapMap,
 ) {
   if (!(thickness > 0 && Number.isFinite(thickness))) throw RangeError('paper thickness')
   // Keep the inherited in-plane material labels. Rebuild the two skins
@@ -96,7 +98,7 @@ export function spineMesh(
     frame(i: number) {
       if (!Number.isInteger(i) || i < 0 || i > increments) throw RangeError('spine frame')
       if (!i) return init.slice()
-      const { map } = spine(inclination(i), band)
+      const map = wrap ? wrap(i) : spine(inclination(i), band).map
       const out = new Float32Array(init.length)
       for (let j = 0; j < samples.length; j++)
         out.set(project(...transport(map, samples[j], thickness)), 3 * j)

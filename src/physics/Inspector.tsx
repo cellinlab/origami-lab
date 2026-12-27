@@ -87,8 +87,8 @@ export function Inspector({
             </a>
           )}
           {step === 17 && (
-            <a className="body-link" href="?mode=warp&ruler=1">
-              第 17 步内翻时，中面两点相距多远？ →
+            <a className="body-link" href="?mode=warp&ruler=1&flow=1">
+              第 17 步内翻时，纸面拉长了多少？ →
             </a>
           )}
           {step === 9 && (

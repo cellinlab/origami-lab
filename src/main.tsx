@@ -40,7 +40,20 @@ if (mode === 'feed' || mode === 'sequence') {
   import('./physics/RegisterView.tsx').then(({ RegisterView }) => root.render(<RegisterView />))
 } else if (mode === 'warp') {
   root.render(<p role="status">正在生成 72 μm 纸角和测线…</p>)
-  import('./physics/WarpView.tsx').then(({ WarpView }) => root.render(<WarpView />))
+  import('./physics/WarpView.tsx')
+    .then(async ({ WarpView, loadReform }) => {
+      const flow =
+        new URLSearchParams(location.search).get('flow') === '1' ? await loadReform() : undefined
+      root.render(<WarpView flow={flow} />)
+    })
+    .catch((error) => {
+      console.error(error)
+      root.render(
+        <p role="alert">
+          未能校验内翻数据。请通过本机地址或 HTTPS 重新打开。<a href="?mode=warp">查看原路径</a>
+        </p>,
+      )
+    })
 } else if (mode === 'guide') {
   import('./physics/GuideView.tsx').then(({ GuideView }) => root.render(<GuideView />))
 } else if (mode === 'roll') {

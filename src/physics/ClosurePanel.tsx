@@ -99,7 +99,7 @@ export function ClosurePanel({
       </div>
       <div className="corner-links">
         <a href="?mode=kami">回看整纸提角</a>
-        <a href="?mode=warp&ruler=1">第 17 步裁片 →</a>
+        <a href="?mode=warp&ruler=1&flow=1">第 17 步裁片 →</a>
       </div>
     </>
   )

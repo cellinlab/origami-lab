@@ -17,7 +17,7 @@ import { station, classify, slice } from '../src/physics/warpLayers.ts'
 import { tuckPose } from '../src/physics/tuckMesh.ts'
 
 const close = (x: number, y: number, e = 1e-10) => assert(Math.abs(x - y) < e, `${x} != ${y}`)
-const histories = trials.map(history)
+const histories = trials.map((stock) => history(stock))
 const sample = histories[1][96].zones[5]
 test('energy, shear force, stiffness and fold moment from independent differentiation', () => {
   const { width, angle } = sample

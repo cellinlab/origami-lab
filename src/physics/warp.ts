@@ -1,3 +1,4 @@
+import type { Reform } from './reform.ts'
 import { assembly } from './sequence.ts'
 import { drive, knots } from './feed.ts'
 import { inclination, tuckPose, finish } from './tuckMesh.ts'
@@ -20,7 +21,7 @@ function bands(step: number) {
     ...plus.slice(1).map(({ nx, ny, lo, w, t }) => ({ nx, ny, lo, width: w, angle: t })),
   ]
 }
-export function history(stock: Stock) {
+export function history(stock: Stock, flow?: Reform) {
   let states: Result[] = []
   return Array.from({ length: finish + 1 }, (_, frame) => {
     const { part, step } = tuckPose(frame)
@@ -31,6 +32,7 @@ export function history(stock: Stock) {
     const update = part === 'first' || step === 0
     if (update) states = supports.map((b, i) => relax(b, stock, states[i]?.u ?? 0))
     return {
+      flow,
       frame,
       index,
       part,
@@ -79,12 +81,19 @@ export function relabel(stage: Stage, p: Point, inverse = false) {
 }
 export function fieldAt(stage: Stage) {
   const at = assembly(stage.index).at
-  const carrier = stage.part === 'tuck' ? spine(inclination(stage.step)) : null
+  const map =
+    stage.part === 'tuck'
+      ? (stage.flow?.wrap(stage.step) ?? spine(inclination(stage.step)).map)
+      : null
   const pre = stage.part === 'second' ? drive(stage.step / knots) : null
   return (p: Point, active = true) => {
-    const q = active ? relabel(stage, p) : p
-    if (carrier) {
-      const [x, y, z] = project(...transport(carrier.map, director(q), 2 * h))
+    // Move the material column first, then shear through its thickness.
+    // Suppressing shear leaves the common in-plane motion enabled.
+    const moved =
+      pre && stage.flow ? { ...stage.flow.slip.trace(p, stage.step / knots), z: p.z } : p
+    const q = active ? relabel(stage, moved) : moved
+    if (map) {
+      const [x, y, z] = project(...transport(map, director(q), 2 * h))
       return { x, y, z }
     }
     const v = at(q.x, q.y, q.z)

@@ -2,6 +2,7 @@ import { assembly, perTurn } from './sequence.ts'
 import { sequenceMesh } from './sequenceMesh.ts'
 import { drive, knots } from './feed.ts'
 import { kamiGauge } from './kami.ts'
+import type { Reform } from './reform.ts'
 import { spineMesh } from './spineMesh.ts'
 import { tuckPose, opened, finish } from './tuckMesh.ts'
 
@@ -41,12 +42,12 @@ export function warpStart(source = sequenceMesh()) {
     frame,
   }
 }
-export function warpMesh() {
+export function warpMesh(flow?: Reform) {
   const src = sequenceMesh(),
     start = warpStart(src)
   let end: ReturnType<typeof spineMesh> | undefined
   function refined() {
-    return (end ??= spineMesh(src, true, undefined, kamiGauge))
+    return (end ??= spineMesh(src, true, undefined, kamiGauge, flow?.wrap))
   }
   function frame(k: number) {
     const a = tuckPose(k)
@@ -60,5 +61,13 @@ export function warpMesh() {
       labels: null,
     }
   }
-  return { start, refined, columns: src.columns, frame, opened, finish }
+  return {
+    start,
+    refined,
+    finalShift: flow?.plane(60),
+    columns: src.columns,
+    frame,
+    opened,
+    finish,
+  }
 }

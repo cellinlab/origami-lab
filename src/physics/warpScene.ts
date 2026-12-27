@@ -54,6 +54,10 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     new BufferGeometry().setAttribute('position', trace),
     new LineBasicMaterial({ color: 0x6339be, transparent: true, depthTest: false }),
   )
+  const curve = new Line(
+    new BufferGeometry(),
+    new LineBasicMaterial({ color: 0xf34517, depthTest: false, transparent: true }),
+  )
   const dot = new Points(
     points,
     new PointsMaterial({ size: 10, color: 0x172c31, transparent: true, depthTest: false }),
@@ -67,7 +71,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     new BufferGeometry().setAttribute('position', hit),
     new PointsMaterial({ size: 10, color: 0xe51a51, transparent: true, depthTest: false }),
   )
-  ;[ray, dot, core, hot].forEach((v, i) => {
+  ;[ray, curve, dot, core, hot].forEach((v, i) => {
     v.renderOrder = i + 1
     v.frustumCulled = false
     v.scale.x = axialSign
@@ -98,6 +102,7 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     mode: number,
     line?: { a: number; b: number },
     peak?: Vector3,
+    path?: Vector3[],
   ) {
     if (view !== mode) aim(mode)
     if (frame !== k) {
@@ -114,7 +119,9 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
     marks.forEach((p, i) => p.toArray(samples.array, i * 3))
     samples.needsUpdate = true
     ray.visible = !!line || mode === 5
+    curve.visible = mode === 5 && !!path
     if (mode === 5) {
+      if (path) curve.geometry.setFromPoints(path)
       marks.forEach((p, i) => p.toArray(trace.array, i * 3))
       trace.needsUpdate = true
     } else if (line) {
@@ -185,6 +192,8 @@ export function warpScene(host: HTMLElement, lab: ReturnType<typeof warpMesh>) {
       contour.material.dispose()
       hot.geometry.dispose()
       hot.material.dispose()
+      curve.geometry.dispose()
+      curve.material.dispose()
       ray.geometry.dispose()
       points.dispose()
       ray.material.dispose()

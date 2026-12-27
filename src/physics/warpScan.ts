@@ -1,6 +1,7 @@
 // Material gradients in and near the seven old bends. This is a sampled
 // failure search, separate from the continuous collision tests on the skin.
 import { fieldAt, type Stage, relabel, type Point } from './warp.ts'
+import { knots } from './feed.ts'
 import { h } from './warpLaw.ts'
 import { strain } from './warpProbe.ts'
 type Worst = { frame: number; band: number; s: number; offset: number; z: number; p: Point }
@@ -29,7 +30,11 @@ export function scanBends(stages: Stage[], from: number, to: number, active = tr
             y = -l * b.nx + D * b.ny
           if (Math.hypot(x, y) > 62.95 || x < Math.abs(y)) continue
           for (const z of [-h, -h / 2, 0, h / 2, h]) {
-            const p = active ? relabel(stage, { x, y, z }, true) : { x, y, z },
+            const q = active ? relabel(stage, { x, y, z }, true) : { x, y, z },
+              p =
+                stage.flow && stage.part === 'second'
+                  ? { ...stage.flow.slip.materialAt(q, stage.step / knots), z }
+                  : q,
               r = strain(map, p, active)
             if (!Number.isFinite(r.low + r.high + r.lo + r.hi + r.det) || r.det <= 0)
               throw Error(JSON.stringify({ frame, band, s, offset, z, p, r }))

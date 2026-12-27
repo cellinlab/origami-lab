@@ -54,7 +54,7 @@ def bernstein(z, g, k, H, limit):
     return out
 
 
-def check_region(points, H, on_return, limit):
+def check_region(points, H, on_return, limit, half=HALF):
     count = len(points)
     margin = 1.0
     for depth in range(10):
@@ -79,7 +79,7 @@ def check_region(points, H, on_return, limit):
         kmin = curvature(np.maximum(abs(L), abs(R)))
         kmax = curvature(np.maximum(0, np.maximum(L, -R)))
         # At fixed g, (1-k*z*t)^2 is monotone in k*z on this domain.
-        offsets = [0] if on_return else [-HALF, HALF]
+        offsets = [0] if on_return else [-half, half]
         gap = np.minimum.reduce(
             [bernstein(z + a, g, k, H, limit) for a in offsets for k in [kmin, kmax]]
         )
@@ -118,7 +118,7 @@ def swept_area(x, tri, d, fold):
     return float(total)
 
 
-def check(blob, limit=0.02):
+def check(blob, limit=0.02, half=HALF):
     x, tri, ix = atlas()
     d = np.frombuffer(blob, dtype="<i4").reshape(x.shape) / 2**24
     side = ix[:, [0, -1]].ravel()
@@ -162,11 +162,11 @@ def check(blob, limit=0.02):
         "materialArea": float(area.sum()),
         "oldArea": float(area[old].sum()),
         "sweptBound": swept_area(x, tri, d, fold),
-        "flat": check_region(points[flat], H[:, flat], False, limit),
-        "midReturn": check_region(points[old], H[:, old], True, limit),
+        "flat": check_region(points[flat], H[:, flat], False, limit, half),
+        "midReturn": check_region(points[old], H[:, old], True, limit, half),
         "limit": limit,
         "lockedMid": float(locked),
-        "returnSurface": 2 * HALF / PITCH,
+        "returnSurface": 2 * half / PITCH,
     }
 
 

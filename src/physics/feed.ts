@@ -111,6 +111,24 @@ export function field(bytes: ArrayBuffer) {
   function label(i: number, t: number) {
     return { x: q[i].x - t * d[i].x, y: q[i].y - t * d[i].y }
   }
+  // Bound the entire sweep of each chart cell. All vertices move
+  // linearly in label space, so the two endpoint boxes suffice.
+  const bins = new Map<number, number[]>()
+  const key = (x: number, y: number) => x * 512 + y
+  for (let row = 0; row < rows; row++)
+    for (let j = 0; j < cols - 1; j++) {
+      const i = row * cols + j
+      const points = [i, i + 1, i + cols, i + cols + 1].flatMap((k) => [q[k], label(k, 1)])
+      const x = points.map((p) => p.x * 2),
+        y = points.map((p) => p.y * 2)
+      for (let a = Math.floor(Math.min(...x) - 1e-7); a <= Math.max(...x) + 1e-7; a++)
+        for (let b = Math.floor(Math.min(...y) - 1e-7); b <= Math.max(...y) + 1e-7; b++) {
+          const k = key(a, b)
+          const list = bins.get(k)
+          if (list) list.push(i)
+          else bins.set(k, [i])
+        }
+    }
   function locate(mark: XY, t: number, to: number) {
     if (!(t >= 0 && t <= 1)) throw RangeError('material time')
     if (t === to) return mark
@@ -136,13 +154,12 @@ export function field(bytes: ArrayBuffer) {
         y: m.y * (1 - s - h) + s * n.y + h * o.y,
       }
     }
-    const row = Math.floor(((hypot(mark.x, mark.y) - inner) * rows) / (outer - inner))
-    for (let j = Math.max(0, row - 2); j <= min(row + 2, rows - 1); j++)
-      for (let a = j * cols; a < (j + 1) * cols - 1; a++) {
-        const b = a + cols
-        const hit = inFace(a, b, a + 1) ?? inFace(b, b + 1, a + 1)
-        if (hit) return hit
-      }
+    const cell = key(Math.floor(mark.x * 2), Math.floor(mark.y * 2))
+    for (const a of bins.get(cell) ?? []) {
+      const b = a + cols
+      const hit = inFace(a, b, a + 1) ?? inFace(b, b + 1, a + 1)
+      if (hit) return hit
+    }
     throw Error('point outside slip chart')
   }
   const trace = (mark: XY, t: number) => locate(mark, t, 0)
