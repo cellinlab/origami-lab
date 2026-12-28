@@ -5,9 +5,17 @@
 
 Track the four corners of a square through a complete fold. The first model is a traditional paper crane. The lab includes an ideal fold tutorial, a thickness experiment and a three-station desktop machine layout. The tutorial UI is in Chinese.
 
+**Current status**　The [18-step tutorial](specs/KINEMATICS.md) demonstrates an ideal fold from a square to a crane with spread wings. The virtual line processed two trial sheets and produced zero finished cranes. The machine has yet to be built or tested.
+
+- [Step 9](specs/BATCH.md) uses a 150 mm square with an assumed thickness of 72 μm. Before turnover, the paper edge is still about 23.62 mm from its target. The [independent closure check](specs/BRACE.md) blocks turnover.
+- [Step 17](specs/C17.md) simulates the inside reverse fold on a neck sample covering 13.82% of the original sheet. A full-sheet beak fold remains unverified.
+
 ## Desktop line
 
 The tutorial links to a [two-sheet run](specs/BATCH.md) at `?mode=line&batch=1&run=1`. The first trial sheet remains on the far support while the second is picked and deposited on the near support. Use `&drop=2` to see the second delivery. Petal closure and head forming remain unverified. [Assembly, five fit samples and event logs](public/line/C14.zip). [Passive bend fixtures and blank data sheet](public/line/paper-kit.zip).
+
+<details>
+<summary>Single-sheet runs, station experiments and earlier CAD bundles</summary>
 
 Open `?mode=line&auto=1&run=1` to follow a sheet from the magazine through thickness screening, transfer, folding trials, pickup and unloading. The output is a test sheet. Petal closure, reverse forming and the beak remain unfinished. [Feeder assembly and three trial STLs](public/line/A01.zip).
 
@@ -66,6 +74,8 @@ Open `?mode=line&station=A` to inspect 56 guide strokes on one flat sheet. Selec
 [Reverse pickup CAD and motion](public/line/B10-pick.zip) · [Single-ply and force checks](specs/REVERSE.md). Open `?mode=line&station=B&turn=1&reverse=1` for a 9 mm test lift and probe handoff after landing. The reverse precrease and petal fold remain open.
 
 [C17 STEP, STL and travel table](public/line/C17.zip) · [Neck test stand and sweep checks](specs/C17.md). Station C follows a 72 μm neck coupon through the precrease, opening and reverse fold. The coupon covers 13.82% of the sheet. Springback and full-sheet operation remain unverified.
+
+</details>
 
 ## Run locally
 
